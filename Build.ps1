@@ -829,105 +829,141 @@ if ($runTests) {
     }
 }
 
-# ── Build (Single-File Portable) ──────────────────────────────
+# ── Build (self-contained, native DLLs beside each exe) ───────
+# Self-extraction stays off: the .NET host would unpack the native DLLs into
+# the user's %TEMP%, where the desktop user can swap them before an elevated
+# start. Each exe embeds the SHA-256 of the DLLs beside it and checks them
+# before loading, and the GUI also embeds the final (signed) CLI's hash so it
+# can refuse a swapped CLI. That's why the CLI is published and signed first.
 Write-Host ""
-Write-Host "  [*] Building portable single-file executable..." -ForegroundColor Yellow
+Write-Host "  [*] Building self-contained executables..." -ForegroundColor Yellow
 Write-Host "      Configuration: $Configuration" -ForegroundColor Gray
 Write-Host "      Runtime:       win-x64" -ForegroundColor Gray
-Write-Host "      Self-contained: Yes" -ForegroundColor Gray
-Write-Host "      Single-file:   Yes" -ForegroundColor Gray
+Write-Host "      Layout:        exe + native DLLs, hash-checked at start" -ForegroundColor Gray
 Write-Host ""
 
-$publishArgs = @(
-    "publish", $AppProject,
+$StageDir = Join-Path $BuildDir "staging"
+$buildOutput = ""
+$publishCommon = @(
     "-c", $Configuration,
     "-r", "win-x64",
     "--self-contained", "true",
     "-p:PublishSingleFile=true",
-    "-p:IncludeNativeLibrariesForSelfExtract=true",
+    "-p:IncludeNativeLibrariesForSelfExtract=false",
     "-p:EnableCompressionInSingleFile=true",
     "-p:DebugType=none",
     "-p:DebugSymbols=false",
     "--no-restore",
-    "--output", $BuildDir,
     "--nologo",
     "--source", "https://api.nuget.org/v3/index.json"
 )
 
-$buildOutput = & $script:DotNetExe @publishArgs 2>&1 | Out-String
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Host ""
-    Write-Host "  [ERROR] GUI build failed!" -ForegroundColor Red
-    Write-Host ""
-    Write-Host $buildOutput -ForegroundColor Gray
-    Write-Host ""
-    Read-Host "  Press Enter to exit"
-    exit 1
-}
-
-# ── Build CLI companion ────────────────────────────────────────
-Write-Host ""
-Write-Host "  [*] Building CLI companion (DeepPurgeCli.exe)..." -ForegroundColor Yellow
-
-$cliPublishArgs = @(
-    "publish", $CliProject,
-    "-c", $Configuration,
-    "-r", "win-x64",
-    "--self-contained", "true",
-    "-p:PublishSingleFile=true",
-    "-p:IncludeNativeLibrariesForSelfExtract=true",
-    "-p:EnableCompressionInSingleFile=true",
-    "-p:DebugType=none",
-    "-p:DebugSymbols=false",
-    "--no-restore",
-    "--output", $BuildDir,
-    "--nologo",
-    "--source", "https://api.nuget.org/v3/index.json"
-)
-
-$cliOutput = & $script:DotNetExe @cliPublishArgs 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "  [ERROR] CLI build failed!" -ForegroundColor Red
-    Write-Host $cliOutput -ForegroundColor Gray
-    Read-Host "  Press Enter to exit"
-    exit 1
-}
-
-# ── Build Slim (Framework-Dependent) ─────────────────────────
-$SlimDir = Join-Path $BuildDir "slim"
-New-Item -ItemType Directory -Path $SlimDir -Force | Out-Null
-
-Write-Host ""
-Write-Host "  [*] Building framework-dependent slim executables..." -ForegroundColor Yellow
-Write-Host "      Output: build/slim/ (requires .NET 10 runtime on target)" -ForegroundColor Gray
-
-$slimCommon = @(
-    "-c", $Configuration,
-    "-r", "win-x64",
-    "--no-self-contained",
-    "-p:PublishSingleFile=true",
-    "-p:DebugType=none",
-    "-p:DebugSymbols=false",
-    "--no-restore",
-    "--nologo",
-    "--source", "https://api.nuget.org/v3/index.json"
-)
-$slimGuiOut = & $script:DotNetExe publish $AppProject @slimCommon --output $SlimDir 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "  [WARN] Slim GUI build failed (self-contained builds still available)" -ForegroundColor Yellow
-} else {
-    $slimCliOut = & $script:DotNetExe publish $CliProject @slimCommon --output $SlimDir 2>&1 | Out-String
+function Invoke-StagedPublish {
+    param(
+        [Parameter(Mandatory=$true)][string]$Project,
+        [Parameter(Mandatory=$true)][string]$Output,
+        [Parameter(Mandatory=$true)][string]$Label,
+        [string[]]$Properties = @()
+    )
+    if (Test-Path $Output) { Remove-Item $Output -Recurse -Force }
+    $script:buildOutput = & $script:DotNetExe publish $Project @publishCommon @Properties --output $Output 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "  [WARN] Slim CLI build failed" -ForegroundColor Yellow
-    } else {
-        Get-ChildItem $SlimDir -Exclude "DeepPurge.exe","DeepPurgeCli.exe" |
-            Remove-Item -Force -Recurse -ErrorAction SilentlyContinue
-        $slimGuiSize = if (Test-Path (Join-Path $SlimDir "DeepPurge.exe")) { [math]::Round((Get-Item (Join-Path $SlimDir "DeepPurge.exe")).Length / 1MB, 1) } else { 0 }
-        $slimCliSize = if (Test-Path (Join-Path $SlimDir "DeepPurgeCli.exe")) { [math]::Round((Get-Item (Join-Path $SlimDir "DeepPurgeCli.exe")).Length / 1MB, 1) } else { 0 }
-        Write-Host "  [OK] Slim GUI: $slimGuiSize MB  |  Slim CLI: $slimCliSize MB" -ForegroundColor Green
+        Write-Host ""
+        Write-Host "  [ERROR] $Label build failed!" -ForegroundColor Red
+        Write-Host ""
+        Write-Host $script:buildOutput -ForegroundColor Gray
+        Write-Host ""
+        Read-Host "  Press Enter to exit"
+        exit 1
     }
 }
+
+# name=SHA256 for every DLL in a folder, joined with '|' (';' and ',' would
+# split an msbuild -p: value).
+function Get-NativeManifest {
+    param([Parameter(Mandatory=$true)][string]$Dir)
+    $entries = Get-ChildItem $Dir -Filter *.dll -File | Sort-Object Name |
+        ForEach-Object { "$($_.Name)=$(Get-FileSha256Hex $_.FullName)" }
+    return ($entries -join "|")
+}
+
+# The DLLs come from NuGet packages unchanged, so a first publish gives their
+# hashes and a second one embeds them. Both outputs must list the same DLLs.
+function Publish-WithNativeManifest {
+    param(
+        [Parameter(Mandatory=$true)][string]$Project,
+        [Parameter(Mandatory=$true)][string]$Name,
+        [Parameter(Mandatory=$true)][string]$Label,
+        [string[]]$Properties = @()
+    )
+    $probeDir = Join-Path $StageDir "$Name-probe"
+    $finalDir = Join-Path $StageDir $Name
+    Invoke-StagedPublish -Project $Project -Output $probeDir -Label $Label -Properties $Properties
+    $natives = Get-NativeManifest $probeDir
+    Remove-Item $probeDir -Recurse -Force
+    $withManifest = @($Properties)
+    if ($natives) { $withManifest += "-p:DeepPurgeNativeManifest=$natives" }
+    Invoke-StagedPublish -Project $Project -Output $finalDir -Label $Label -Properties $withManifest
+    if ((Get-NativeManifest $finalDir) -ne $natives) {
+        Write-Host "  [ERROR] $Label native DLLs changed between the two publishes." -ForegroundColor Red
+        Read-Host "  Press Enter to exit"
+        exit 1
+    }
+    return @{ Dir = $finalDir; Natives = $natives }
+}
+
+function Invoke-OptionalSigning {
+    param([Parameter(Mandatory=$true)][string]$Path)
+    if (-not $Sign) { return }
+    try {
+        Invoke-Signing -ExePaths @($Path)
+        Write-Host "  [OK] Signed $(Split-Path $Path -Leaf)" -ForegroundColor Green
+    } catch {
+        Write-Host "  [ERROR] Signing failed: $_" -ForegroundColor Red
+        Write-Host "  Continuing with unsigned artifacts. SmartScreen will warn users." -ForegroundColor Yellow
+    }
+}
+
+if (-not $Sign) {
+    Write-Host "  [i] Skipping signing (-Sign not passed). Release builds should sign." -ForegroundColor DarkGray
+}
+
+Write-Host "  [*] Building CLI companion (DeepPurgeCli.exe)..." -ForegroundColor Yellow
+$cliStage = Publish-WithNativeManifest -Project $CliProject -Name "cli" -Label "CLI"
+$stagedCli = Join-Path $cliStage.Dir "DeepPurgeCli.exe"
+Invoke-OptionalSigning $stagedCli
+# Hashed after signing: the GUI checks the exact bytes users receive.
+$companion = "DeepPurgeCli.exe=$(Get-FileSha256Hex $stagedCli)"
+if ($cliStage.Natives) { $companion += "|$($cliStage.Natives)" }
+
+Write-Host "  [*] Building GUI (DeepPurge.exe)..." -ForegroundColor Yellow
+$guiStage = Publish-WithNativeManifest -Project $AppProject -Name "gui" -Label "GUI" `
+    -Properties @("-p:DeepPurgeCompanionManifest=$companion")
+Invoke-OptionalSigning (Join-Path $guiStage.Dir "DeepPurge.exe")
+
+# One flat folder with both exes and every DLL. A DLL both exes ship
+# (e_sqlite3.dll) must be byte-identical, since each checks its own hash.
+Get-ChildItem $BuildDir -Exclude "staging" | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+foreach ($stage in @($cliStage, $guiStage)) {
+    foreach ($file in Get-ChildItem $stage.Dir -File) {
+        $dest = Join-Path $BuildDir $file.Name
+        if (Test-Path $dest) {
+            if ((Get-FileSha256Hex $dest) -ne (Get-FileSha256Hex $file.FullName)) {
+                Write-Host "  [ERROR] $($file.Name) differs between the GUI and CLI builds." -ForegroundColor Red
+                Read-Host "  Press Enter to exit"
+                exit 1
+            }
+            continue
+        }
+        Copy-Item $file.FullName $dest
+    }
+}
+Remove-Item $StageDir -Recurse -Force
+
+$releaseVersion = Get-CsprojVersion $AppProject "src/DeepPurge.App/DeepPurge.App.csproj:Version"
+$zipPath = Join-Path $BuildDir "DeepPurge-v$releaseVersion-win-x64.zip"
+$payload = @(Get-ChildItem $BuildDir -File | Where-Object { $_.Extension -in ".exe", ".dll" } | Sort-Object Name)
+Compress-Archive -Path $payload.FullName -DestinationPath $zipPath -CompressionLevel Optimal -Force
 
 # ── Verify Output ──────────────────────────────────────────────
 $exePath = Join-Path $BuildDir "DeepPurge.exe"
@@ -938,25 +974,10 @@ if (Test-Path $exePath) {
     $cliSizeMB = 0
     if (Test-Path $cliPath) { $cliSizeMB = [math]::Round((Get-Item $cliPath).Length / 1MB, 1) }
 
-    # Keep only the two final exes; drop side artifacts (pdb leftovers, hostfxr extras).
-    Get-ChildItem $BuildDir -Exclude "DeepPurge.exe","DeepPurgeCli.exe" |
-        Remove-Item -Force -Recurse -ErrorAction SilentlyContinue
-
-    # ── Authenticode signing (release only, optional) ─────────────
-    if ($Sign) {
-        Write-Host "  [*] Signing release artifacts..." -ForegroundColor Yellow
-        try {
-            Invoke-Signing -ExePaths @($exePath, $cliPath)
-            Write-Host "  [OK] Authenticode signature applied" -ForegroundColor Green
-        } catch {
-            Write-Host "  [ERROR] Signing failed: $_" -ForegroundColor Red
-            Write-Host "  Continuing with unsigned artifacts. SmartScreen will warn users." -ForegroundColor Yellow
-        }
-    } else {
-        Write-Host "  [i] Skipped signing (-Sign not passed). Release builds should sign." -ForegroundColor DarkGray
-    }
-
-    $checksumPath = Write-Sha256Sums -ArtifactPaths @($exePath, $cliPath)
+    $zipSizeMB = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
+    # The zip is the download. Each file is listed too, so verify-checksum
+    # can check an unzipped copy.
+    $checksumPath = Write-Sha256Sums -ArtifactPaths (@($zipPath) + $payload.FullName)
     if ($ValidateRelease) {
         if (-not (Invoke-ReleaseReadinessValidation)) { exit 1 }
     }
@@ -968,10 +989,11 @@ if (Test-Path $exePath) {
     Write-Host ""
     Write-Host "    GUI:      $exePath ($guiSizeMB MB)" -ForegroundColor White
     Write-Host "    CLI:      $cliPath ($cliSizeMB MB)" -ForegroundColor White
+    Write-Host "    ZIP:      $zipPath ($zipSizeMB MB)" -ForegroundColor White
     Write-Host "    SHA256:   $checksumPath" -ForegroundColor White
     Write-Host ""
-    Write-Host "    This is a portable executable." -ForegroundColor Gray
-    Write-Host "    No installation required - just run it." -ForegroundColor Gray
+    Write-Host "    Portable: unzip anywhere and run DeepPurge.exe." -ForegroundColor Gray
+    Write-Host "    Keep the DLLs beside the exes; each exe checks them at start." -ForegroundColor Gray
     Write-Host "    Requires: Windows 10/11 x64" -ForegroundColor Gray
     Write-Host "    Must run as: Administrator" -ForegroundColor Gray
     Write-Host ""

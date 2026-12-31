@@ -1,5 +1,6 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text.RegularExpressions;
 using DeepPurge.Core.App;
 using DeepPurge.Core.Safety;
 
@@ -12,12 +13,28 @@ internal sealed record ScheduledExecutableArtifact(
     string DaclSddl);
 
 /// <summary>
-/// Copies the CLI through a no-follow handle into an immutable, administrator-
-/// owned ProgramData location before a highest-privilege task can reference it.
+/// Copies the CLI and the native DLLs it loads through no-follow handles into
+/// an immutable, administrator-owned ProgramData folder before an elevated
+/// launch or a highest-privilege task can reference them. Every file is
+/// checked against the hashes this build was published with
+/// (<see cref="CompanionManifest"/>), and the folder name is a hash of the
+/// content, so a copy can be re-verified later without the manifest of the
+/// build that made it.
 /// </summary>
 internal sealed class ScheduledExecutableStore
 {
     private const long MaximumExecutableBytes = 512L * 1024 * 1024;
+    private const long MaximumNativeBytes = 64L * 1024 * 1024;
+    private const string BundleFolder = "v2";
+    internal const string NoManifestMessage =
+        "This DeepPurge build carries no companion manifest, so it can't verify the CLI it would run. Use a release build made by Build.ps1.";
+
+    private static readonly Regex FlatLegacyName = new(
+        @"^DeepPurgeCli-[0-9a-f]{16}\.exe$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex BundleIdPattern = new(
+        "^[0-9A-F]{16}$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly SecurityIdentifier AdministratorsSid = new(
         WellKnownSidType.BuiltinAdministratorsSid,
@@ -28,11 +45,16 @@ internal sealed class ScheduledExecutableStore
 
     private readonly string _root;
     private readonly bool _requireTrustedAcl;
+    private readonly CompanionManifest _manifest;
 
-    internal ScheduledExecutableStore(string root, bool requireTrustedAcl)
+    internal ScheduledExecutableStore(
+        string root,
+        bool requireTrustedAcl,
+        CompanionManifest? manifest = null)
     {
         _root = Path.GetFullPath(root);
         _requireTrustedAcl = requireTrustedAcl;
+        _manifest = manifest ?? CompanionManifest.Current;
     }
 
     internal static ScheduledExecutableStore Production =>
@@ -40,13 +62,25 @@ internal sealed class ScheduledExecutableStore
 
     internal string Root => _root;
 
+    private string BundlesRoot => Path.Combine(_root, BundleFolder);
+
+    /// <summary>
+    /// True for the flat <c>DeepPurgeCli-&lt;hash&gt;.exe</c> copies older builds
+    /// made without checking the CLI or loading its DLLs from a protected folder.
+    /// </summary>
+    internal static bool IsFlatLegacyExecutable(string path)
+    {
+        try { return FlatLegacyName.IsMatch(Path.GetFileName(path.Trim().Trim('"'))); }
+        catch { return false; }
+    }
+
     internal ScheduledExecutableArtifact Install(string sourcePath)
     {
         var source = Path.GetFullPath(sourcePath);
         if (!File.Exists(source))
             throw new FileNotFoundException("CLI binary not found.", source);
         if (!Path.GetFileName(source).Equals(
-                "DeepPurgeCli.exe",
+                CompanionManifest.ExecutableName,
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Scheduled actions require a DeepPurge CLI executable.");
         if (File.Exists(Path.ChangeExtension(source, ".dll")) ||
@@ -56,6 +90,8 @@ internal sealed class ScheduledExecutableStore
             throw new InvalidOperationException(
                 "The CLI is a multi-file development build. Publish the single-file DeepPurgeCli.exe before scheduling it.");
         }
+        if (_manifest.IsEmpty)
+            throw new InvalidOperationException(NoManifestMessage);
 
         var sourceRoot = Path.GetDirectoryName(source)
             ?? throw new InvalidOperationException("CLI binary has no parent directory.");
@@ -63,58 +99,61 @@ internal sealed class ScheduledExecutableStore
                 source,
                 sourceRoot,
                 MaximumExecutableBytes,
-                out var bytes,
-                out var sourceHash,
+                out var exeBytes,
+                out var exeHash,
                 out var readReason))
             throw new InvalidOperationException($"Could not capture the CLI executable: {readReason}");
-        if (bytes.Length < 2 || bytes[0] != (byte)'M' || bytes[1] != (byte)'Z')
+        if (exeBytes.Length < 2 || exeBytes[0] != (byte)'M' || exeBytes[1] != (byte)'Z')
             throw new InvalidOperationException("Scheduled action target is not a Windows executable.");
+        if (_manifest.ExecutableSha256 != null &&
+            !exeHash.Equals(_manifest.ExecutableSha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                "DeepPurgeCli.exe doesn't match the CLI this DeepPurge build shipped with. Reinstall DeepPurge from a release download.");
 
-        EnsureProtectedRoot();
-        var destination = Path.Combine(
-            _root,
-            $"DeepPurgeCli-{sourceHash[..16]}.exe");
-
-        if (File.Exists(destination))
+        var files = new List<(string Name, byte[] Bytes)> { (CompanionManifest.ExecutableName, exeBytes) };
+        var natives = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, expected) in _manifest.Natives)
         {
-            if (TryValidateArtifact(destination, sourceHash, out var existing, out _))
-                return existing!;
-
-            if (!HandleBoundFileOperations.DeleteFileWithinScope(
-                    destination,
-                    _root,
-                    out var deleteReason))
+            if (!HandleBoundFileOperations.TryReadFileWithinScope(
+                    Path.Combine(sourceRoot, name),
+                    sourceRoot,
+                    MaximumNativeBytes,
+                    out var nativeBytes,
+                    out var nativeHash,
+                    out var nativeReason))
                 throw new InvalidOperationException(
-                    $"Could not replace an invalid scheduled executable: {deleteReason}");
+                    $"Could not capture {name} next to the CLI: {nativeReason}");
+            if (!nativeHash.Equals(expected, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    $"{name} next to the CLI doesn't match this DeepPurge build. Reinstall DeepPurge from a release download.");
+            files.Add((name, nativeBytes));
+            natives[name] = nativeHash;
         }
 
+        EnsureProtectedRoot();
+        var bundleDir = Path.Combine(
+            BundlesRoot,
+            CompanionManifest.ComputeBundleId(exeHash, natives));
+        var destination = Path.Combine(bundleDir, CompanionManifest.ExecutableName);
+        if (Directory.Exists(bundleDir) &&
+            TryValidateBundle(destination, exeHash, out var existing, out _))
+            return existing!;
+
+        PrepareBundleDirectory(bundleDir);
         try
         {
-            using var stream = new FileStream(
-                destination,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.Read,
-                bufferSize: 128 * 1024,
-                FileOptions.WriteThrough);
-            stream.Write(bytes);
-            stream.Flush(flushToDisk: true);
+            foreach (var (name, bytes) in files)
+                WriteProtectedFile(Path.Combine(bundleDir, name), bytes, bundleDir);
         }
         catch
         {
-            HandleBoundFileOperations.DeleteFileWithinScope(destination, _root, out _);
+            ClearBundleDirectory(bundleDir, throwOnFailure: false);
             throw;
         }
 
-        if (_requireTrustedAcl && !ProtectFile(destination, out var protectReason))
+        if (!TryValidateBundle(destination, exeHash, out var artifact, out var reason))
         {
-            HandleBoundFileOperations.DeleteFileWithinScope(destination, _root, out _);
-            throw new InvalidOperationException(protectReason);
-        }
-
-        if (!TryValidateArtifact(destination, sourceHash, out var artifact, out var reason))
-        {
-            HandleBoundFileOperations.DeleteFileWithinScope(destination, _root, out _);
+            ClearBundleDirectory(bundleDir, throwOnFailure: false);
             throw new InvalidOperationException(
                 $"Scheduled executable validation failed: {reason}");
         }
@@ -126,7 +165,7 @@ internal sealed class ScheduledExecutableStore
         string path,
         out ScheduledExecutableArtifact? artifact,
         out string reason)
-        => TryValidateArtifact(path, expectedSha256: null, out artifact, out reason);
+        => TryValidateBundle(path, expectedSha256: null, out artifact, out reason);
 
     private void EnsureProtectedRoot()
     {
@@ -150,7 +189,73 @@ internal sealed class ScheduledExecutableStore
                 string.IsNullOrWhiteSpace(parentReason) ? rootReason : parentReason);
     }
 
-    private bool TryValidateArtifact(
+    private void PrepareBundleDirectory(string bundleDir)
+    {
+        if (_requireTrustedAcl)
+        {
+            ProtectDirectory(BundlesRoot);
+            ProtectDirectory(bundleDir);
+            if (!TryValidateDirectory(BundlesRoot, out var reason) ||
+                !TryValidateDirectory(bundleDir, out reason))
+                throw new InvalidOperationException(reason);
+        }
+        else
+        {
+            Directory.CreateDirectory(bundleDir);
+        }
+        ClearBundleDirectory(bundleDir, throwOnFailure: true);
+    }
+
+    /// <summary>
+    /// Empties a bundle folder that failed validation. Anything that isn't a
+    /// plain file (a planted junction or folder) stops the install instead.
+    /// </summary>
+    private static void ClearBundleDirectory(string bundleDir, bool throwOnFailure)
+    {
+        IEnumerable<string> entries;
+        try { entries = Directory.EnumerateFileSystemEntries(bundleDir).ToList(); }
+        catch when (!throwOnFailure) { return; }
+
+        foreach (var entry in entries)
+        {
+            var reason = string.Empty;
+            var ok = !Directory.Exists(entry) &&
+                HandleBoundFileOperations.DeleteFileWithinScope(entry, bundleDir, out reason);
+            if (!ok && throwOnFailure)
+                throw new InvalidOperationException(
+                    $"Could not clear the protected CLI folder ({Path.GetFileName(entry)}): " +
+                    (string.IsNullOrWhiteSpace(reason) ? "unexpected folder." : reason));
+        }
+    }
+
+    private void WriteProtectedFile(string path, byte[] bytes, string bundleDir)
+    {
+        try
+        {
+            using var stream = new FileStream(
+                path,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.Read,
+                bufferSize: 128 * 1024,
+                FileOptions.WriteThrough);
+            stream.Write(bytes);
+            stream.Flush(flushToDisk: true);
+        }
+        catch
+        {
+            HandleBoundFileOperations.DeleteFileWithinScope(path, bundleDir, out _);
+            throw;
+        }
+
+        if (_requireTrustedAcl && !ProtectFile(path, out var protectReason))
+        {
+            HandleBoundFileOperations.DeleteFileWithinScope(path, bundleDir, out _);
+            throw new InvalidOperationException(protectReason);
+        }
+    }
+
+    private bool TryValidateBundle(
         string path,
         string? expectedSha256,
         out ScheduledExecutableArtifact? artifact,
@@ -158,48 +263,100 @@ internal sealed class ScheduledExecutableStore
     {
         artifact = null;
         string fullPath;
-        try { fullPath = Path.GetFullPath(path); }
+        try { fullPath = Path.GetFullPath(path.Trim().Trim('"')); }
         catch (Exception ex) { reason = ex.Message; return false; }
 
-        if (!SafetyGuard.IsSamePathOrDescendant(fullPath, _root) ||
-            string.Equals(fullPath, _root, StringComparison.OrdinalIgnoreCase))
+        var bundleDir = Path.GetDirectoryName(fullPath);
+        if (bundleDir == null ||
+            !Path.GetFileName(fullPath).Equals(
+                CompanionManifest.ExecutableName,
+                StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(
+                Path.GetDirectoryName(bundleDir),
+                BundlesRoot,
+                StringComparison.OrdinalIgnoreCase) ||
+            !BundleIdPattern.IsMatch(Path.GetFileName(bundleDir)))
         {
-            reason = "Scheduled action target is outside the protected executable store.";
+            reason = IsFlatLegacyExecutable(fullPath) &&
+                     SafetyGuard.IsSamePathOrDescendant(fullPath, _root)
+                ? "This scheduled CLI copy was made before DeepPurge verified the CLI and its DLLs. Run schedule migrate to replace it."
+                : "Scheduled action target is outside the protected executable store.";
             return false;
         }
 
-        if (!HandleBoundFileOperations.TryReadFileWithinScope(
-                fullPath,
-                _root,
-                MaximumExecutableBytes,
-                out _,
-                out var sha256,
-                out reason))
+        if (_requireTrustedAcl &&
+            (!TryValidateDirectory(BundlesRoot, out reason) ||
+             !TryValidateDirectory(bundleDir, out reason)))
             return false;
+
+        List<string> entries;
+        try { entries = Directory.EnumerateFileSystemEntries(bundleDir).ToList(); }
+        catch (Exception ex) { reason = ex.Message; return false; }
+
+        string? exeHash = null;
+        var ownerSid = string.Empty;
+        var daclSddl = string.Empty;
+        var natives = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in entries)
+        {
+            var name = Path.GetFileName(entry);
+            var isExe = name.Equals(
+                CompanionManifest.ExecutableName,
+                StringComparison.OrdinalIgnoreCase);
+            if (!isExe && !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                reason = $"Unexpected file in the protected CLI folder: {name}";
+                return false;
+            }
+            if (!HandleBoundFileOperations.TryReadFileWithinScope(
+                    entry,
+                    bundleDir,
+                    isExe ? MaximumExecutableBytes : MaximumNativeBytes,
+                    out _,
+                    out var hash,
+                    out reason))
+                return false;
+
+            var fileOwner = string.Empty;
+            var fileDacl = string.Empty;
+            if (_requireTrustedAcl &&
+                !TryReadTrustedSecurity(entry, out fileOwner, out fileDacl, out reason))
+                return false;
+
+            if (isExe)
+            {
+                exeHash = hash;
+                ownerSid = fileOwner;
+                daclSddl = fileDacl;
+            }
+            else
+            {
+                natives[name] = hash;
+            }
+        }
+
+        if (exeHash == null)
+        {
+            reason = "The protected CLI folder has no DeepPurgeCli.exe.";
+            return false;
+        }
         if (expectedSha256 != null &&
-            !sha256.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
+            !exeHash.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
             reason = "Scheduled executable hash does not match the captured CLI.";
             return false;
         }
-        var expectedName = $"DeepPurgeCli-{sha256[..16]}.exe";
-        if (!Path.GetFileName(fullPath).Equals(
-                expectedName,
+        if (!CompanionManifest.ComputeBundleId(exeHash, natives).Equals(
+                Path.GetFileName(bundleDir),
                 StringComparison.OrdinalIgnoreCase))
         {
-            reason = "Scheduled executable name is not bound to its SHA-256 content.";
+            reason = "Scheduled CLI folder name is not bound to its SHA-256 content.";
             return false;
         }
 
-        var ownerSid = string.Empty;
-        var daclSddl = string.Empty;
-        if (_requireTrustedAcl &&
-            !TryReadTrustedSecurity(fullPath, out ownerSid, out daclSddl, out reason))
-            return false;
-
         artifact = new ScheduledExecutableArtifact(
-            fullPath,
-            sha256,
+            Path.Combine(bundleDir, CompanionManifest.ExecutableName),
+            exeHash,
             ownerSid,
             daclSddl);
         reason = string.Empty;

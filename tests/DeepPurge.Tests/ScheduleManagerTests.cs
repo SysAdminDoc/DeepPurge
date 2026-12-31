@@ -346,14 +346,25 @@ public sealed class ScheduleManagerTests : IDisposable
         var cliPath = Environment.GetEnvironmentVariable(
             "DEEPPURGE_SCHEDULE_CLI_PATH");
         Assert.True(File.Exists(cliPath), "Published CLI path is required.");
-        var hash = Convert.ToHexString(
-            SHA256.HashData(File.ReadAllBytes(cliPath!))).ToLowerInvariant();
-        var artifactPath = Path.Combine(
+        // The test host has no embedded manifest, so build the one Build.ps1
+        // would embed from the published CLI folder.
+        var natives = Directory.GetFiles(Path.GetDirectoryName(cliPath!)!, "*.dll")
+            .ToDictionary(f => Path.GetFileName(f), Sha256, StringComparer.OrdinalIgnoreCase);
+        var manifest = new CompanionManifest(Sha256(cliPath!), natives);
+        var bundleDir = Path.Combine(
             DataPaths.ScheduledTaskExecutables,
-            $"DeepPurgeCli-{hash[..16]}.exe");
+            "v2",
+            CompanionManifest.ComputeBundleId(manifest.ExecutableSha256!, natives));
+        var artifactPath = Path.Combine(bundleDir, Path.GetFileName(cliPath!));
         var artifactAlreadyExisted = File.Exists(artifactPath);
         var taskName = $"DeepPurge Schedule Test {Guid.NewGuid():N}";
-        var manager = new ScheduleManager();
+        var manager = new ScheduleManager(
+            new WindowsTaskSchedulerBackend(),
+            new ScheduledExecutableStore(
+                DataPaths.ScheduledTaskExecutables,
+                requireTrustedAcl: true,
+                manifest),
+            UserIdentity.RealUserSid);
 
         try
         {
@@ -384,23 +395,71 @@ public sealed class ScheduleManagerTests : IDisposable
         finally
         {
             manager.DeleteJob(taskName);
-            if (!artifactAlreadyExisted)
+            if (!artifactAlreadyExisted && Directory.Exists(bundleDir))
             {
-                HandleBoundFileOperations.DeleteFileWithinScope(
-                    artifactPath,
-                    DataPaths.ScheduledTaskExecutables,
-                    out _);
+                foreach (var file in Directory.GetFiles(bundleDir))
+                    HandleBoundFileOperations.DeleteFileWithinScope(
+                        file,
+                        DataPaths.ScheduledTaskExecutables,
+                        out _);
             }
         }
     }
 
+    [Fact]
+    public void Migration_moves_flat_store_jobs_to_a_verified_folder_and_keeps_options()
+    {
+        CreateFakeExecutable("DeepPurgeCli.exe", "source payload");
+        var flat = Path.Combine(_tempRoot, "protected", "DeepPurgeCli-0123456789abcdef.exe");
+        var backend = new FakeTaskSchedulerBackend();
+        backend.Seed(new TaskSchedulerTaskRecord(
+            "Nightly",
+            ScheduleManager.BuildTaskXml(
+                new ScheduleJob("Nightly", ScheduleFrequency.Daily, DayOfWeek.Monday, 2, 30, "clean junk"),
+                flat,
+                UserSid),
+            ScheduleManager.BuildProtectedSecurityDescriptor(UserSid)));
+        var manager = CreateManager(backend);
+
+        var before = Assert.Single(manager.ListJobs());
+        Assert.False(before.ActionTargetTrusted);
+        Assert.Contains("schedule migrate", before.Diagnostic);
+
+        var result = Assert.Single(manager.MigrateLegacyJobs(Path.Combine(_tempRoot, "DeepPurgeCli.exe")));
+        Assert.True(result.Migrated, result.Message);
+        var after = Assert.Single(manager.ListJobs());
+        Assert.True(after.IsTrusted, after.Diagnostic);
+        Assert.True(after.Enabled);
+        Assert.Equal("clean junk", after.Arguments);
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(after.ExecutablePath)!, "e_sqlite3.dll")));
+    }
+
     private ScheduleManager CreateManager(FakeTaskSchedulerBackend backend)
-        => new(
-            backend,
-            new ScheduledExecutableStore(
-                Path.Combine(_tempRoot, "protected"),
-                requireTrustedAcl: false),
-            UserSid);
+        => new(backend, CreateStore(), UserSid);
+
+    /// <summary>
+    /// What Build.ps1 embeds: the CLI's hash (when it exists yet) and a
+    /// native DLL beside it.
+    /// </summary>
+    internal ScheduledExecutableStore CreateStore()
+    {
+        var cli = Path.Combine(_tempRoot, "DeepPurgeCli.exe");
+        var native = Path.Combine(_tempRoot, "e_sqlite3.dll");
+        if (!File.Exists(native)) File.WriteAllBytes(native, "MZnative"u8.ToArray());
+        var manifest = new CompanionManifest(
+            File.Exists(cli) ? Sha256(cli) : null,
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["e_sqlite3.dll"] = Sha256(native),
+            });
+        return new ScheduledExecutableStore(
+            Path.Combine(_tempRoot, "protected"),
+            requireTrustedAcl: false,
+            manifest);
+    }
+
+    private static string Sha256(string path)
+        => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
 
     private string CreateFakeExecutable(string name, string payload)
     {

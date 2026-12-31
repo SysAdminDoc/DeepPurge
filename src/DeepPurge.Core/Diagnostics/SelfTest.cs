@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Security.AccessControl;
 using System.Security.Principal;
 using DeepPurge.Core.App;
 using DeepPurge.Core.Packages;
@@ -39,8 +41,106 @@ public static class SelfTest
         results.Add(CheckWinapp2Cached());
         results.Add(CheckSnapshotDir());
         results.Add(CheckSysmon());
+        results.Add(CheckLoadedModuleFolders());
 
         return results;
+    }
+
+    private static readonly string[] StandardUserSids =
+    {
+        "S-1-1-0",      // Everyone
+        "S-1-5-4",      // INTERACTIVE
+        "S-1-5-11",     // Authenticated Users
+        "S-1-5-32-545", // Users
+    };
+
+    /// <summary>
+    /// Lists where this process's modules load from and flags any folder (or
+    /// module file) a standard user could change. Elevated, that's a failure:
+    /// whoever controls the folder controls code running with the admin token.
+    /// SQLite is loaded first so its native DLL is included.
+    /// </summary>
+    public static SelfTestResult CheckLoadedModuleFolders()
+    {
+        const string name = "Loaded modules";
+        try
+        {
+            try
+            {
+                using var probe = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+                probe.Open();
+            }
+            catch { /* SQLite missing is reported by the scanners that need it */ }
+
+            var userSids = new HashSet<string>(StandardUserSids, StringComparer.OrdinalIgnoreCase);
+            try { userSids.Add(UserIdentity.RealUserSid); } catch { }
+            using (var self = WindowsIdentity.GetCurrent())
+                if (self.User != null) userSids.Add(self.User.Value);
+
+            var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            var modules = Process.GetCurrentProcess().Modules.Cast<ProcessModule>()
+                .Select(m => m.FileName)
+                .Where(f => !string.IsNullOrWhiteSpace(f))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var appFolders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var exposed = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var module in modules)
+            {
+                var folder = Path.GetDirectoryName(module);
+                if (string.IsNullOrEmpty(folder)) continue;
+                var isWindows = SafetyGuard.IsSamePathOrDescendant(folder, windows);
+                if (!isWindows) appFolders.Add(folder);
+                if (UserCanChange(folder, directory: true, userSids) ||
+                    UserCanChange(module, directory: false, userSids))
+                    exposed.Add(isWindows ? module : folder);
+            }
+
+            var where = appFolders.Count == 0 ? "only Windows folders" : string.Join("; ", appFolders);
+            if (exposed.Count == 0)
+                return new(name, SelfTestStatus.Ok,
+                    $"{modules.Count} modules; none from a folder a standard user can change. Non-Windows folders: {where}");
+
+            bool elevated;
+            using (var id = WindowsIdentity.GetCurrent())
+                elevated = new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
+            return new(name, elevated ? SelfTestStatus.Fail : SelfTestStatus.Warn,
+                $"A standard user can change where these modules load from: {string.Join("; ", exposed)}",
+                Hint: elevated
+                    ? "Move DeepPurge into an administrator-owned folder such as C:\\Program Files\\DeepPurge before running it as administrator."
+                    : "Fine for an unelevated run. Move DeepPurge into an administrator-owned folder before running it as administrator.");
+        }
+        catch (Exception ex)
+        {
+            return new(name, SelfTestStatus.Warn, $"Module folder check failed: {ex.Message}");
+        }
+    }
+
+    private static bool UserCanChange(string path, bool directory, HashSet<string> userSids)
+    {
+        try
+        {
+            FileSystemSecurity security = directory
+                ? new DirectoryInfo(path).GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access)
+                : new FileInfo(path).GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+            if (security.GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner &&
+                userSids.Contains(owner.Value))
+                return true;
+
+            var mutating = FileSystemRights.WriteData | FileSystemRights.AppendData |
+                           FileSystemRights.Delete | FileSystemRights.ChangePermissions |
+                           FileSystemRights.TakeOwnership;
+            if (directory) mutating |= FileSystemRights.DeleteSubdirectoriesAndFiles;
+            foreach (FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+            {
+                if (rule.AccessControlType != AccessControlType.Allow) continue;
+                if ((rule.PropagationFlags & PropagationFlags.InheritOnly) != 0) continue;
+                if (!userSids.Contains(rule.IdentityReference.Value)) continue;
+                if ((rule.FileSystemRights & mutating) != 0) return true;
+            }
+            return false;
+        }
+        catch { return false; }
     }
 
     // ═══════════════════════════════════════════════════════

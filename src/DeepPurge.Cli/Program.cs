@@ -45,6 +45,14 @@ public static class Program
 {
     public static async Task<int> Main(string[] rawArgs)
     {
+        NativeLibraryGuard.RestrictDllSearchPath();
+        var natives = NativeLibraryGuard.VerifyAndPreload();
+        if (natives.ManifestPresent && !natives.Verified)
+        {
+            Console.Error.WriteLine($"DeepPurgeCli stopped before loading its native DLLs: {natives.Message}");
+            return 1;
+        }
+
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 

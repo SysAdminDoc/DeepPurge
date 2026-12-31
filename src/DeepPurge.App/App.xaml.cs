@@ -5,6 +5,8 @@ using System.Security.Principal;
 using System.Windows;
 using System.Windows.Threading;
 using DeepPurge.Core.App;
+using DeepPurge.Core.Diagnostics;
+using DeepPurge.Core.Safety;
 
 namespace DeepPurge.App;
 
@@ -14,9 +16,28 @@ public partial class App : Application
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetDllDirectory(string lpPathName);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    private static readonly NativeLibraryCheck NativeCheck;
+
     static App()
     {
         SetDllDirectory("");
+        NativeLibraryGuard.RestrictDllSearchPath();
+        // Runs before WPF loads its native DLLs. A mismatch stops here, before
+        // any of those DLLs (or WPF itself) can load, so the error box comes
+        // straight from user32 rather than a WPF window.
+        NativeCheck = NativeLibraryGuard.VerifyAndPreload();
+        if (NativeCheck.ManifestPresent && !NativeCheck.Verified)
+        {
+            MessageBoxW(
+                IntPtr.Zero,
+                $"DeepPurge stopped before loading its native DLLs.\n\n{NativeCheck.Message}",
+                "DeepPurge",
+                0x10 /* MB_ICONERROR */);
+            Environment.Exit(1);
+        }
     }
 
     // Single source of truth: the running assembly's version. Avoids the old
@@ -66,6 +87,17 @@ public partial class App : Application
                 Shutdown(1);
                 return;
             }
+
+            if (NativeCheck.ManifestPresent)
+                Log.Info($"Native DLL check: {NativeCheck.Message}");
+            else
+                Log.Warn($"Native DLL check skipped: {NativeCheck.Message}");
+            _ = Task.Run(() =>
+            {
+                var modules = SelfTest.CheckLoadedModuleFolders();
+                if (modules.Status != SelfTestStatus.Ok)
+                    Log.Warn($"{modules.Check}: {modules.Detail} {modules.Hint}");
+            });
 
             for (int i = 0; i < e.Args.Length; i++)
             {

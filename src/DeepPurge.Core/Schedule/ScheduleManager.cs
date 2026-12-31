@@ -360,22 +360,24 @@ public sealed class ScheduleManager
                 : null;
             try
             {
+                var policy = ChooseMigrationPolicy(record);
                 var xml = HardenLegacyTaskXml(
                     record.Xml,
                     artifact.Path,
                     principalSid,
-                    SafeMigrationArguments);
+                    policy.Arguments,
+                    policy.Enabled);
                 _backend.Register(record.Name, xml, principalSid, security, security);
                 var replacement = _backend.Get(record.Name)
                     ?? throw new InvalidOperationException(
                         "Task Scheduler did not return the migrated task.");
                 var info = Describe(replacement);
                 if (!info.IsTrusted ||
-                    !info.Arguments.Equals(SafeMigrationArguments, StringComparison.Ordinal) ||
+                    !info.Arguments.Equals(policy.Arguments, StringComparison.Ordinal) ||
                     !info.Principal.Equals(principalSid, StringComparison.Ordinal) ||
                     !info.LogonType.Equals("InteractiveToken", StringComparison.Ordinal) ||
                     !info.RunLevel.Equals("HighestAvailable", StringComparison.Ordinal) ||
-                    info.Enabled)
+                    info.Enabled != policy.Enabled)
                 {
                     try { _backend.Delete(record.Name); } catch { }
                     throw new InvalidOperationException(
@@ -386,7 +388,9 @@ public sealed class ScheduleManager
                 results.Add(new ScheduleMigrationResult(
                     record.Name,
                     true,
-                    "Replaced with a protected disabled dry-run action; existing triggers were preserved."));
+                    policy.KeptOptions
+                        ? "Moved to a verified CLI copy; its schedule and options were kept."
+                        : "Replaced with a protected disabled dry-run action; existing triggers were preserved."));
             }
             catch (Exception ex)
             {
@@ -429,11 +433,42 @@ public sealed class ScheduleManager
             .ToString(SaveOptions.DisableFormatting);
     }
 
+    /// <summary>
+    /// A shell-wrapper job's real command lived in a user-writable file, so it
+    /// becomes a disabled dry run. A job that already ran a flat store copy
+    /// kept its options in a protected task, so those carry over unchanged
+    /// once they still pass argument validation.
+    /// </summary>
+    private (string Arguments, bool Enabled, bool KeptOptions) ChooseMigrationPolicy(
+        TaskSchedulerTaskRecord record)
+    {
+        try
+        {
+            var root = XDocument.Parse(record.Xml).Root!;
+            var command = Path.GetFullPath(
+                Environment.ExpandEnvironmentVariables(
+                    DescendantValue(root, "Command").Trim().Trim('"')));
+            if (ScheduledExecutableStore.IsFlatLegacyExecutable(command) &&
+                SafetyGuard.IsSamePathOrDescendant(command, _executables.Root) &&
+                IsTaskSecurityDescriptorTrusted(record.SecurityDescriptor, out _))
+            {
+                var arguments = NormalizeCliArguments(DescendantValue(root, "Arguments"));
+                var enabled = !DescendantValue(
+                        FindChild(root, "Settings") ?? root,
+                        "Enabled").Equals("false", StringComparison.OrdinalIgnoreCase);
+                return (arguments, enabled, true);
+            }
+        }
+        catch { }
+        return (SafeMigrationArguments, false, false);
+    }
+
     internal static string HardenLegacyTaskXml(
         string existingXml,
         string executablePath,
         string principalSid,
-        string cliArguments)
+        string cliArguments,
+        bool enabled = false)
     {
         var document = XDocument.Parse(existingXml, LoadOptions.PreserveWhitespace);
         var root = document.Root
@@ -450,7 +485,7 @@ public sealed class ScheduleManager
         var arguments = NormalizeCliArguments(cliArguments);
 
         ReplaceChild(root, "Principals", BuildPrincipal(ns, sid));
-        ReplaceChild(root, "Settings", BuildSettings(ns, enabled: false));
+        ReplaceChild(root, "Settings", BuildSettings(ns, enabled));
         ReplaceChild(root, "Actions", BuildActions(ns, command, arguments));
 
         var registration = FindChild(root, "RegistrationInfo");
@@ -636,7 +671,11 @@ public sealed class ScheduleManager
         }
 
         var legacy = IsLegacyCommand(command);
-        var actionReason = legacy ? "Legacy shell wrapper is user-replaceable." : string.Empty;
+        var actionReason = !legacy
+            ? string.Empty
+            : ScheduledExecutableStore.IsFlatLegacyExecutable(command)
+                ? "This scheduled CLI copy was made before DeepPurge verified the CLI and its DLLs. Run schedule migrate to replace it."
+                : "Legacy shell wrapper is user-replaceable.";
         var actionTrusted = !legacy &&
             _executables.TryValidatePath(command, out _, out actionReason);
         var taskTrusted = IsTaskSecurityDescriptorTrusted(
@@ -791,7 +830,8 @@ public sealed class ScheduleManager
         if (string.IsNullOrWhiteSpace(command)) return false;
         var expanded = Environment.ExpandEnvironmentVariables(command.Trim().Trim('"'));
         var leaf = Path.GetFileName(expanded);
-        return leaf.Equals("cmd.exe", StringComparison.OrdinalIgnoreCase) ||
+        return ScheduledExecutableStore.IsFlatLegacyExecutable(expanded) ||
+               leaf.Equals("cmd.exe", StringComparison.OrdinalIgnoreCase) ||
                leaf.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase) ||
                leaf.Equals("pwsh.exe", StringComparison.OrdinalIgnoreCase) ||
                expanded.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) ||

@@ -13,8 +13,17 @@
     <Description>Safety-first Windows uninstaller and cleanup toolkit</Description>
     <ApplicationIcon>..\..\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Never self-extract: the host would unpack the native DLLs into the
+         user's %TEMP%, where the desktop user can swap them before an
+         elevated start. They ship beside the exe and are hash-checked. -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
+
+  <!-- Build.ps1 passes these as name=sha256|name=sha256 lists. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="DeepPurge.NativeManifest" Value="$(DeepPurgeNativeManifest)" Condition="'$(DeepPurgeNativeManifest)' != ''" />
+    <AssemblyMetadata Include="DeepPurge.CompanionManifest" Value="$(DeepPurgeCompanionManifest)" Condition="'$(DeepPurgeCompanionManifest)' != ''" />
+  </ItemGroup>
 
   <ItemGroup>
     <Using Include="System" />

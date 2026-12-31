@@ -8,7 +8,6 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using DeepPurge.App.ViewModels;
 using DeepPurge.Core.Diagnostics;
-using DeepPurge.Core.Execution;
 using DeepPurge.Core.Schedule;
 
 namespace DeepPurge.App.Tray;
@@ -201,12 +200,11 @@ internal sealed class TrayIconService : IDisposable
 
         try
         {
-            var result = await ExternalProcessRunner.RunAsync(new ExternalProcessCommand(cliPath)
-            {
-                Arguments = new[] { "clean", "junk", "evidence", "--dry-run", "--json" },
-                Timeout = TimeSpan.FromMinutes(5),
-                RedactAbsolutePaths = true,
-            }).ConfigureAwait(true);
+            // Runs the hash-checked protected copy, never the file beside the GUI.
+            var result = await CompanionCli.Production.RunVerifiedAsync(
+                cliPath,
+                new[] { "clean", "junk", "evidence", "--dry-run", "--json" },
+                TimeSpan.FromMinutes(5)).ConfigureAwait(true);
 
             if (!result.Success)
             {

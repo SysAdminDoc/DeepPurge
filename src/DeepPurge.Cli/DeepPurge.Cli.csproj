@@ -12,7 +12,13 @@
     <Description>Scriptable Windows cleanup and uninstall CLI</Description>
     <ApplicationIcon>..\..\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- See DeepPurge.App.csproj: natives ship beside the exe, hash-checked. -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="DeepPurge.NativeManifest" Value="$(DeepPurgeNativeManifest)" Condition="'$(DeepPurgeNativeManifest)' != ''" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\DeepPurge.Core\DeepPurge.Core.csproj" />

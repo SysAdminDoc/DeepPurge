@@ -45,23 +45,19 @@ public class UpdateChecker
             var body     = root.TryGetProperty("body",     out var b) ? (b.GetString() ?? "") : "";
 
             string download = htmlUrl;
+            var bestRank = int.MaxValue;
             if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
             {
                 foreach (var asset in assets.EnumerateArray())
                 {
                     var name = asset.TryGetProperty("name", out var n) ? (n.GetString() ?? "") : "";
-                    // Prefer the GUI exe; fall back to any .exe.
-                    if (name.Equals("DeepPurge.exe", StringComparison.OrdinalIgnoreCase))
-                    {
-                        download = asset.TryGetProperty("browser_download_url", out var dl)
-                            ? (dl.GetString() ?? htmlUrl) : htmlUrl;
-                        break;
-                    }
-                    if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && download == htmlUrl)
-                    {
-                        download = asset.TryGetProperty("browser_download_url", out var dl)
-                            ? (dl.GetString() ?? htmlUrl) : htmlUrl;
-                    }
+                    var rank = AssetRank(name);
+                    if (rank >= bestRank) continue;
+                    if (!asset.TryGetProperty("browser_download_url", out var dl) ||
+                        string.IsNullOrWhiteSpace(dl.GetString()))
+                        continue;
+                    download = dl.GetString()!;
+                    bestRank = rank;
                 }
             }
 
@@ -87,6 +83,20 @@ public class UpdateChecker
         http.DefaultRequestHeaders.UserAgent.ParseAdd("DeepPurge-UpdateChecker");
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return http;
+    }
+
+    /// <summary>
+    /// Lower is better. Current releases ship one zip (the exes need their
+    /// native DLLs beside them); older ones shipped bare exes.
+    /// </summary>
+    internal static int AssetRank(string name)
+    {
+        if (name.StartsWith("DeepPurge-v", StringComparison.OrdinalIgnoreCase) &&
+            name.EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase))
+            return 0;
+        if (name.Equals("DeepPurge.exe", StringComparison.OrdinalIgnoreCase)) return 1;
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return 2;
+        return int.MaxValue;
     }
 
     /// <summary>Trim leading "v" / whitespace; leave dotted components alone.</summary>
