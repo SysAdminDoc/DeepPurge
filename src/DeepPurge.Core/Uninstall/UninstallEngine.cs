@@ -192,6 +192,14 @@ public class UninstallEngine
                 ScanDuration = sw.Elapsed,
             };
 
+            result.RemovalUnconfirmedReason = GetUnconfirmedRemovalReason(result, program) ?? string.Empty;
+            if (result.RemovalUnconfirmedReason.Length > 0)
+            {
+                MarkLeftoversReviewOnly(result.LeftoverScan, result.RemovalUnconfirmedReason);
+                StatusChanged?.Invoke(
+                    $"Removal not confirmed ({result.RemovalUnconfirmedReason}); leftovers are listed for review only.");
+            }
+
             StatusChanged?.Invoke(
                 $"Scan complete: {registryLeftovers.Count} registry + {fileLeftovers.Count} file leftovers found");
             ProgressChanged?.Invoke(100);
@@ -211,6 +219,131 @@ public class UninstallEngine
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Returns why the program can't be treated as removed, or null when the
+    /// uninstaller reported success and neither its Uninstall entry nor its
+    /// main executable is left behind.
+    /// </summary>
+    public static string? GetUnconfirmedRemovalReason(UninstallResult result, InstalledProgram program)
+        => GetUnconfirmedRemovalReason(result, program, RegistryPathExists, File.Exists);
+
+    internal static string? GetUnconfirmedRemovalReason(
+        UninstallResult result,
+        InstalledProgram program,
+        Func<string, bool> registryKeyExists,
+        Func<string, bool> fileExists)
+    {
+        if (!result.Success || result.Outcome != UninstallOutcome.Completed)
+            return $"the uninstall ended as {result.Outcome}";
+        return GetStillInstalledReason(program, registryKeyExists, fileExists);
+    }
+
+    /// <summary>
+    /// Returns why the program still looks installed (its Uninstall entry or
+    /// main executable exists), or null when neither is found.
+    /// </summary>
+    public static string? GetStillInstalledReason(InstalledProgram program)
+        => GetStillInstalledReason(program, RegistryPathExists, File.Exists);
+
+    internal static string? GetStillInstalledReason(
+        InstalledProgram program,
+        Func<string, bool> registryKeyExists,
+        Func<string, bool> fileExists)
+    {
+        if (!string.IsNullOrWhiteSpace(program.RegistryPath) && registryKeyExists(program.RegistryPath))
+            return "its Uninstall entry is still registered";
+
+        var mainExecutable = ResolveMainExecutable(program);
+        if (mainExecutable != null && fileExists(mainExecutable))
+            return "its main executable still exists";
+
+        return null;
+    }
+
+    /// <summary>
+    /// Leaves every leftover unselected and review-only, and caps Safe
+    /// confidence at Moderate, so nothing that may belong to a program that is
+    /// still installed can be deleted with one click.
+    /// </summary>
+    public static void MarkLeftoversReviewOnly(ScanResult scan, string reason)
+    {
+        foreach (var item in scan.RegistryLeftovers.Concat(scan.FileLeftovers))
+            MarkReviewOnly(item, reason);
+    }
+
+    private static void MarkReviewOnly(LeftoverItem item, string reason)
+    {
+        item.IsSelected = false;
+        item.IsAutoRemovalEligible = false;
+        if (item.Confidence == LeftoverConfidence.Safe)
+            item.Confidence = LeftoverConfidence.Moderate;
+        item.Details = string.IsNullOrWhiteSpace(item.Details)
+            ? $"review-only: {reason}"
+            : $"{item.Details}; review-only: {reason}";
+        foreach (var child in item.Children)
+            MarkReviewOnly(child, reason);
+    }
+
+    private static string? ResolveMainExecutable(InstalledProgram program)
+    {
+        var icon = program.DisplayIconPath?.Trim() ?? string.Empty;
+        if (icon.Length == 0) return null;
+        if (icon.StartsWith('"'))
+        {
+            var end = icon.IndexOf('"', 1);
+            icon = end > 0 ? icon[1..end] : icon.Trim('"');
+        }
+        else
+        {
+            var comma = icon.LastIndexOf(',');
+            if (comma > 0 && int.TryParse(icon[(comma + 1)..].Trim(), out _))
+                icon = icon[..comma];
+        }
+
+        icon = Environment.ExpandEnvironmentVariables(icon.Trim());
+        if (!icon.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !Path.IsPathFullyQualified(icon))
+            return null;
+
+        // An icon that points at the uninstaller says nothing about whether
+        // the program itself is still there.
+        var fileName = Path.GetFileName(icon);
+        if (fileName.StartsWith("unins", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(icon, program.UninstallerExecutablePath, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return icon;
+    }
+
+    private static bool RegistryPathExists(string path)
+    {
+        try
+        {
+            var split = path.IndexOf('\\');
+            if (split <= 0) return false;
+            var hive = path[..split].ToUpperInvariant();
+            var sub = path[(split + 1)..];
+            var baseKey = hive switch
+            {
+                "HKLM" or "HKEY_LOCAL_MACHINE" => global::Microsoft.Win32.Registry.LocalMachine,
+                "HKCU" or "HKEY_CURRENT_USER" => global::Microsoft.Win32.Registry.CurrentUser,
+                "HKU" or "HKEY_USERS" => global::Microsoft.Win32.Registry.Users,
+                _ => null,
+            };
+            if (baseKey == null) return false;
+            using var key = baseKey.OpenSubKey(sub);
+            return key != null;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            // Unreadable means we can't prove it's gone.
+            return true;
+        }
     }
 
     private static async Task<UninstallResult> RemovePortableFolderAsync(

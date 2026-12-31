@@ -820,10 +820,11 @@ public partial class MainWindow : Window
         {
             var result = await _vm.UninstallAsync(program, GetScanMode());
             var ok = result?.Success == true;
+            var unconfirmed = result?.RemovalUnconfirmedReason ?? string.Empty;
 
-            // Drop the row immediately on success so the user sees the
-            // uninstall take effect without waiting for a full re-scan.
-            if (ok && !result!.IsPreview) _vm.RemoveProgramFromList(program);
+            // Drop the row immediately on confirmed success so the user sees
+            // the uninstall take effect without waiting for a full re-scan.
+            if (ok && !result!.IsPreview && unconfirmed.Length == 0) _vm.RemoveProgramFromList(program);
 
             if (result?.LeftoverScan != null)
             {
@@ -833,9 +834,14 @@ public partial class MainWindow : Window
                 btnDeleteLeftovers.IsEnabled = true;
             }
 
-            ShowToast(
-                ok ? $"Uninstalled {program.DisplayName}" : $"Uninstall may have issues for {program.DisplayName}",
-                isWarning: !ok);
+            if (ok && unconfirmed.Length > 0)
+                ShowToast(
+                    $"{program.DisplayName}'s uninstaller finished, but {unconfirmed}. Leftovers are listed for review only.",
+                    isWarning: true);
+            else
+                ShowToast(
+                    ok ? $"Uninstalled {program.DisplayName}" : $"Uninstall may have issues for {program.DisplayName}",
+                    isWarning: !ok);
         }
         catch (Exception ex) { ShowToast($"Error: {ex.Message}", isError: true); }
     }

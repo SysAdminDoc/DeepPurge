@@ -317,6 +317,8 @@ public class UninstallResult
     public string ErrorOutput { get; set; } = string.Empty;
     public bool UninstallerSkipped { get; set; }
     public ScanResult? LeftoverScan { get; set; }
+    /// <summary>Why removal couldn't be confirmed; empty when it was.</summary>
+    public string RemovalUnconfirmedReason { get; set; } = string.Empty;
     public int RegistryItemsDeleted { get; set; }
     public int FileItemsDeleted { get; set; }
     public bool IsPreview => Outcome == UninstallOutcome.Preview;

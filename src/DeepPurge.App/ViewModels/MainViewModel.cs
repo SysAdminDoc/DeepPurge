@@ -776,7 +776,7 @@ public partial class MainViewModel : ObservableObject
             var fileScanner = new FileLeftoverScanner();
             var regLeftovers = await Task.Run(() => regScanner.ScanForLeftovers(program, mode), ct);
             var fileLeftovers = await Task.Run(() => fileScanner.ScanForLeftovers(program, mode), ct);
-            return new ScanResult
+            var scan = new ScanResult
             {
                 Program = program,
                 RegistryLeftovers = regLeftovers,
@@ -784,6 +784,13 @@ public partial class MainViewModel : ObservableObject
                 ScanTime = DateTime.Now,
                 Mode = mode,
             };
+
+            // A program that is still installed owns these files; list them
+            // for review, never pre-selected.
+            var stillInstalled = await Task.Run(() => UninstallEngine.GetStillInstalledReason(program), ct);
+            if (stillInstalled != null)
+                UninstallEngine.MarkLeftoversReviewOnly(scan, stillInstalled);
+            return scan;
         }
         finally { IsBusy = false; }
     }

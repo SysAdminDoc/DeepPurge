@@ -8,6 +8,10 @@ All notable changes to DeepPurge will be documented in this file.
 
 - DeepPurge now builds with the .NET 10.0.405 SDK, so both executables bundle runtime 10.0.16 instead of 10.0.10. That brings in every security fix Microsoft has shipped for .NET 10 since October 2026, the WPF and System.Text.Json ones included.
 
+### Fixed
+
+- After an uninstall that failed, was cancelled, or left the program's Uninstall entry or main executable behind, leftovers are listed for review only. Nothing is ticked, so one click on Delete Leftovers can't remove the folder of a program that's still installed. Scanning leftovers for an installed program works the same way.
+
 ## [v0.9.3]: Approved brand source archive
 
 ### Added
