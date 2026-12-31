@@ -68,7 +68,8 @@ public sealed class DependencyPinningTests
         foreach (var path in lockfiles)
         {
             var lockfile = File.ReadAllText(path);
-            Assert.Contains("\"resolved\": \"3.53.4\"", lockfile);
+            Assert.Contains("\"resolved\": \"3.55.0\"", lockfile);
+            Assert.DoesNotContain("\"resolved\": \"3.53.4\"", lockfile);
             Assert.Contains("\"resolved\": \"3.0.5\"", lockfile);
             Assert.DoesNotContain("\"resolved\": \"3.0.3\"", lockfile);
             Assert.DoesNotContain("\"resolved\": \"3.50.4.5\"", lockfile);

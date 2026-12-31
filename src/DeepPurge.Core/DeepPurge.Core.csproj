@@ -42,6 +42,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+    <!-- The bundle's SQLite floor is 3.53.4; 3.54.0 fixed six crafted-database CVEs. -->
+    <PackageReference Include="SQLite" Version="3.55.0" />
     <PackageReference Include="System.Management" Version="10.0.16" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
     <PackageReference Include="System.IO.Hashing" Version="10.0.16" />

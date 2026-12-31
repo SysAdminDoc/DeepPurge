@@ -51,14 +51,18 @@ public static class CookieDomainCleaner
         string backupPath = "";
         try
         {
+            using var conn = UntrustedSqlite.Open(dbPath, readOnly: dryRun);
+
+            // A damaged database is reported and left exactly as it is.
+            if (UntrustedSqlite.QuickCheck(conn) is { } problem)
+                return new(browserProfile, dbPath, 0, 0, 0, dryRun, true,
+                    $"The cookie database failed SQLite's integrity check, so it was left as is: {problem}");
+
             if (!dryRun)
             {
                 backupPath = Path.Combine(DataPaths.Backups, Path.GetFileName(dbPath) + ".bak");
                 File.Copy(dbPath, backupPath, overwrite: true);
             }
-
-            using var conn = new SqliteConnection($"Data Source={dbPath};Mode={(dryRun ? "ReadOnly" : "ReadWrite")}");
-            conn.Open();
 
             int total = CountRows(conn, table);
             if (total == 0)
@@ -78,6 +82,11 @@ public static class CookieDomainCleaner
         {
             return new(browserProfile, dbPath, 0, 0, 0, dryRun, true,
                 "Database locked — close the browser and retry");
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode is UntrustedSqlite.SQLITE_CORRUPT or UntrustedSqlite.SQLITE_NOTADB)
+        {
+            return new(browserProfile, dbPath, 0, 0, 0, dryRun, true,
+                $"The cookie database is damaged, so it was left as is: {ex.Message}");
         }
         catch (Exception ex)
         {
