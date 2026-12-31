@@ -182,6 +182,11 @@ public static class SafetyGuard
             normalized.Equals(NormalizePath(root), StringComparison.OrdinalIgnoreCase))
             return false;
 
+        // Never delete Desktop, Downloads, Documents, the other known
+        // folders or the Program Files / ProgramData roots themselves.
+        if (KnownFolders.IsKnownFolder(normalized))
+            return false;
+
         // Never delete the Users folder itself or an immediate user profile root.
         var normalizedUsers = NormalizePath(UsersDir);
         if (normalized.Equals(normalizedUsers, StringComparison.OrdinalIgnoreCase) ||

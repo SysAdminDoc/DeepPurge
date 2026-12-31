@@ -166,6 +166,12 @@ public static class RemovalCapabilityInspector
 
     private static void ApplyPortableFolder(InstalledProgram program)
     {
+        if (program.PortableExeOnly)
+        {
+            ApplyPortableExecutable(program);
+            return;
+        }
+
         var path = program.InstallLocation;
         var available = !string.IsNullOrWhiteSpace(path) &&
                         Directory.Exists(path) &&
@@ -181,6 +187,30 @@ public static class RemovalCapabilityInspector
             {
                 ExecutablePath = program.DisplayIconPath,
                 Owner = TryGetOwner(path),
+                Publisher = program.Publisher,
+                Risk = available ? UninstallerRisk.Review : UninstallerRisk.Blocked,
+                IsActionAvailable = available,
+                Reason = reason,
+            });
+    }
+
+    private static void ApplyPortableExecutable(InstalledProgram program)
+    {
+        var exe = program.PortableExePath;
+        var available = !string.IsNullOrWhiteSpace(exe) &&
+                        File.Exists(exe) &&
+                        SafetyGuard.IsPathSafeToDelete(exe);
+        var reason = available
+            ? "Only the executable and the files named after it move to the Recycle Bin. The folder it sits in is kept."
+            : "The portable executable is missing, malformed, or protected.";
+        Apply(
+            program,
+            RemovalCapability.PortableFolder,
+            exe,
+            UninstallerTrustFacts.Empty with
+            {
+                ExecutablePath = exe,
+                Owner = TryGetOwner(exe),
                 Publisher = program.Publisher,
                 Risk = available ? UninstallerRisk.Review : UninstallerRisk.Blocked,
                 IsActionAvailable = available,

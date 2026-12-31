@@ -48,6 +48,17 @@ public class InstalledProgram : INotifyPropertyChanged
     public string ParentKeyName { get; set; } = string.Empty;
     public RegistrySource Source { get; set; }
 
+    /// <summary>The executable a portable app was found by.</summary>
+    public string PortableExePath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// True when the portable executable sits directly in a scan root such as
+    /// Downloads or Desktop. Its folder isn't the app's own, so removal takes
+    /// only the executable and the files named after it, and
+    /// <see cref="InstallLocation"/> stays empty.
+    /// </summary>
+    public bool PortableExeOnly { get; set; }
+
     /// <summary>
     /// Non-empty when a package manager (winget, scoop, chocolatey) also
     /// tracks this program. Populated by <c>PackageManagerScanner.EnrichAsync</c>.

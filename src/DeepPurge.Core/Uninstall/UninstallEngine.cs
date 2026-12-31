@@ -361,6 +361,9 @@ public class UninstallEngine
         UninstallResult result,
         CancellationToken ct)
     {
+        if (program.PortableExeOnly)
+            return await RemovePortableExecutableAsync(program, result, ct).ConfigureAwait(false);
+
         var request = new DeletionRequest(
             program.InstallLocation,
             IsDirectory: true,
@@ -390,6 +393,74 @@ public class UninstallEngine
                 : deletion.Outcome is DeletionOutcomeKind.Skipped
                     ? UninstallOutcome.Skipped
                     : deletion.Outcome is DeletionOutcomeKind.Cancelled
+                        ? UninstallOutcome.Cancelled
+                        : UninstallOutcome.Failed;
+        return result;
+    }
+
+    /// <summary>
+    /// The files a portable exe sitting in a shared folder (Downloads,
+    /// Desktop, a drive root) owns: the exe itself and the files beside it
+    /// named after it (<c>tool.ini</c>, <c>tool.exe.config</c>, <c>tool.log</c>).
+    /// </summary>
+    internal static IReadOnlyList<string> GetPortableExecutableFiles(string exePath)
+    {
+        var folder = Path.GetDirectoryName(exePath);
+        if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return Array.Empty<string>();
+        var baseName = Path.GetFileNameWithoutExtension(exePath);
+        var files = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
+        {
+            var name = Path.GetFileName(file);
+            if (name.Equals(baseName, StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith(baseName + ".", StringComparison.OrdinalIgnoreCase))
+                files.Add(file);
+        }
+        return files;
+    }
+
+    private static async Task<UninstallResult> RemovePortableExecutableAsync(
+        InstalledProgram program,
+        UninstallResult result,
+        CancellationToken ct)
+    {
+        var exe = program.PortableExePath;
+        var deletions = await Task.Run(() =>
+        {
+            var executor = new DeletionExecutor();
+            var options = new DeleteOptions(UseRecycleBin: true);
+            return GetPortableExecutableFiles(exe)
+                .Select(file => executor.Execute(
+                    new DeletionRequest(file, IsDirectory: false, Operation: "portable-exe-uninstall"),
+                    options,
+                    ct))
+                .ToList();
+        }, ct).ConfigureAwait(false);
+
+        var exeResult = deletions.FirstOrDefault(d => d.Path.Equals(exe, StringComparison.OrdinalIgnoreCase));
+        var removed = deletions.Count(d => d.IsConfirmed);
+        result.FileItemsDeleted = removed;
+        if (exeResult is null)
+        {
+            result.Outcome = UninstallOutcome.Skipped;
+            result.Success = false;
+            result.ErrorOutput = $"The portable executable is missing: {exe}";
+            result.Output = result.ErrorOutput;
+            return result;
+        }
+
+        result.Success = exeResult.IsConfirmed || exeResult.IsPreview;
+        result.ErrorOutput = exeResult.IsConfirmed || exeResult.IsPreview ? string.Empty : exeResult.Reason ?? string.Empty;
+        result.Output = exeResult.IsConfirmed
+            ? $"Moved {removed} file(s) named after {Path.GetFileName(exe)} to the Recycle Bin. The folder was kept."
+            : exeResult.Reason ?? "Portable executable removal was not completed.";
+        result.Outcome = exeResult.IsPreview
+            ? UninstallOutcome.Preview
+            : exeResult.IsConfirmed
+                ? UninstallOutcome.Completed
+                : exeResult.Outcome is DeletionOutcomeKind.Skipped
+                    ? UninstallOutcome.Skipped
+                    : exeResult.Outcome is DeletionOutcomeKind.Cancelled
                         ? UninstallOutcome.Cancelled
                         : UninstallOutcome.Failed;
         return result;
