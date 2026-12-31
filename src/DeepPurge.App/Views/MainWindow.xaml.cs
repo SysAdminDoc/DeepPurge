@@ -1502,14 +1502,21 @@ public partial class MainWindow : Window
 
     private async void BulkUninstall_Click(object sender, RoutedEventArgs e)
     {
-        var selected = _vm.Programs.Where(p => p.IsSelected).ToList();
+        var (selected, hiddenTicked) = Core.Uninstall.BulkUninstallSelection.Split(
+            _vm.Programs,
+            _vm.FilteredPrograms);
         if (selected.Count == 0)
         {
-            ShowToast("Tick the checkbox next to programs to uninstall in bulk", isWarning: true);
+            ShowToast(
+                hiddenTicked > 0
+                    ? "The ticked programs are hidden by the search. Clear it or tick programs you can see."
+                    : "Tick the checkbox next to programs to uninstall in bulk",
+                isWarning: true);
             return;
         }
 
-        _vm.StatusText = $"Bulk uninstalling {selected.Count} program(s) silently (restore point created at start)...";
+        _vm.StatusText = $"Bulk uninstalling {selected.Count} program(s) silently (restore point created at start)." +
+            Core.Uninstall.BulkUninstallSelection.HiddenNote(hiddenTicked);
 
         try
         {

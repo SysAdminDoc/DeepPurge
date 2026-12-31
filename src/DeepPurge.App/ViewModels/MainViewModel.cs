@@ -942,7 +942,8 @@ public partial class MainViewModel : ObservableObject
 
     public async Task<List<UninstallResult>?> UninstallSelectedAsync(ScanMode mode)
     {
-        var selected = Programs.Where(p => p.IsSelected).ToList();
+        // Only rows the search shows: a tick hidden by the filter is never acted on.
+        var (selected, hiddenTicked) = BulkUninstallSelection.Split(Programs, FilteredPrograms);
         if (selected.Count == 0) return null;
 
         var ct = RenewCts();
@@ -974,7 +975,8 @@ public partial class MainViewModel : ObservableObject
             ProgramsBadge = Programs.Count.ToString();
 
             var ok = results.Count(r => r.Success);
-            StatusText = $"Uninstalled {ok}/{results.Count} programs";
+            StatusText = $"Uninstalled {ok}/{results.Count} programs." +
+                BulkUninstallSelection.HiddenNote(hiddenTicked);
             return results;
         }
         finally
