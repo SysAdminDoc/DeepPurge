@@ -18,6 +18,7 @@ All notable changes to DeepPurge will be documented in this file.
 - Uninstalling a portable app whose exe sits right in Downloads, on the Desktop or at the top of a USB drive removes only that exe and the files named after it, never the folder. DeepPurge also refuses to delete Desktop, Downloads, Documents, the other personal and Public folders, AppData, Program Files and ProgramData themselves in every tool, using your own folder locations even when they're redirected to OneDrive.
 - Junk cleaning no longer offers the whole ProgramData\Package Cache folder, which Visual Studio, .NET SDK and Visual C++ installers need to uninstall and repair. Caches of products that are gone are still listed under Orphaned Package Cache, and the old category is now called Previous Windows Installations.
 - A registry key named after a program's publisher, such as HKLM\SOFTWARE\Mozilla, is no longer marked Safe and ticked when you remove one product while another from the same publisher is still installed. It's listed for review with the other program named. MUI Cache entries now point at their real registry value and start unticked.
+- Uninstall strings registered per user (in your own hive or another user's) now run with that user's normal rights instead of the administrator token. Programs installed for another account are refused with a reason. Their entries also no longer carry the user's SID twice in the registry path, which made their Uninstall key impossible to clean up.
 
 ## [v0.9.3]: Approved brand source archive
 

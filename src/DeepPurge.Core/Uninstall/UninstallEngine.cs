@@ -156,12 +156,23 @@ public class UninstallEngine
                     result.Success = false;
                     result.Outcome = UninstallOutcome.Failed;
                 }
+                else if (UninstallLaunchPolicy.Choose(program) is { Route: UninstallLaunchRoute.Refused } refusal)
+                {
+                    // A per-user entry we have no token for is never run
+                    // with the admin token.
+                    StatusChanged?.Invoke(refusal.Reason);
+                    result.ExitCode = -1;
+                    result.ErrorOutput = refusal.Reason;
+                    result.UninstallerSkipped = true;
+                    result.Success = false;
+                    result.Outcome = UninstallOutcome.Skipped;
+                }
                 else
                 {
                     if (!string.IsNullOrWhiteSpace(nativeError))
                         StatusChanged?.Invoke($"Package-manager uninstall skipped: {nativeError}");
 
-                    var (exitCode, output, error) = await RunUninstallerAsync(uninstallCmd, silent, ct);
+                    var (exitCode, output, error) = await RunUninstallerAsync(program, uninstallCmd, silent, ct);
                     result.ExitCode = exitCode;
                     result.Output = output;
                     result.ErrorOutput = error;
@@ -677,10 +688,19 @@ public class UninstallEngine
     // ═══════════════════════════════════════════════════════
 
     private async Task<(int exitCode, string output, string error)> RunUninstallerAsync(
-        string uninstallCommand, bool silent, CancellationToken ct)
+        InstalledProgram program, string uninstallCommand, bool silent, CancellationToken ct)
     {
         var psi = BuildUninstallerStartInfo(uninstallCommand, silent);
-        return await RunProcessAsync(psi, ct, forceRedirect: false).ConfigureAwait(false);
+        var (route, reason) = UninstallLaunchPolicy.Choose(program);
+        return route switch
+        {
+            UninstallLaunchRoute.Refused => (-1, string.Empty, reason),
+            // Per-user uninstallers run as their owner, so their writes land
+            // in that user's profile and the admin token is never lent out.
+            UninstallLaunchRoute.OriginalUser => await RunProcessAsync(
+                UninstallLaunchPolicy.ToOriginalUserCommand(psi), ct).ConfigureAwait(false),
+            _ => await RunProcessAsync(psi, ct, forceRedirect: false).ConfigureAwait(false),
+        };
     }
 
     private async Task<(int exitCode, string output, string error)> RunProcessAsync(

@@ -41,7 +41,8 @@ public static class InstalledProgramScanner
             if (hkcuKey != null)
             {
                 ScanRegistryKey(hkcuKey, HkcuUninstallPath, RegistrySource.HKCU_Uninstall,
-                    programs, seen, includeSystemComponents, includeUpdates, "HKCU");
+                    programs, seen, includeSystemComponents, includeUpdates, "HKCU",
+                    Uninstall.UninstallLaunchPolicy.HkcuOwnerSid());
             }
         }
         catch (Exception ex) { Log.Warn($"Failed to scan HKCU uninstall registry: {ex.Message}"); }
@@ -54,12 +55,12 @@ public static class InstalledProgramScanner
             {
                 try
                 {
-                    var userPath = $@"{sid}\{HkcuUninstallPath}";
-                    using var userKey = usersKey.OpenSubKey(userPath);
+                    var (openPath, basePath, hivePrefix) = UserHiveUninstallLocation(sid);
+                    using var userKey = usersKey.OpenSubKey(openPath);
                     if (userKey != null)
                     {
-                        ScanRegistryKey(userKey, userPath, RegistrySource.HKCU_Uninstall,
-                            programs, seen, includeSystemComponents, includeUpdates, $"HKU\\{sid}");
+                        ScanRegistryKey(userKey, basePath, RegistrySource.HKCU_Uninstall,
+                            programs, seen, includeSystemComponents, includeUpdates, hivePrefix, sid);
                     }
                 }
                 catch (Exception ex) { Log.Warn($"Failed to scan user SID uninstall key '{sid}': {ex.Message}"); }
@@ -184,9 +185,20 @@ public static class InstalledProgramScanner
         return needles.Any(n => value.Contains(n, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Where another user's Uninstall entries live. The SID belongs in the
+    /// hive prefix only; the open path repeats it because it's relative to
+    /// HKEY_USERS.
+    /// </summary>
+    internal static (string OpenPath, string BasePath, string HivePrefix) UserHiveUninstallLocation(string sid)
+        => ($@"{sid}\{HkcuUninstallPath}", HkcuUninstallPath, $@"HKU\{sid}");
+
+    internal static string BuildRegistryPath(string hivePrefix, string basePath, string subKeyName)
+        => $@"{hivePrefix}\{basePath}\{subKeyName}";
+
     private static void ScanRegistryKey(RegistryKey baseKey, string basePath, RegistrySource source,
         List<InstalledProgram> programs, HashSet<string> seen,
-        bool includeSystemComponents, bool includeUpdates, string hivePrefix)
+        bool includeSystemComponents, bool includeUpdates, string hivePrefix, string ownerSid = "")
     {
         foreach (var subKeyName in baseKey.GetSubKeyNames())
         {
@@ -212,7 +224,8 @@ public static class InstalledProgramScanner
                 var program = new InstalledProgram
                 {
                     RegistryKeyName = subKeyName,
-                    RegistryPath = $@"{hivePrefix}\{basePath}\{subKeyName}",
+                    RegistryPath = BuildRegistryPath(hivePrefix, basePath, subKeyName),
+                    OwnerSid = ownerSid,
                     DisplayName = displayName,
                     DisplayVersion = version,
                     Publisher = subKey.GetValue("Publisher") as string ?? "",

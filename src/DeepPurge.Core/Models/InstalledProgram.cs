@@ -48,6 +48,13 @@ public class InstalledProgram : INotifyPropertyChanged
     public string ParentKeyName { get; set; } = string.Empty;
     public RegistrySource Source { get; set; }
 
+    /// <summary>
+    /// The SID of the user whose hive holds a per-user (HKCU or HKU\&lt;SID&gt;)
+    /// Uninstall entry; empty for machine-wide entries. Its uninstaller runs
+    /// with that user's token, never the admin one.
+    /// </summary>
+    public string OwnerSid { get; set; } = string.Empty;
+
     /// <summary>The executable a portable app was found by.</summary>
     public string PortableExePath { get; set; } = string.Empty;
 

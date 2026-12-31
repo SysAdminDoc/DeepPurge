@@ -262,6 +262,18 @@ public static class RemovalCapabilityInspector
                 : reparse
                     ? "The registered uninstaller resolves through a reparse point."
                     : "The registered executable and arguments were parsed without shell interpolation; review trust facts before elevation.";
+            var available = exists && !reparse;
+            var (route, refusal) = Uninstall.UninstallLaunchPolicy.Choose(program);
+            if (route == Uninstall.UninstallLaunchRoute.Refused)
+            {
+                risk = UninstallerRisk.Blocked;
+                available = false;
+                reason = refusal;
+            }
+            else if (route == Uninstall.UninstallLaunchRoute.OriginalUser && available)
+            {
+                reason = "This per-user uninstaller runs as the signed-in user, without administrator rights.";
+            }
 
             Apply(
                 program,
@@ -274,7 +286,7 @@ public static class RemovalCapabilityInspector
                     signature.Subject ?? program.Publisher,
                     signature.Status,
                     risk,
-                    exists && !reparse,
+                    available,
                     reason));
         }
         catch (Exception ex)

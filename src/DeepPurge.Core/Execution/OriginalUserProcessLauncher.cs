@@ -233,11 +233,13 @@ internal static class OriginalUserProcessLauncher
     }
 
     internal static string BuildCommandLine(ExternalProcessCommand command)
-        => string.Join(
-            " ",
-            new[] { command.FileName }
-                .Concat(command.Arguments)
-                .Select(QuoteWindowsArgument));
+        => command.RawArguments is not null
+            ? $"{QuoteWindowsArgument(command.FileName)} {command.RawArguments}".TrimEnd()
+            : string.Join(
+                " ",
+                new[] { command.FileName }
+                    .Concat(command.Arguments)
+                    .Select(QuoteWindowsArgument));
 
     internal static string QuoteWindowsArgument(string argument)
     {

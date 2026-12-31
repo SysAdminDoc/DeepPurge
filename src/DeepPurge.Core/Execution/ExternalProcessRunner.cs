@@ -32,6 +32,13 @@ public sealed record ExternalProcessCommand(string FileName)
     public ExternalProcessExecutionContext ExecutionContext { get; init; } =
         ExternalProcessExecutionContext.CurrentProcess;
 
+    /// <summary>
+    /// A registered command line's arguments, passed through exactly as
+    /// written (uninstall strings carry their own quoting). When set,
+    /// <see cref="Arguments"/> is ignored.
+    /// </summary>
+    public string? RawArguments { get; init; }
+
     public ProcessStartInfo ToStartInfo()
     {
         var psi = new ProcessStartInfo
@@ -50,14 +57,19 @@ public sealed record ExternalProcessCommand(string FileName)
         if (StandardErrorEncoding is not null)
             psi.StandardErrorEncoding = StandardErrorEncoding;
 
-        foreach (var arg in Arguments)
-            psi.ArgumentList.Add(arg);
+        if (RawArguments is not null)
+            psi.Arguments = RawArguments;
+        else
+            foreach (var arg in Arguments)
+                psi.ArgumentList.Add(arg);
 
         return psi;
     }
 
     public string ToRedactedCommandLine()
-        => string.Join(" ", new[] { FileName }.Concat(RedactedArguments()).Select(QuoteForDisplay));
+        => RawArguments is not null
+            ? $"{QuoteForDisplay(FileName)} {RawArguments}".TrimEnd()
+            : string.Join(" ", new[] { FileName }.Concat(RedactedArguments()).Select(QuoteForDisplay));
 
     private IEnumerable<string> RedactedArguments()
     {
