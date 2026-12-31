@@ -975,8 +975,10 @@ public partial class MainViewModel : ObservableObject
             ProgramsBadge = Programs.Count.ToString();
 
             var ok = results.Count(r => r.Success);
+            var restorePoint = results.Select(r => r.RestorePoint).FirstOrDefault(p => p is not null);
             StatusText = $"Uninstalled {ok}/{results.Count} programs." +
-                BulkUninstallSelection.HiddenNote(hiddenTicked);
+                BulkUninstallSelection.HiddenNote(hiddenTicked) +
+                (restorePoint is null ? "" : $" {restorePoint.Summary}");
             return results;
         }
         finally

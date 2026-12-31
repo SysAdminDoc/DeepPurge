@@ -459,6 +459,7 @@ public static class Program
         if (!string.IsNullOrWhiteSpace(result.CapabilityReason))
             Console.WriteLine($"[capability] {result.CapabilityReason}");
         if (!string.IsNullOrWhiteSpace(result.Output)) Console.WriteLine(result.Output);
+        if (result.RestorePoint is { } point) Console.WriteLine($"[restore point] {point.Summary}");
         return result.Success ? 0 : 1;
     }
 

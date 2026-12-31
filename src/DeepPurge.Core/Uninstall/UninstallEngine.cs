@@ -32,6 +32,7 @@ public class UninstallEngine
     {
         var result = new UninstallResult();
         var sw = Stopwatch.StartNew();
+        RestorePointResult? pendingPoint = null;
 
         try
         {
@@ -100,8 +101,9 @@ public class UninstallEngine
 
             if (createRestorePoint)
             {
-                try { RestorePointManager.CreateRestorePoint($"Before uninstalling {program.DisplayName}"); }
-                catch (Exception ex) { StatusChanged?.Invoke($"Restore point warning: {ex.Message}"); }
+                pendingPoint = RestorePointManager.BeginForUninstall($"Before uninstalling {program.DisplayName}");
+                result.RestorePoint = pendingPoint;
+                StatusChanged?.Invoke(pendingPoint.Summary);
             }
 
             _backupManager.BackupRegistryKey(program.RegistryPath);
@@ -196,6 +198,13 @@ public class UninstallEngine
             }
             ProgressChanged?.Invoke(50);
 
+            if (pendingPoint is not null)
+            {
+                result.RestorePoint = RestorePointManager.Complete(pendingPoint, systemChanged: !result.UninstallerSkipped);
+                pendingPoint = null;
+                RecordRestorePoint(program, result.RestorePoint);
+            }
+
             StatusChanged?.Invoke("Scanning for leftover registry entries...");
             var registryLeftovers = await Task.Run(() => _registryScanner.ScanForLeftovers(program, scanMode), ct);
             ProgressChanged?.Invoke(70);
@@ -239,9 +248,27 @@ public class UninstallEngine
             result.Outcome = UninstallOutcome.Failed;
             result.ErrorOutput = ex.ToString();
         }
+        finally
+        {
+            // Stopped partway: the uninstaller may already have changed
+            // things, so keep the point rather than cancel it.
+            if (pendingPoint is not null)
+            {
+                result.RestorePoint = RestorePointManager.Complete(pendingPoint, systemChanged: true);
+                RecordRestorePoint(program, result.RestorePoint);
+            }
+        }
 
         return result;
     }
+
+    private static void RecordRestorePoint(InstalledProgram program, RestorePointResult point)
+        => Diagnostics.DeletionManifest.Record(
+            point.Covered ? $"System Restore point #{point.SequenceNumber}" : "No System Restore point",
+            "restore-point",
+            0,
+            $"Before uninstalling {program.DisplayName}",
+            outcome: point.Summary);
 
     /// <summary>
     /// Returns why the program can't be treated as removed, or null when the
@@ -621,7 +648,7 @@ public class UninstallEngine
         CancellationToken ct = default)
     {
         var results = new List<UninstallResult>(programs.Count);
-        bool firstRestorePoint = createRestorePoint;
+        var batchPoint = new BatchRestorePoint(createRestorePoint);
 
         for (int i = 0; i < programs.Count; i++)
         {
@@ -654,21 +681,17 @@ public class UninstallEngine
 
             StatusChanged?.Invoke($"[{i + 1}/{programs.Count}] Uninstalling {program.DisplayName}...");
 
-            // Create a single restore point at the start of the batch rather
-            // than one per program — otherwise Windows throttles SRSetRestorePoint.
-            var thisRunRestorePoint = firstRestorePoint;
-            firstRestorePoint = false;
-
             // Always run silent in a batch; otherwise the user has to click
             // through every installer.
             var result = await UninstallAsync(
                 program,
                 scanMode,
-                createRestorePoint: thisRunRestorePoint,
+                createRestorePoint: batchPoint.Needed,
                 runBuiltInUninstaller: true,
                 silent: true,
                 ct: ct).ConfigureAwait(false);
 
+            batchPoint.Observe(result);
             results.Add(result);
             progress?.Report(new DeleteProgress(
                 i + 1,
@@ -999,4 +1022,32 @@ public class UninstallEngine
         => dryRun
             ? results.Where(r => r.IsPreview).Sum(r => r.SizeBytes)
             : results.Where(r => r.IsConfirmed).Sum(r => r.SizeBytes);
+}
+
+/// <summary>
+/// One restore point per batch, since Windows makes at most one a day. It's
+/// taken by the first program that actually reaches its uninstaller, so a
+/// program that's refused or not found first doesn't use it up, and later
+/// programs report the batch's point as theirs.
+/// </summary>
+internal sealed class BatchRestorePoint(bool wanted)
+{
+    private RestorePointResult? _point;
+
+    public bool Needed { get; private set; } = wanted;
+
+    public void Observe(UninstallResult result)
+    {
+        if (result.RestorePoint is { } point)
+        {
+            if (point.Covered) _point = point;
+            // A cancelled point (nothing ran) leaves the next program to try;
+            // any other outcome, failure included, settles it for the batch.
+            if (!point.WasCancelled) Needed = false;
+        }
+        else if (!Needed && _point is not null)
+        {
+            result.RestorePoint = _point;
+        }
+    }
 }

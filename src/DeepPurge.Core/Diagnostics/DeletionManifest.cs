@@ -156,6 +156,13 @@ public static class DeletionManifest
 
         foreach (var entry in entries)
         {
+            if (entry.Type == "restore-point")
+            {
+                // Not a deletion: which System Restore point covered an uninstall.
+                details.Add($"{entry.Operation}: {entry.Outcome}");
+                continue;
+            }
+
             if (!IsConfirmedEntry(entry))
             {
                 details.Add($"Skipped non-confirmed deletion record: {entry.Path}");

@@ -880,14 +880,15 @@ public partial class MainWindow : Window
                 btnDeleteLeftovers.IsEnabled = true;
             }
 
+            var restoreNote = result?.RestorePoint is { } point ? $" {point.Summary}" : "";
             if (ok && unconfirmed.Length > 0)
                 ShowToast(
-                    $"{program.DisplayName}'s uninstaller finished, but {unconfirmed}. Leftovers are listed for review only.",
+                    $"{program.DisplayName}'s uninstaller finished, but {unconfirmed}. Leftovers are listed for review only.{restoreNote}",
                     isWarning: true);
             else
                 ShowToast(
-                    ok ? $"Uninstalled {program.DisplayName}" : $"Uninstall may have issues for {program.DisplayName}",
-                    isWarning: !ok);
+                    (ok ? $"Uninstalled {program.DisplayName}." : $"Uninstall may have issues for {program.DisplayName}.") + restoreNote,
+                    isWarning: !ok || result?.RestorePoint is { Covered: false });
         }
         catch (Exception ex) { ShowToast($"Error: {ex.Message}", isError: true); }
     }
@@ -1125,15 +1126,17 @@ public partial class MainWindow : Window
         _vm.IsBusy = true; _vm.StatusText = "Creating system restore point...";
         try
         {
-            var ok = await Task.Run(() => RestorePointManager.CreateRestorePoint("DeepPurge Manual Checkpoint"));
-            if (ok)
+            var point = await Task.Run(() => RestorePointManager.CreateRestorePoint("DeepPurge Manual Checkpoint"));
+            ShowToast(
+                point.Summary,
+                isError: !point.Covered,
+                isWarning: point.Outcome == RestorePointOutcome.ReusedRecent);
+            if (point.Covered)
             {
-                ShowToast("Restore point created");
                 var pts = await Task.Run(() => DeepPurge.Core.Safety.SystemRestoreManager.GetRestorePoints());
                 _vm.RestorePoints.Clear();
                 foreach (var p in pts) _vm.RestorePoints.Add(p);
             }
-            else ShowToast("Failed to create restore point", isError: true);
         }
         finally { _vm.IsBusy = false; }
     }

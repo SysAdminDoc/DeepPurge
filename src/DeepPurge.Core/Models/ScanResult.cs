@@ -331,6 +331,9 @@ public class UninstallResult
     public int RegistryItemsDeleted { get; set; }
     public int FileItemsDeleted { get; set; }
     public bool IsPreview => Outcome == UninstallOutcome.Preview;
+
+    /// <summary>The restore point that covers this uninstall, or why none does; null when none was asked for.</summary>
+    public RestorePointResult? RestorePoint { get; set; }
 }
 
 public enum UninstallOutcome
