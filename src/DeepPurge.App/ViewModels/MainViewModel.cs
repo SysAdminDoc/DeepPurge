@@ -405,7 +405,7 @@ public partial class MainViewModel : ObservableObject
             var emptyTask   = Task.Run(() => { var r = ScanExecution.RunItems("empty-folders", () => EmptyFolderScanner.ScanCommonLocations(), ct); Tick("Empty folders scanned..."); return r; }, CancellationToken.None);
             var ctxTask     = Task.Run(() => { var r = ContextMenuCleaner.ScanContextMenuEntriesDetailed(ct); Tick("Shell context menu scanned..."); return r; }, CancellationToken.None);
             var svcTask     = Task.Run(() => { var r = ServiceScanner.GetAllServicesDetailed(ct: ct); Tick("Services + signatures checked..."); return r; }, CancellationToken.None);
-            var restoreTask = Task.Run(() => { var r = ScanExecution.RunItems("restore-points", () => SystemRestoreManager.GetRestorePoints(), ct); Tick("Restore points loaded..."); return r; }, CancellationToken.None);
+            var restoreTask = Task.Run(() => { var r = ScanExecution.RunItems("restore-points", () => SystemRestoreManager.QueryRestorePoints(), ct); Tick("Restore points loaded..."); return r; }, CancellationToken.None);
 
             await Task.WhenAll(junkTask, tasksTask, autorunTask, extTask, appsTask,
                                evidenceTask, emptyTask, ctxTask, svcTask, restoreTask);
@@ -502,10 +502,18 @@ public partial class MainViewModel : ObservableObject
 
             case "Restore":
                 IsBusy = true; StatusText = "Loading restore points...";
-                var pts = await Task.Run(() => SystemRestoreManager.GetRestorePoints());
-                _dispatcher.Invoke(() => ApplyRestoreResults(pts));
-                StatusText = $"Found {pts.Count} restore points";
-                IsBusy = false;
+                try
+                {
+                    var pts = await Task.Run(() => SystemRestoreManager.QueryRestorePoints());
+                    _dispatcher.Invoke(() => ApplyRestoreResults(pts));
+                    StatusText = $"Found {pts.Count} restore points";
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"Restore point query failed: {ex.Message}");
+                    StatusText = $"Couldn't read restore points: {ex.Message}";
+                }
+                finally { IsBusy = false; }
                 break;
         }
     }

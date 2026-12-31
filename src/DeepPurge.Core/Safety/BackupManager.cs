@@ -253,10 +253,14 @@ public static class RestorePointManager
     }
 
     private static RestorePointResult Classify(
-        IReadOnlyList<(long Sequence, DateTime Created)> before,
-        IReadOnlyList<(long Sequence, DateTime Created)> after,
+        IReadOnlyList<(long Sequence, DateTime Created)>? before,
+        IReadOnlyList<(long Sequence, DateTime Created)>? after,
         DateTime started)
     {
+        if (before is null || after is null)
+            return RestorePointResult.None(
+                "Windows accepted the request, but the restore point list couldn't be read to confirm a point exists.");
+
         var known = before.Select(p => p.Sequence).ToHashSet();
         var created = after.Where(p => !known.Contains(p.Sequence)).OrderByDescending(p => p.Sequence).FirstOrDefault();
         if (created.Sequence != 0)
@@ -276,7 +280,7 @@ public static class RestorePointManager
     private static RestorePointResult CheckpointComputerFallback(
         IRestorePointApi api,
         string description,
-        IReadOnlyList<(long Sequence, DateTime Created)> before)
+        IReadOnlyList<(long Sequence, DateTime Created)>? before)
     {
         var started = DateTime.Now;
         try
@@ -298,13 +302,14 @@ public static class RestorePointManager
         return Classify(before, SafeList(api), started);
     }
 
-    private static IReadOnlyList<(long Sequence, DateTime Created)> SafeList(IRestorePointApi api)
+    /// <summary>The restore point list, or null when it couldn't be read.</summary>
+    private static IReadOnlyList<(long Sequence, DateTime Created)>? SafeList(IRestorePointApi api)
     {
         try { return api.List(); }
         catch (Exception ex)
         {
             Diagnostics.Log.Warn($"Restore point list failed: {ex.Message}");
-            return Array.Empty<(long, DateTime)>();
+            return null;
         }
     }
 
@@ -346,7 +351,7 @@ public static class RestorePointManager
         }
 
         public IReadOnlyList<(long Sequence, DateTime Created)> List()
-            => SystemRestoreManager.GetRestorePoints()
+            => SystemRestoreManager.QueryRestorePoints()
                 .Select(p => ((long)p.SequenceNumber, p.CreationTime))
                 .ToList();
     }

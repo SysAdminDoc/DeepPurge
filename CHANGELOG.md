@@ -10,6 +10,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- The Restore Points tab lists your restore points again. It was asking Windows for a class that doesn't exist, so the list was always empty, and a failure to read it now shows in the status bar instead of passing as zero restore points.
 - Restore points made before an uninstall are now labeled as an application uninstall in System Restore. They used to show up as a device driver install.
 - DeepPurge now tells you which restore point covers an uninstall. Windows makes only one a day, so the toast, the CLI output and the recovery log say whether a new point was made, an earlier one from the last 24 hours covers the change, or none does and why. The restore point is now closed once the uninstaller finishes, or cancelled when the uninstaller never ran. In a batch, the first program whose uninstaller actually starts takes the restore point, so a program that's refused first no longer uses it up.
 - After an uninstall that failed, was cancelled, or left the program's Uninstall entry or main executable behind, leftovers are listed for review only. Nothing is ticked, so one click on Delete Leftovers can't remove the folder of a program that's still installed. Scanning leftovers for an installed program works the same way.

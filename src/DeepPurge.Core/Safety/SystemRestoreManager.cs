@@ -40,13 +40,27 @@ public class RestorePointInfo : System.ComponentModel.INotifyPropertyChanged
 
 public static class SystemRestoreManager
 {
+    /// <summary>Restore points, newest first; an empty list when the query fails (logged).</summary>
     public static List<RestorePointInfo> GetRestorePoints()
     {
-        var points = new List<RestorePointInfo>();
-        try
+        try { return QueryRestorePoints(); }
+        catch (Exception ex)
         {
-            using var searcher = new ManagementObjectSearcher("root\\default",
-                "SELECT * FROM SystemRestorePoint");
+            Log.Warn($"WMI restore point query failed: {ex.Message}");
+            return new List<RestorePointInfo>();
+        }
+    }
+
+    /// <summary>
+    /// Restore points, newest first. Throws when WMI can't be read, so a
+    /// failed query isn't mistaken for "no restore points".
+    /// </summary>
+    public static List<RestorePointInfo> QueryRestorePoints()
+    {
+        var points = new List<RestorePointInfo>();
+        // root\default:SystemRestore is the class Get-ComputerRestorePoint reads.
+        using (var searcher = new ManagementObjectSearcher("root\\default", "SELECT * FROM SystemRestore"))
+        {
             foreach (ManagementBaseObject baseObj in searcher.Get())
             {
                 using var obj = baseObj;
@@ -93,7 +107,6 @@ public static class SystemRestoreManager
                 });
             }
         }
-        catch (Exception ex) { Log.Warn($"WMI restore point query failed: {ex.Message}"); }
 
         return points.OrderByDescending(p => p.CreationTime).ToList();
     }

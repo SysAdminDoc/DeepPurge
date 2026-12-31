@@ -61,6 +61,32 @@ public class RestorePointTests
         }
     }
 
+    private sealed class UnreadableListApi : IRestorePointApi
+    {
+        public bool Begin(string description, int restorePointType, out long sequence, out int status)
+        {
+            sequence = 5;
+            status = 0;
+            return true;
+        }
+
+        public void End(long sequence, bool cancel) { }
+
+        public IReadOnlyList<(long Sequence, DateTime Created)> List()
+            => throw new InvalidOperationException("Invalid class");
+    }
+
+    [Fact]
+    public void Unreadable_restore_point_list_is_reported_as_unconfirmed()
+    {
+        using (RestorePointManager.UseApiForTests(new UnreadableListApi()))
+        {
+            var point = RestorePointManager.CreateRestorePoint("Manual");
+            Assert.False(point.Covered);
+            Assert.Contains("couldn't be read", point.Reason);
+        }
+    }
+
     [Fact]
     public void Batch_point_waits_for_the_first_program_whose_uninstaller_ran()
     {
