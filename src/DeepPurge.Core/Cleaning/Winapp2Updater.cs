@@ -69,6 +69,9 @@ public sealed record Winapp2UpdateResult(
     string? BackupPath)
 {
     public CleanerTargetDiff? Diff { get; init; }
+
+    /// <summary>Entries the downloaded file holds that DeepPurge won't run, each with its reason.</summary>
+    public IReadOnlyList<string> SkippedEntries { get; init; } = Array.Empty<string>();
 }
 
 public static class Winapp2Updater
@@ -208,10 +211,11 @@ public static class Winapp2Updater
             return new Winapp2UpdateResult(false, "Downloaded winapp2.ini was suspiciously small.", null, null);
 
         List<Winapp2Entry> candidateEntries;
+        IReadOnlyList<string> skippedEntries;
         try
         {
             candidateEntries = Winapp2Parser.Parse(new StringReader(Encoding.UTF8.GetString(content)));
-            if (!TryValidateDownloadedEntries(candidateEntries, out var candidateError))
+            if (!TryValidateDownloadedEntries(candidateEntries, out var candidateError, out skippedEntries))
                 return new Winapp2UpdateResult(false, candidateError, null, null);
         }
         catch (Exception ex)
@@ -275,7 +279,9 @@ public static class Winapp2Updater
             await WriteBytesAtomicAsync(localPath, content, ct);
             await WriteTextAtomicAsync(metadataPath, JsonSerializer.Serialize(metadata, JsonOptions), ct);
 
-            return new Winapp2UpdateResult(true, null, metadata, backupPath) { Diff = diff };
+            if (skippedEntries.Count > 0)
+                Log.Info($"winapp2 update: {skippedEntries.Count} entr{(skippedEntries.Count == 1 ? "y" : "ies")} use syntax DeepPurge skips.");
+            return new Winapp2UpdateResult(true, null, metadata, backupPath) { Diff = diff, SkippedEntries = skippedEntries };
         }
         catch (Exception ex)
         {
@@ -299,44 +305,36 @@ public static class Winapp2Updater
         }
     }
 
-    private static bool TryValidateDownloadedEntries(
+    /// <summary>
+    /// Accepts the download when at least one entry is valid. Entries whose
+    /// syntax isn't supported or whose targets are protected are listed in
+    /// <paramref name="skipped"/> and are skipped again by the runner; they
+    /// don't reject the whole file.
+    /// </summary>
+    internal static bool TryValidateDownloadedEntries(
         IReadOnlyList<Winapp2Entry> entries,
-        out string reason)
+        out string reason,
+        out IReadOnlyList<string> skipped)
     {
+        var skippedList = new List<string>();
+        skipped = skippedList;
         if (entries.Count == 0)
         {
             reason = "Downloaded winapp2.ini contained no cleaner entries.";
             return false;
         }
 
+        var valid = 0;
         foreach (var entry in entries)
         {
-            foreach (var fileKey in entry.FileKeys)
-            {
-                var path = fileKey.Split('|', 2)[0].Trim();
-                var expanded = Environment.ExpandEnvironmentVariables(path);
-                if (string.IsNullOrWhiteSpace(path) || expanded.Contains("..", StringComparison.Ordinal) ||
-                    !Path.IsPathFullyQualified(expanded))
-                {
-                    reason = $"Downloaded cleaner entry '{entry.Section}' contains an invalid file target.";
-                    return false;
-                }
-                if (CleanerDefinitionRunner.IsProtectedCleanerPath(expanded))
-                {
-                    reason = $"Downloaded cleaner entry '{entry.Section}' targets protected Windows package-manager state.";
-                    return false;
-                }
-            }
+            if (entry.TryValidate(out var entryReason)) valid++;
+            else skippedList.Add($"{entry.Section}: {entryReason}");
+        }
 
-            foreach (var registryKey in entry.RegKeys)
-            {
-                if (!Registry.RegistryDeletion.TryParseKeyPath(registryKey, out var target) ||
-                    !SafetyGuard.IsRegistryPathSafeToDelete(target.CanonicalPath))
-                {
-                    reason = $"Downloaded cleaner entry '{entry.Section}' contains an unsafe registry target.";
-                    return false;
-                }
-            }
+        if (valid == 0)
+        {
+            reason = $"Downloaded winapp2.ini contained no entries DeepPurge can run (first skipped: {skippedList[0]}).";
+            return false;
         }
 
         reason = "";

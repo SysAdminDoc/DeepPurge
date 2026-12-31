@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using DeepPurge.Core.App;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Registry;
 using DeepPurge.Core.Safety;
@@ -40,9 +42,44 @@ public class Winapp2Entry
         foreach (var det in Detect) if (!RegistryKeyExists(det)) return false;
         foreach (var f in DetectFile)
         {
-            var expanded = Environment.ExpandEnvironmentVariables(f);
+            if (!Winapp2Paths.TryExpand(f, out var expanded, out _)) return false;
             if (!File.Exists(expanded) && !Directory.Exists(expanded)) return false;
         }
+        return true;
+    }
+
+    /// <summary>
+    /// Checks every directive this runner acts on. An entry with syntax we
+    /// don't support (an unknown ExcludeKey type, a RegKey with extra fields,
+    /// an unexpandable variable) is skipped as a whole, with the reason, rather
+    /// than run with part of its rules ignored.
+    /// </summary>
+    public bool TryValidate(out string reason)
+    {
+        foreach (var fileKey in FileKeys)
+        {
+            if (!Winapp2FileKey.TryParse(fileKey, out var parsed, out reason)) return false;
+            if (CleanerDefinitionRunner.IsProtectedCleanerPath(parsed.Directory))
+            {
+                reason = $"FileKey targets protected Windows package-manager state: {fileKey}";
+                return false;
+            }
+        }
+
+        foreach (var regKey in RegKeys)
+        {
+            if (!Winapp2RegKey.TryParse(regKey, out var parsed, out reason)) return false;
+            if (!SafetyGuard.IsRegistryPathSafeToDelete(parsed.CanonicalTarget))
+            {
+                reason = $"RegKey targets a protected registry location: {regKey}";
+                return false;
+            }
+        }
+
+        foreach (var excludeKey in ExcludeKeys)
+            if (!Winapp2Exclusion.TryParse(excludeKey, out _, out reason)) return false;
+
+        reason = "";
         return true;
     }
 
@@ -213,9 +250,23 @@ public class Winapp2Runner
                     continue;
                 }
 
+                if (!entry.TryValidate(out var invalidReason))
+                {
+                    Log.Warn($"winapp2 entry '{entry.Section}' skipped: {invalidReason}");
+                    results.Add(DeletionExecutor.Skipped(
+                        new DeletionRequest(entry.Section, Operation: "winapp2-rule"),
+                        $"Unsupported rule syntax: {invalidReason}"));
+                    continue;
+                }
+
+                var exclusions = entry.ExcludeKeys
+                    .Select(raw => Winapp2Exclusion.TryParse(raw, out var ex, out _) ? ex : null)
+                    .OfType<Winapp2Exclusion>()
+                    .ToList();
+
                 foreach (var fk in entry.FileKeys)
                 {
-                    try { results.AddRange(RunFileKey(fk, options, ct)); }
+                    try { results.AddRange(RunFileKey(fk, exclusions, options, ct)); }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception ex)
                     {
@@ -229,7 +280,7 @@ public class Winapp2Runner
 
                 foreach (var rk in entry.RegKeys)
                 {
-                    try { results.Add(RunRegKey(rk, options)); }
+                    try { results.Add(RunRegKey(rk, exclusions, options)); }
                     catch (Exception ex)
                     {
                         Log.Warn($"winapp2 RegKey '{rk}' failed: {ex.Message}");
@@ -245,21 +296,23 @@ public class Winapp2Runner
         return DeleteSummary.FromResults(results, options.DryRun);
     }
 
-    // FileKey format: path|filespec[|RECURSE|REMOVESELF]
+    // FileKey format: path|filespec[;filespec...][|RECURSE|REMOVESELF]
     private static List<DeletionResult> RunFileKey(
         string raw,
+        IReadOnlyList<Winapp2Exclusion> exclusions,
         DeleteOptions opt,
         CancellationToken ct)
     {
         var results = new List<DeletionResult>();
-        var parts = raw.Split('|');
-        if (parts.Length == 0) return results;
+        if (!Winapp2FileKey.TryParse(raw, out var key, out var invalid))
+        {
+            results.Add(DeletionExecutor.Skipped(
+                new DeletionRequest(raw, IsDirectory: true, Operation: "winapp2-file-key"),
+                invalid));
+            return results;
+        }
 
-        var dir = Environment.ExpandEnvironmentVariables(parts[0]);
-        var spec = parts.Length > 1 && !string.IsNullOrEmpty(parts[1]) ? parts[1] : "*.*";
-        bool recurse    = parts.Skip(2).Any(f => f.Equals("RECURSE",    StringComparison.OrdinalIgnoreCase));
-        bool removeSelf = parts.Skip(2).Any(f => f.Equals("REMOVESELF", StringComparison.OrdinalIgnoreCase));
-
+        var dir = key.Directory;
         if (!Directory.Exists(dir))
         {
             results.Add(DeletionExecutor.Skipped(
@@ -282,12 +335,20 @@ public class Winapp2Runner
             return results;
         }
 
-        IEnumerable<string> files;
+        // REMOVESELF implies RECURSE: the folder can only go once its contents have.
+        var recurse = key.Recurse || key.RemoveSelf;
+        var files = new List<string>();
         try
         {
-            files = recurse
-                ? SafetyGuard.SafeEnumerateFiles(dir, spec)
-                : Directory.EnumerateFiles(dir, spec, SearchOption.TopDirectoryOnly);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var spec in key.FileSpecs)
+            {
+                var matches = recurse
+                    ? SafetyGuard.SafeEnumerateFiles(dir, spec)
+                    : Directory.EnumerateFiles(dir, spec, SearchOption.TopDirectoryOnly);
+                foreach (var file in matches)
+                    if (seen.Add(file)) files.Add(file);
+            }
         }
         catch
         {
@@ -299,31 +360,99 @@ public class Winapp2Runner
         }
 
         var executor = new DeletionExecutor();
+        var removed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var file in files)
         {
             ct.ThrowIfCancellationRequested();
+            if (exclusions.Any(e => e.ExcludesFile(file)))
+            {
+                results.Add(DeletionExecutor.Skipped(
+                    new DeletionRequest(file, Operation: "winapp2-file"),
+                    "Kept by the rule's ExcludeKey."));
+                continue;
+            }
+
             long size = 0;
             try { size = new FileInfo(file).Length; } catch { /* executor reports missing metadata */ }
-            results.Add(executor.Execute(
+            var result = executor.Execute(
                 new DeletionRequest(file, ExpectedSizeBytes: size, Operation: "winapp2-file"),
                 opt,
-                ct));
+                ct);
+            results.Add(result);
+            if (result.IsConfirmed || result.IsPreview) removed.Add(file);
         }
 
-        if (removeSelf)
-        {
-            results.Add(executor.Execute(
-                new DeletionRequest(dir, IsDirectory: true, Operation: "winapp2-remove-self"),
-                opt,
-                ct));
-        }
+        if (key.RemoveSelf)
+            results.AddRange(RemoveEmptiedFolders(dir, removed, executor, opt, ct));
         return results;
     }
 
-    private static DeletionResult RunRegKey(string raw, DeleteOptions opt)
+    /// <summary>
+    /// REMOVESELF: removes the target folder and its subfolders bottom-up, but
+    /// only those left with no files once this rule's matches are gone. Files
+    /// the rule didn't match, or that an ExcludeKey kept, keep their folders.
+    /// </summary>
+    private static IEnumerable<DeletionResult> RemoveEmptiedFolders(
+        string root,
+        HashSet<string> removedFiles,
+        DeletionExecutor executor,
+        DeleteOptions opt,
+        CancellationToken ct)
     {
-        var result = RegistryDeletion.DeleteKeyTree(raw, "winapp2-regkey", opt.DryRun);
+        var folders = SafetyGuard.SafeEnumerateDirectories(root).ToList(); // deepest first
+        folders.Add(root);
+
+        foreach (var folder in folders)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!Directory.Exists(folder)) continue;
+
+            bool keep;
+            try
+            {
+                keep = Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories)
+                    .Any(entry => File.Exists(entry)
+                        ? !removedFiles.Contains(entry)
+                        : SafetyGuard.IsReparsePoint(entry) || (!opt.DryRun && Directory.Exists(entry)));
+            }
+            catch
+            {
+                keep = true;
+            }
+
+            if (keep)
+            {
+                yield return DeletionExecutor.Skipped(
+                    new DeletionRequest(folder, IsDirectory: true, Operation: "winapp2-remove-self"),
+                    "Folder still holds files this rule keeps.");
+                continue;
+            }
+
+            yield return executor.Execute(
+                new DeletionRequest(folder, IsDirectory: true, Operation: "winapp2-remove-self"),
+                opt,
+                ct);
+        }
+    }
+
+    // RegKey format: HKCU\Software\X (whole key) or HKCU\Software\X|Value (one value)
+    private static DeletionResult RunRegKey(
+        string raw,
+        IReadOnlyList<Winapp2Exclusion> exclusions,
+        DeleteOptions opt)
+    {
+        if (!Winapp2RegKey.TryParse(raw, out var key, out var invalid))
+            return DeletionExecutor.Skipped(new DeletionRequest(raw, Operation: "winapp2-regkey"), invalid);
+
+        if (exclusions.Any(e => e.ExcludesRegistry(key.KeyPath)))
+            return DeletionExecutor.Skipped(
+                new DeletionRequest(key.CanonicalTarget, Operation: "winapp2-regkey"),
+                "Kept by the rule's ExcludeKey.");
+
+        var result = key.ValueName is null
+            ? RegistryDeletion.DeleteKeyTree(key.KeyPath, "winapp2-regkey", opt.DryRun)
+            : RegistryDeletion.DeleteValue(key.CanonicalTarget, "winapp2-regvalue", opt.DryRun);
         var outcome = result.Status switch
         {
             RegistryDeletionStatus.DryRun => DeletionOutcomeKind.Preview,
@@ -354,4 +483,240 @@ public class Winapp2Runner
         => dryRun
             ? results.Where(r => r.IsPreview).Sum(r => r.SizeBytes)
             : results.Where(r => r.IsConfirmed).Sum(r => r.SizeBytes);
+}
+
+/// <summary>
+/// Expands winapp2 path variables. Besides the environment, winapp2 uses
+/// <c>%LocalLowAppData%</c> and <c>%Documents%</c>, which Windows doesn't
+/// define; both resolve to the interactive user's folders, not the elevated
+/// account's. A path with a variable left over after expansion is rejected.
+/// </summary>
+internal static class Winapp2Paths
+{
+    private static readonly Regex LeftoverVariable = new("%[A-Za-z0-9_()]+%", RegexOptions.CultureInvariant);
+
+    internal static Func<string> LocalLowAppDataResolver { get; set; } = ResolveLocalLowAppData;
+    internal static Func<string> DocumentsResolver { get; set; } = ResolveDocuments;
+
+    public static bool TryExpand(string raw, out string expanded, out string reason)
+    {
+        expanded = string.Empty;
+        var text = raw.Trim();
+        if (text.Contains("%LocalLowAppData%", StringComparison.OrdinalIgnoreCase))
+            text = ReplaceToken(text, "%LocalLowAppData%", LocalLowAppDataResolver());
+        if (text.Contains("%Documents%", StringComparison.OrdinalIgnoreCase))
+            text = ReplaceToken(text, "%Documents%", DocumentsResolver());
+        text = Environment.ExpandEnvironmentVariables(text);
+
+        var leftover = LeftoverVariable.Match(text);
+        if (leftover.Success)
+        {
+            reason = $"unsupported variable {leftover.Value}";
+            return false;
+        }
+
+        if (text.Contains("..", StringComparison.Ordinal) || !Path.IsPathFullyQualified(text))
+        {
+            reason = $"not an absolute path: {raw}";
+            return false;
+        }
+
+        expanded = text;
+        reason = string.Empty;
+        return true;
+    }
+
+    private static string ReplaceToken(string text, string token, string value)
+        => Regex.Replace(text, Regex.Escape(token), value.Replace("$", "$$"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static string ResolveLocalLowAppData()
+        => Path.Combine(UserIdentity.RealProfilePath, "AppData", "LocalLow");
+
+    private static string ResolveDocuments()
+    {
+        try
+        {
+            using var key = UserIdentity.OpenRealUserHive(
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders");
+            if (key?.GetValue("Personal", null, Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames) is string personal &&
+                !string.IsNullOrWhiteSpace(personal))
+            {
+                var withProfile = ReplaceToken(personal, "%USERPROFILE%", UserIdentity.RealProfilePath);
+                return Environment.ExpandEnvironmentVariables(withProfile);
+            }
+        }
+        catch (Exception ex) { Log.Warn($"winapp2 %Documents% lookup failed: {ex.Message}"); }
+
+        return Path.Combine(UserIdentity.RealProfilePath, "Documents");
+    }
+
+    /// <summary>Converts a winapp2 file or folder pattern to an anchored, case-insensitive regex.</summary>
+    public static Regex GlobToRegex(string glob, string suffix = "")
+    {
+        if (glob is "*.*") glob = "*";
+        var body = Regex.Escape(glob).Replace(@"\*", "[^\\\\]*").Replace(@"\?", "[^\\\\]");
+        return new Regex("^" + body + suffix + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+}
+
+internal sealed record Winapp2FileKey(string Directory, IReadOnlyList<string> FileSpecs, bool Recurse, bool RemoveSelf)
+{
+    public static bool TryParse(string raw, out Winapp2FileKey key, out string reason)
+    {
+        key = null!;
+        var parts = raw.Split('|');
+        if (!Winapp2Paths.TryExpand(parts[0], out var dir, out reason))
+        {
+            reason = $"FileKey {reason}";
+            return false;
+        }
+
+        var specs = parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1])
+            ? parts[1].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : new[] { "*" };
+        if (specs.Any(s => s.Contains('\\') || s.Contains('/')))
+        {
+            reason = $"FileKey file pattern holds a folder: {raw}";
+            return false;
+        }
+
+        bool recurse = false, removeSelf = false;
+        foreach (var flag in parts.Skip(2))
+        {
+            if (flag.Equals("RECURSE", StringComparison.OrdinalIgnoreCase)) recurse = true;
+            else if (flag.Equals("REMOVESELF", StringComparison.OrdinalIgnoreCase)) removeSelf = true;
+            else if (flag.Trim().Length > 0)
+            {
+                reason = $"FileKey flag '{flag}' isn't supported";
+                return false;
+            }
+        }
+
+        key = new Winapp2FileKey(dir.TrimEnd('\\'), specs, recurse, removeSelf);
+        reason = string.Empty;
+        return true;
+    }
+}
+
+internal sealed record Winapp2RegKey(string KeyPath, string? ValueName)
+{
+    public string CanonicalTarget => ValueName is null ? KeyPath : $"{KeyPath}\\{ValueName}";
+
+    public static bool TryParse(string raw, out Winapp2RegKey key, out string reason)
+    {
+        key = null!;
+        var parts = raw.Split('|');
+        if (parts.Length > 2)
+        {
+            reason = $"RegKey has more than one value field: {raw}";
+            return false;
+        }
+
+        if (!RegistryDeletion.TryParseKeyPath(parts[0], out var target))
+        {
+            reason = $"RegKey isn't a registry key path: {raw}";
+            return false;
+        }
+
+        string? value = parts.Length == 2 && parts[1].Trim().Length > 0 ? parts[1].Trim() : null;
+        if (value != null && value.Contains('\\'))
+        {
+            reason = $"RegKey value name holds a backslash: {raw}";
+            return false;
+        }
+
+        key = new Winapp2RegKey(target.CanonicalPath, value);
+        reason = string.Empty;
+        return true;
+    }
+}
+
+/// <summary>
+/// One <c>ExcludeKey</c>: <c>FILE|dir\|pattern</c> keeps matching files directly
+/// in the folder, <c>PATH|dir\[|pattern]</c> keeps the folder's whole subtree
+/// (or only matching files in it), <c>REG|key</c> keeps a registry key and
+/// everything below it. Folder parts may hold wildcards.
+/// </summary>
+internal sealed class Winapp2Exclusion
+{
+    private readonly string _kind;
+    private readonly Regex? _folder;
+    private readonly Regex? _file;
+    private readonly string? _registryKey;
+
+    private Winapp2Exclusion(string kind, Regex? folder, Regex? file, string? registryKey)
+    {
+        _kind = kind;
+        _folder = folder;
+        _file = file;
+        _registryKey = registryKey;
+    }
+
+    public static bool TryParse(string raw, out Winapp2Exclusion? exclusion, out string reason)
+    {
+        exclusion = null;
+        var parts = raw.Split('|');
+        var kind = parts[0].Trim().ToUpperInvariant();
+        switch (kind)
+        {
+            case "FILE":
+            case "PATH":
+            {
+                if (parts.Length < 2 || parts.Length > 3 ||
+                    !Winapp2Paths.TryExpand(parts[1], out var dir, out reason))
+                {
+                    reason = $"ExcludeKey isn't a valid {kind} rule: {raw}";
+                    return false;
+                }
+
+                var folder = Winapp2Paths.GlobToRegex(
+                    dir.TrimEnd('\\'),
+                    kind == "PATH" ? @"(\\.*)?" : "");
+                var pattern = parts.Length == 3 && parts[2].Trim().Length > 0 ? parts[2].Trim() : null;
+                if (kind == "FILE" && pattern == null)
+                {
+                    reason = $"ExcludeKey FILE rule names no file: {raw}";
+                    return false;
+                }
+
+                exclusion = new Winapp2Exclusion(
+                    kind,
+                    folder,
+                    pattern == null ? null : Winapp2Paths.GlobToRegex(pattern),
+                    null);
+                reason = string.Empty;
+                return true;
+            }
+            case "REG":
+            {
+                if (parts.Length != 2 || !RegistryDeletion.TryParseKeyPath(parts[1], out var target))
+                {
+                    reason = $"ExcludeKey isn't a valid REG rule: {raw}";
+                    return false;
+                }
+
+                exclusion = new Winapp2Exclusion(kind, null, null, target.CanonicalPath);
+                reason = string.Empty;
+                return true;
+            }
+            default:
+                reason = $"ExcludeKey type '{parts[0]}' isn't supported";
+                return false;
+        }
+    }
+
+    public bool ExcludesFile(string filePath)
+    {
+        if (_folder == null) return false;
+        var folder = Path.GetDirectoryName(filePath);
+        if (folder == null || !_folder.IsMatch(folder)) return false;
+        return _file == null || _file.IsMatch(Path.GetFileName(filePath));
+    }
+
+    public bool ExcludesRegistry(string keyPath)
+    {
+        if (_registryKey == null) return false;
+        return keyPath.Equals(_registryKey, StringComparison.OrdinalIgnoreCase) ||
+               keyPath.StartsWith(_registryKey + "\\", StringComparison.OrdinalIgnoreCase);
+    }
 }
