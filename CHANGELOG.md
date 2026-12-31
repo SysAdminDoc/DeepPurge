@@ -24,6 +24,7 @@ All notable changes to DeepPurge will be documented in this file.
 - A custom cleaner file only counts as bundled when its content is exactly what DeepPurge ships, no matter what its Provenance line says. Run as administrator, `deeppurgecli cleaners run` skips local definitions until you approve them with the new `deeppurgecli cleaners approve <file>`, which records the file's path and hash in an administrator-only folder. Editing an approved file puts it back into review.
 - Scheduled cleaning set up from a portable copy now uses that copy's Data folder, so it keeps your exclusions and cookie whitelist. Before, the scheduled run couldn't see the portable marker and read the per-user settings instead.
 - winapp2.ini updates download the file at the exact commit DeepPurge checked instead of whatever the master branch holds a moment later, and stop at 16 MB, keeping the copy you had. An elevated download records the file's hash in an administrator-only folder, and the elevated app and `deeppurgecli winapp2` check it before every run. A copy edited since then shows as modified locally: the app swaps in a fresh download (your copy goes to Backups) and the CLI refuses it when elevated. The Trust line now reports that check instead of a fixed label.
+- `deeppurgecli cleaners list` shows each rule's own size estimate. Before, every rule in a file showed the whole file's total.
 
 ## [v0.9.3]: Approved brand source archive
 

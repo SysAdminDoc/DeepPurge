@@ -1080,7 +1080,9 @@ if ($app) {{
                 foreach (var r in applicable)
                 {
                     var report = FindCleanerReport(reports, r);
-                    var estimate = report == null ? "(unknown)" : $"{report.EstimatedItems} / {FormatBytes(report.EstimatedBytes)}";
+                    // Per rule: the report's estimate covers every rule in its file.
+                    var (ruleBytes, ruleItems) = CleanerDefinitionRunner.Preview(r);
+                    var estimate = $"{ruleItems} / {FormatBytes(ruleBytes)}";
                     Console.WriteLine($"{r.Name,-30} {report?.RiskLabel ?? "Low",-8} {estimate,-14} {r.Description,-40} {r.Files.Count}F/{r.Registry.Count}R");
                 }
                 Console.WriteLine($"\n# {applicable.Count} applicable cleaners (from {rules.Count} loaded)");
