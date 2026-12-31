@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using DeepPurge.Core.Registry;
+using DeepPurge.Core.App;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Safety;
 
@@ -54,6 +55,29 @@ public static class ContextMenuCleaner
         "rundll32", "cmd.exe", "powershell", "pwsh",
         "explorer.exe", "msiexec", "mmc.exe", "%systemroot%",
     };
+
+    /// <summary>Types whose every verb belongs to Windows; their commands run the file itself.</summary>
+    private static readonly HashSet<string> SystemOnlyProgIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "exefile", "batfile", "cmdfile", "comfile",
+    };
+
+    /// <summary>Shared types that third-party verbs also use; only Windows' own verb names are exempt.</summary>
+    private static readonly HashSet<string> SharedCoreProgIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "*", "Directory", "Folder", "Drive", "AllFilesystemObjects", "DesktopBackground",
+    };
+
+    private static readonly HashSet<string> CoreVerbNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "open", "runas", "runasuser", "explore", "find", "edit", "print", "printto",
+        "opennewprocess", "opennewtab", "opennewwindow", "cmd", "Powershell", "pintohome",
+    };
+
+    /// <summary>True for a Windows verb on a core file type, which is never reported as orphaned.</summary>
+    internal static bool IsCoreVerb(string progId, string verb)
+        => SystemOnlyProgIds.Contains(progId) ||
+           (SharedCoreProgIds.Contains(progId) && CoreVerbNames.Contains(verb));
 
     public static List<ContextMenuEntry> ScanContextMenuEntries()
         => ScanContextMenuEntriesDetailed().Items.ToList();
@@ -210,7 +234,9 @@ public static class ContextMenuCleaner
                     if (cmdKey != null)
                     {
                         command = cmdKey.GetValue(null)?.ToString() ?? "";
-                        isOrphaned = !string.IsNullOrEmpty(command) && !CommandTargetExists(command);
+                        isOrphaned = !string.IsNullOrEmpty(command) &&
+                                     !IsCoreVerb(subPath.Split('\\')[0], name) &&
+                                     !CommandTargetExists(command);
                     }
                     else
                     {
@@ -276,6 +302,7 @@ public static class ContextMenuCleaner
                             using var cmdKey = shellSub?.OpenSubKey("command");
                             var cmd = cmdKey?.GetValue(null)?.ToString() ?? "";
                             if (string.IsNullOrEmpty(cmd)) continue;
+                            if (IsCoreVerb(progId, shellName)) continue;
 
                             if (!IsCommandOrphaned(cmd)) continue; // Only show orphaned file-type verbs.
 
@@ -319,32 +346,99 @@ public static class ContextMenuCleaner
 
     private static bool IsCommandOrphaned(string command) => !CommandTargetExists(command);
 
-    private static bool CommandTargetExists(string command)
+    /// <summary>
+    /// Resolves a verb's command line the way Windows does: a quoted path,
+    /// or an unquoted one tried at each space (shortest first), with ".exe"
+    /// added when there's no extension and bare names looked up in the
+    /// system folders, PATH and App Paths. A command whose program is the
+    /// file itself (<c>"%1" %*</c>) always resolves.
+    /// </summary>
+    internal static bool CommandTargetExists(string command, Func<string, bool>? fileExists = null)
     {
-        if (string.IsNullOrEmpty(command)) return false;
+        fileExists ??= File.Exists;
+        if (string.IsNullOrWhiteSpace(command)) return false;
 
-        var path = command.Trim();
-        if (path.StartsWith('"'))
+        var text = command.Trim();
+        string? quoted = null;
+        if (text.StartsWith('"'))
         {
-            var end = path.IndexOf('"', 1);
-            if (end > 0) path = path[1..end];
-        }
-        else
-        {
-            var space = path.IndexOf(' ');
-            if (space > 0) path = path[..space];
+            var end = text.IndexOf('"', 1);
+            quoted = end > 0 ? text[1..end] : text[1..];
         }
 
-        if (string.IsNullOrEmpty(path)) return false;
+        var firstToken = quoted ?? text.Split(' ', 2)[0];
+        if (firstToken.Length == 2 && firstToken[0] == '%' && "1lLvV".Contains(firstToken[1]))
+            return true;
 
-        path = Environment.ExpandEnvironmentVariables(path);
-        var lower = path.ToLowerInvariant();
-
-        // System launchers - always consider valid.
+        var lowerToken = firstToken.ToLowerInvariant();
         foreach (var marker in SystemCommandMarkers)
-            if (lower.Contains(marker)) return true;
+            if (lowerToken.Contains(marker)) return true;
 
-        return File.Exists(path);
+        if (quoted is not null)
+            return Resolves(UserContext.Current.ExpandVariables(quoted), fileExists);
+
+        var expanded = UserContext.Current.ExpandVariables(text);
+        var start = 0;
+        while (true)
+        {
+            var space = expanded.IndexOf(' ', start);
+            var candidate = space < 0 ? expanded : expanded[..space];
+            if (Resolves(candidate, fileExists)) return true;
+            if (space < 0) return false;
+            start = space + 1;
+        }
+    }
+
+    private static bool Resolves(string path, Func<string, bool> fileExists)
+    {
+        path = path.Trim();
+        if (path.Length == 0 || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return false;
+
+        var names = Path.HasExtension(path) ? new[] { path } : new[] { path, path + ".exe" };
+        foreach (var name in names)
+        {
+            if (Path.IsPathFullyQualified(name))
+            {
+                if (fileExists(name)) return true;
+                continue;
+            }
+            if (name.Contains('\\') || name.Contains('/')) continue;
+
+            foreach (var dir in SearchFolders())
+            {
+                try { if (fileExists(Path.Combine(dir, name))) return true; }
+                catch (ArgumentException) { }
+            }
+            if (AppPathTarget(name) is { } registered && fileExists(registered)) return true;
+        }
+        return false;
+    }
+
+    private static IEnumerable<string> SearchFolders()
+    {
+        yield return Environment.SystemDirectory;
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var expanded = Environment.ExpandEnvironmentVariables(dir.Trim().Trim('"'));
+            if (Path.IsPathFullyQualified(expanded)) yield return expanded;
+        }
+    }
+
+    private static string? AppPathTarget(string exeName)
+    {
+        const string appPaths = @"Software\Microsoft\Windows\CurrentVersion\App Paths\";
+        foreach (var hive in new[] { global::Microsoft.Win32.Registry.LocalMachine, UserContext.Current.Hive })
+        {
+            try
+            {
+                using var key = hive.OpenSubKey(appPaths + exeName);
+                var value = key?.GetValue(null)?.ToString()?.Trim().Trim('"');
+                if (!string.IsNullOrEmpty(value)) return Environment.ExpandEnvironmentVariables(value);
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        }
+        return null;
     }
 
     private static bool ClsidExists(string clsid)

@@ -226,6 +226,7 @@ public static class SafetyGuard
     {
         if (string.IsNullOrWhiteSpace(regPath)) return false;
         if (App.AppSettings.IsUnreadable) return false;
+        if (IsCoreExecutableClass(regPath)) return false;
 
         foreach (var protectedRoot in ProtectedRegistryRoots)
         {
@@ -234,6 +235,38 @@ public static class SafetyGuard
         }
 
         return true;
+    }
+
+    /// <summary>The program file types whose shell verbs launch every .exe, .bat, .cmd and .com.</summary>
+    private static readonly string[] CoreExecutableClasses = { "exefile", "batfile", "cmdfile", "comfile" };
+
+    /// <summary>
+    /// True for <c>{exefile,batfile,cmdfile,comfile}</c> and their <c>shell</c>
+    /// verbs in HKCR or either Classes hive. Deleting <c>exefile\shell\open\command</c>
+    /// stops every program from starting.
+    /// </summary>
+    private static bool IsCoreExecutableClass(string regPath)
+    {
+        var path = regPath.Trim().TrimEnd('\\');
+        string? relative = null;
+        foreach (var prefix in new[] { @"HKCR\", @"HKEY_CLASSES_ROOT\" })
+            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) relative = path[prefix.Length..];
+
+        if (relative is null)
+        {
+            var marker = path.IndexOf(@"\Software\Classes\", StringComparison.OrdinalIgnoreCase);
+            if (marker >= 0) relative = path[(marker + @"\Software\Classes\".Length)..];
+            else
+            {
+                marker = path.IndexOf(@"_Classes\", StringComparison.OrdinalIgnoreCase);
+                if (marker >= 0) relative = path[(marker + @"_Classes\".Length)..];
+            }
+        }
+        if (relative is null) return false;
+
+        var parts = relative.Split('\\');
+        if (!CoreExecutableClasses.Contains(parts[0], StringComparer.OrdinalIgnoreCase)) return false;
+        return parts.Length == 1 || parts[1].Equals("shell", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Returns true if the service is safe to modify/delete</summary>
