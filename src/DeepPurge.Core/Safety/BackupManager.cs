@@ -159,7 +159,8 @@ public static class RestorePointManager
     }
 
     private const int BEGIN_SYSTEM_CHANGE = 100;
-    private const int APPLICATION_UNINSTALL = 10;
+    // SRRestorePtAPI.h: APPLICATION_UNINSTALL is 1 (10 is DEVICE_DRIVER_INSTALL).
+    private const int APPLICATION_UNINSTALL = 1;
 
     public static bool CreateRestorePoint(string description)
     {
