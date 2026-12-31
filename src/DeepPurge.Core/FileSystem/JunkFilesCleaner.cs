@@ -477,11 +477,14 @@ public static class JunkFilesCleaner
     {
         var cat = new JunkCategory
         {
-            Name = "Installer & Patch Cache",
-            Description = "Windows Installer patch cache, Package Cache",
+            Name = "Previous Windows Installations",
+            Description = "Windows.old and leftover $WINDOWS.~ upgrade folders",
             IsSelected = false,
         };
-        AddDirIfExists(cat, Path.Combine(ProgramData, "Package Cache"));
+        // ProgramData\Package Cache is never offered whole: Burn bundles
+        // (Visual Studio, .NET SDKs, VC++ runtimes) need it to uninstall and
+        // repair. The "Orphaned Package Cache" category lists the folders of
+        // products that are gone.
         try
         {
             foreach (var dir in Directory.GetDirectories(SystemDrive + @"\", "$WINDOWS.~*"))
