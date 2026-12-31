@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
@@ -184,7 +185,7 @@ public static class AutorunScanner
                 var exePath = ExtractExePath(entry.Command);
                 if (string.IsNullOrEmpty(exePath)) return;
 
-                var expanded = Environment.ExpandEnvironmentVariables(exePath);
+                var expanded = UserContext.Current.ExpandVariables(exePath);
                 if (!File.Exists(expanded)) return;
 
                 var info = DigitalSignatureInspector.Inspect(expanded);
@@ -210,9 +211,9 @@ public static class AutorunScanner
         new RunLocation(@"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce",
             global::Microsoft.Win32.Registry.LocalMachine, @"HKLM\...\RunOnce", AutorunType.RegistryRunOnce, "HKLM"),
         new RunLocation(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run",
-            global::Microsoft.Win32.Registry.CurrentUser, @"HKCU\...\Run", AutorunType.RegistryRun, "HKCU"),
+            UserContext.Current.Hive, @"HKCU\...\Run", AutorunType.RegistryRun, "HKCU"),
         new RunLocation(@"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce",
-            global::Microsoft.Win32.Registry.CurrentUser, @"HKCU\...\RunOnce", AutorunType.RegistryRunOnce, "HKCU"),
+            UserContext.Current.Hive, @"HKCU\...\RunOnce", AutorunType.RegistryRunOnce, "HKCU"),
         new RunLocation(@"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
             global::Microsoft.Win32.Registry.LocalMachine, @"HKLM\...\Run (32-bit)", AutorunType.RegistryRun, "HKLM"),
     };
@@ -268,8 +269,8 @@ public static class AutorunScanner
     {
         var approvedLocations = new (RegistryKey Hive, string Path)[]
         {
-            (global::Microsoft.Win32.Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"),
-            (global::Microsoft.Win32.Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32"),
+            (UserContext.Current.Hive, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"),
+            (UserContext.Current.Hive, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32"),
             (global::Microsoft.Win32.Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"),
             (global::Microsoft.Win32.Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32"),
         };
@@ -310,7 +311,7 @@ public static class AutorunScanner
     {
         var folders = new[]
         {
-            (Environment.GetFolderPath(Environment.SpecialFolder.Startup), "User Startup Folder"),
+            (UserContext.Current.Startup, "User Startup Folder"),
             (Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), "All Users Startup Folder"),
         };
 
@@ -938,7 +939,7 @@ public static class AutorunScanner
 
         var hive = entry.RegistryPath.StartsWith("HKLM", StringComparison.OrdinalIgnoreCase)
             ? global::Microsoft.Win32.Registry.LocalMachine
-            : global::Microsoft.Win32.Registry.CurrentUser;
+            : UserContext.Current.Hive;
 
         return (hive, baseSubKey);
     }
@@ -948,7 +949,7 @@ public static class AutorunScanner
         if (registryPath.StartsWith("HKLM\\", StringComparison.OrdinalIgnoreCase))
             return (global::Microsoft.Win32.Registry.LocalMachine, registryPath[5..]);
         if (registryPath.StartsWith("HKCU\\", StringComparison.OrdinalIgnoreCase))
-            return (global::Microsoft.Win32.Registry.CurrentUser, registryPath[5..]);
+            return (UserContext.Current.Hive, registryPath[5..]);
         return (null, string.Empty);
     }
 

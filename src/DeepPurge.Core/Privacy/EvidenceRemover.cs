@@ -262,7 +262,7 @@ public static class EvidenceRemover
             Name = "Recent Documents",
             Description = "Windows recent file access history (*.lnk in Recent folder)",
         };
-        var recentPath = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
+        var recentPath = UserContext.Current.Recent;
         if (!Directory.Exists(recentPath)) return cat;
 
         try
@@ -290,7 +290,7 @@ public static class EvidenceRemover
             Name = "Jump Lists",
             Description = "Taskbar and Start Menu jump list history",
         };
-        var recentPath = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
+        var recentPath = UserContext.Current.Recent;
         if (string.IsNullOrEmpty(recentPath)) return cat;
 
         var autoPath = Path.Combine(recentPath, "AutomaticDestinations");
@@ -312,7 +312,7 @@ public static class EvidenceRemover
             Description = "Windows Explorer thumbnail / icon cache databases",
         };
         var explorerPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            UserContext.Current.LocalAppData,
             "Microsoft", "Windows", "Explorer");
         if (!Directory.Exists(explorerPath)) return cat;
 
@@ -364,7 +364,7 @@ public static class EvidenceRemover
             Description = "Current and cached clipboard contents",
         };
         var clipPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            UserContext.Current.LocalAppData,
             "Microsoft", "Windows", "Clipboard");
         if (Directory.Exists(clipPath))
             cat.Items.Add(new TraceItem
@@ -456,7 +456,7 @@ public static class EvidenceRemover
         };
         var paths = new[]
         {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps"),
+            Path.Combine(UserContext.Current.LocalAppData, "CrashDumps"),
             Path.Combine(WinDir, "Minidump"),
         };
         foreach (var p in paths)
@@ -500,7 +500,7 @@ public static class EvidenceRemover
         };
         var paths = new[]
         {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Path.Combine(UserContext.Current.LocalAppData,
                 "Microsoft", "Windows", "WER"),
             Path.Combine(ProgramData, "Microsoft", "Windows", "WER"),
         };
@@ -530,7 +530,7 @@ public static class EvidenceRemover
             Description = "Windows font rendering cache files",
         };
         var userFontCache = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            UserContext.Current.LocalAppData,
             "Microsoft", "FontCache");
         if (Directory.Exists(userFontCache))
             cat.Items.Add(new TraceItem
@@ -622,8 +622,8 @@ public static class EvidenceRemover
             IsSelected = AppSettings.Current.CookieWhitelist.Count == 0,
         };
 
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var localAppData = UserContext.Current.LocalAppData;
+        var appData = UserContext.Current.RoamingAppData;
 
         var chromiumRoots = new[]
         {

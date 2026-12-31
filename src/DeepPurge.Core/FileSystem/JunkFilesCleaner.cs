@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using DeepPurge.Core.Diagnostics;
@@ -194,7 +195,7 @@ public static class JunkFilesCleaner
     private static JunkCategory ScanUserTemp()
     {
         var cat = new JunkCategory { Name = "User Temp Files", Description = "%TEMP% - installer residue, app scratch data" };
-        ScanTempDir(cat, Path.GetTempPath());
+        ScanTempDir(cat, UserContext.Current.Temp);
         return cat;
     }
 
@@ -236,8 +237,8 @@ public static class JunkFilesCleaner
             Name = "Browser Caches (Chromium)",
             Description = "Chrome, Edge, Brave, Opera, Vivaldi",
         };
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var local = UserContext.Current.LocalAppData;
+        var roaming = UserContext.Current.RoamingAppData;
 
         var browsers = new (string Label, string BasePath)[]
         {
@@ -286,9 +287,9 @@ public static class JunkFilesCleaner
             Name = "Browser Caches (Firefox)",
             Description = "Firefox cache2, startupCache, OfflineCache",
         };
-        var roaming = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        var roaming = Path.Combine(UserContext.Current.RoamingAppData,
             "Mozilla", "Firefox", "Profiles");
-        var localFf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        var localFf = Path.Combine(UserContext.Current.LocalAppData,
             "Mozilla", "Firefox", "Profiles");
 
         try
@@ -338,7 +339,7 @@ public static class JunkFilesCleaner
     private static JunkCategory ScanThumbnailCache()
     {
         var cat = new JunkCategory { Name = "Thumbnail Cache", Description = "Explorer thumbnail and icon cache" };
-        var exp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        var exp = Path.Combine(UserContext.Current.LocalAppData,
             "Microsoft", "Windows", "Explorer");
         if (!Directory.Exists(exp)) return cat;
         try
@@ -355,7 +356,7 @@ public static class JunkFilesCleaner
     {
         var cat = new JunkCategory { Name = "Icon Cache", Description = "Windows icon cache" };
         AddFileIfExists(cat, Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IconCache.db"));
+            UserContext.Current.LocalAppData, "IconCache.db"));
         return cat;
     }
 
@@ -430,7 +431,7 @@ public static class JunkFilesCleaner
         // Windows Setup installer logs
         try
         {
-            foreach (var f in Directory.EnumerateFiles(Path.GetTempPath(), "dd_*.log"))
+            foreach (var f in Directory.EnumerateFiles(UserContext.Current.Temp, "dd_*.log"))
             {
                 try { cat.Files.Add(new JunkFile { Path = f, Size = new FileInfo(f).Length }); }
                 catch (Exception ex) { Log.Warn($"Installer log scan failed for '{f}': {ex.Message}"); }
@@ -449,7 +450,7 @@ public static class JunkFilesCleaner
             Description = "Application & kernel crash dump files",
         };
         AddDirFilesIfExists(cat,
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps"),
+            Path.Combine(UserContext.Current.LocalAppData, "CrashDumps"),
             "*.dmp");
         AddDirFilesIfExists(cat, Path.Combine(WinDir, "Minidump"), "*.dmp");
         AddFileIfExists(cat, Path.Combine(WinDir, "MEMORY.DMP"));
@@ -465,9 +466,9 @@ public static class JunkFilesCleaner
             Description = "WER error reporting queue and history",
         };
         AddDirIfExists(cat, Path.Combine(ProgramData, "Microsoft", "Windows", "WER", "ReportQueue"));
-        AddDirIfExists(cat, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        AddDirIfExists(cat, Path.Combine(UserContext.Current.LocalAppData,
             "Microsoft", "Windows", "WER", "ReportQueue"));
-        AddDirIfExists(cat, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        AddDirIfExists(cat, Path.Combine(UserContext.Current.LocalAppData,
             "Microsoft", "Windows", "WER", "ReportArchive"));
         return cat;
     }
@@ -585,7 +586,7 @@ public static class JunkFilesCleaner
 
         try
         {
-            using var key = global::Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+            using var key = UserContext.Current.Hive.OpenSubKey(
                 @"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData");
             CollectLocalPackageValues(key, packages, depth: 0);
         }
@@ -645,8 +646,8 @@ public static class JunkFilesCleaner
             Name = "Application Caches",
             Description = "Discord, Steam, Spotify, Teams, VS Code, npm, pip caches",
         };
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var local = UserContext.Current.LocalAppData;
+        var roaming = UserContext.Current.RoamingAppData;
         var cacheSubs = new[] { "Cache", "Code Cache", "GPUCache" };
 
         foreach (var sub in cacheSubs)
@@ -686,7 +687,7 @@ public static class JunkFilesCleaner
         AddDirIfExists(cat, Path.Combine(WinDir, "Microsoft.NET", "Framework", "v4.0.30319", "Temporary ASP.NET Files"));
         AddDirIfExists(cat, Path.Combine(WinDir, "Microsoft.NET", "Framework64", "v4.0.30319", "Temporary ASP.NET Files"));
         AddDirIfExists(cat, Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            UserContext.Current.LocalAppData,
             "Microsoft", "dotnet", "cache"));
         return cat;
     }
@@ -694,7 +695,7 @@ public static class JunkFilesCleaner
     private static JunkCategory ScanNuGetCache()
     {
         var cat = new JunkCategory { Name = "NuGet / Package Cache", Description = "NuGet HTTP cache" };
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var local = UserContext.Current.LocalAppData;
         AddDirIfExists(cat, Path.Combine(local, "NuGet", "v3-cache"));
         AddDirIfExists(cat, Path.Combine(local, "NuGet", "plugins-cache"));
         return cat;
@@ -709,7 +710,7 @@ public static class JunkFilesCleaner
             Description = "Windows recent file history + jump lists",
             IsSelected = false,
         };
-        var recentPath = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
+        var recentPath = UserContext.Current.Recent;
         if (!Directory.Exists(recentPath)) return cat;
 
         try { foreach (var f in Directory.GetFiles(recentPath, "*.lnk")) AddFileIfExists(cat, f); }
@@ -735,7 +736,7 @@ public static class JunkFilesCleaner
         try
         {
             foreach (var f in Directory.EnumerateFiles(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                UserContext.Current.ProfilePath,
                 "Thumbs.db", SearchOption.AllDirectories))
                 AddFileIfExists(cat, f);
         }

@@ -1,3 +1,5 @@
+using DeepPurge.Core.App;
+
 namespace DeepPurge.Core.Safety;
 
 /// <summary>
@@ -265,7 +267,7 @@ public static class SafetyGuard
     {
         if (string.IsNullOrWhiteSpace(directory)) return false;
         if (App.AppSettings.IsUnreadable) return false;
-        var expanded = Environment.ExpandEnvironmentVariables(directory);
+        var expanded = UserContext.Current.ExpandVariables(directory);
         var lower = expanded.ToLowerInvariant();
         // Never remove Windows system paths, .NET runtime paths, or PowerShell paths
         if (lower.Contains(@"\windows\system32") ||
@@ -304,19 +306,19 @@ public static class SafetyGuard
         var normalized = NormalizePath(path);
 
         // Never touch files in active user's profile root
-        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var userProfile = UserContext.Current.ProfilePath;
         if (normalized.Equals(userProfile, StringComparison.OrdinalIgnoreCase)) return false;
 
         // Only delete from known-safe parent locations for junk
         var safeJunkParents = new[]
         {
-            Path.GetTempPath(),
+            UserContext.Current.Temp,
             Path.Combine(WinDir, "Temp"),
             Path.Combine(WinDir, "Prefetch"),
             Path.Combine(WinDir, "Logs"),
             Path.Combine(WinDir, "SoftwareDistribution", "Download"),
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            UserContext.Current.LocalAppData,
+            UserContext.Current.RoamingAppData,
             Path.Combine(WinDir, "Minidump"),
             Path.Combine(ProgramData, "Microsoft", "Windows", "WER"),
         };

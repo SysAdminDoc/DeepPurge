@@ -838,10 +838,16 @@ public class InstallSnapshotEngine
     {
         try
         {
+            if (hiveName == "HKCU")
+            {
+                // The desktop user's hive, the same one deletions resolve HKCU to.
+                using var userStart = UserContext.Current.OpenHiveKey(sub);
+                if (userStart != null) WalkKey(userStart, $"{hiveName}\\{sub}", bucket, 0, maxDepth, ct);
+                return;
+            }
             using var hive = hiveName switch
             {
                 "HKLM" => Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Default),
-                "HKCU" => Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.CurrentUser, Microsoft.Win32.RegistryView.Default),
                 _ => throw new ArgumentException(hiveName),
             };
             using var start = hive.OpenSubKey(sub);

@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using DeepPurge.Core.Safety;
@@ -52,9 +53,9 @@ public static class EmptyFolderScanner
         {
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            UserContext.Current.LocalAppData,
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            UserContext.Current.ProfilePath,
         };
 
         foreach (var path in paths.Distinct().Where(Directory.Exists))

@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
@@ -67,7 +68,7 @@ public static class WindowsAppManager
         try
         {
             var result = await ExternalProcessRunner.RunAsync(PowerShellCommand(
-                "Get-AppxPackage | " +
+                $"Get-AppxPackage{DesktopUserScope()} | " +
                 "Select-Object Name, PackageFullName, PackageFamilyName, Publisher, Version, " +
                 "InstallLocation, Architecture, IsFramework, IsResourcePackage, NonRemovable | " +
                 "ConvertTo-Json -Compress",
@@ -129,7 +130,7 @@ public static class WindowsAppManager
         if (!ValidPackageFullName.IsMatch(app.PackageFullName)) return false;
         if (app.IsNonRemovable) return false;
 
-        var allUsersFlag = allUsers ? " -AllUsers" : "";
+        var allUsersFlag = allUsers ? " -AllUsers" : DesktopUserScope();
         try
         {
             var result = await ExternalProcessRunner.RunAsync(PowerShellCommand(
@@ -138,6 +139,19 @@ public static class WindowsAppManager
             return result.Success;
         }
         catch { return false; }
+    }
+
+    private static readonly Regex SidPattern = new(@"^S-1-\d+(-\d+)+$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The AppX cmdlets act on the account they run as, which under
+    /// Administrator Protection is the elevated admin account. Point them at
+    /// the person at the desktop with -User when that's someone else.
+    /// </summary>
+    private static string DesktopUserScope()
+    {
+        var user = UserContext.Current;
+        return user.IsProcessUser || !SidPattern.IsMatch(user.Sid) ? "" : $" -User '{user.Sid}'";
     }
 
     private static ExternalProcessCommand PowerShellCommand(string script, TimeSpan timeout)

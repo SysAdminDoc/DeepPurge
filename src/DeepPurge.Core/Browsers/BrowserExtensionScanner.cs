@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -133,23 +134,23 @@ public static class BrowserExtensionScanner
         var extensions = new List<BrowserExtension>();
 
         ScanChromiumExtensions(extensions, "Google Chrome",
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Path.Combine(UserContext.Current.LocalAppData,
                 "Google", "Chrome", "User Data"));
 
         ScanChromiumExtensions(extensions, "Microsoft Edge",
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Path.Combine(UserContext.Current.LocalAppData,
                 "Microsoft", "Edge", "User Data"));
 
         ScanChromiumExtensions(extensions, "Brave",
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Path.Combine(UserContext.Current.LocalAppData,
                 "BraveSoftware", "Brave-Browser", "User Data"));
 
         ScanChromiumExtensions(extensions, "Opera",
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Path.Combine(UserContext.Current.RoamingAppData,
                 "Opera Software", "Opera Stable"));
 
         ScanChromiumExtensions(extensions, "Vivaldi",
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Path.Combine(UserContext.Current.LocalAppData,
                 "Vivaldi", "User Data"));
 
         ScanFirefoxExtensions(extensions);
@@ -277,7 +278,7 @@ public static class BrowserExtensionScanner
 
     private static void ScanFirefoxExtensions(List<BrowserExtension> extensions)
     {
-        var firefoxPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        var firefoxPath = Path.Combine(UserContext.Current.RoamingAppData,
             "Mozilla", "Firefox", "Profiles");
 
         if (!Directory.Exists(firefoxPath)) return;

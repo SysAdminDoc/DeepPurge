@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using DeepPurge.Core.Data;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Models;
@@ -466,9 +467,9 @@ public class FileLeftoverScanner
     {
         var userFolders = new[]
         {
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),           // Roaming
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),       // Local
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"),
+            UserContext.Current.RoamingAppData,           // Roaming
+            UserContext.Current.LocalAppData,       // Local
+            Path.Combine(UserContext.Current.LocalAppData, "Programs"),
         };
 
         foreach (var folder in userFolders)
@@ -484,7 +485,7 @@ public class FileLeftoverScanner
     {
         var tempPaths = new[]
         {
-            Path.GetTempPath(),
+            UserContext.Current.Temp,
             Path.Combine(WinDir, "Temp"),
         };
 
@@ -539,9 +540,9 @@ public class FileLeftoverScanner
         var startMenuPaths = new[]
         {
             Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
-            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            UserContext.Current.StartMenu,
             Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
-            Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+            UserContext.Current.Programs,
         };
 
         foreach (var menuPath in startMenuPaths)
@@ -587,7 +588,7 @@ public class FileLeftoverScanner
     {
         var desktopPaths = new[]
         {
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+            UserContext.Current.Desktop,
             Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),
         };
 

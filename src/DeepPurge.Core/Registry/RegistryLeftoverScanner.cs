@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using global::Microsoft.Win32;
 using DeepPurge.Core.Data;
 using DeepPurge.Core.Diagnostics;
@@ -363,7 +364,7 @@ public class RegistryLeftoverScanner
         var roots = new (RegistryKey Hive, string Prefix, string[] Paths)[]
         {
             (global::Microsoft.Win32.Registry.LocalMachine, "HKLM", new[] { "SOFTWARE", @"SOFTWARE\WOW6432Node" }),
-            (global::Microsoft.Win32.Registry.CurrentUser, "HKCU", new[] { "SOFTWARE" }),
+            (UserContext.Current.Hive, "HKCU", new[] { "SOFTWARE" }),
         };
 
         foreach (var (hive, prefix, paths) in roots)
@@ -489,7 +490,7 @@ public class RegistryLeftoverScanner
     {
         var paths = new[] {
             (@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths", global::Microsoft.Win32.Registry.LocalMachine, "HKLM"),
-            (@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths", global::Microsoft.Win32.Registry.CurrentUser, "HKCU"),
+            (@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths", UserContext.Current.Hive, "HKCU"),
         };
 
         foreach (var (regPath, hive, prefix) in paths)
@@ -564,8 +565,8 @@ public class RegistryLeftoverScanner
         var runKeys = new[] {
             (@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", global::Microsoft.Win32.Registry.LocalMachine, "HKLM"),
             (@"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", global::Microsoft.Win32.Registry.LocalMachine, "HKLM"),
-            (@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", global::Microsoft.Win32.Registry.CurrentUser, "HKCU"),
-            (@"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", global::Microsoft.Win32.Registry.CurrentUser, "HKCU"),
+            (@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", UserContext.Current.Hive, "HKCU"),
+            (@"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", UserContext.Current.Hive, "HKCU"),
         };
 
         foreach (var (regPath, hive, prefix) in runKeys)
@@ -669,7 +670,7 @@ public class RegistryLeftoverScanner
 
         try
         {
-            using var muiKey = global::Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+            using var muiKey = UserContext.Current.Hive.OpenSubKey(
                 MuiCacheKey["HKCU\\".Length..]);
             if (muiKey == null) return;
 
@@ -841,7 +842,7 @@ public class RegistryLeftoverScanner
             RegistryKey? baseKey = hive switch
             {
                 "HKLM" or "HKEY_LOCAL_MACHINE" => global::Microsoft.Win32.Registry.LocalMachine,
-                "HKCU" or "HKEY_CURRENT_USER" => global::Microsoft.Win32.Registry.CurrentUser,
+                "HKCU" or "HKEY_CURRENT_USER" => UserContext.Current.Hive,
                 "HKCR" or "HKEY_CLASSES_ROOT" => global::Microsoft.Win32.Registry.ClassesRoot,
                 _ => null,
             };

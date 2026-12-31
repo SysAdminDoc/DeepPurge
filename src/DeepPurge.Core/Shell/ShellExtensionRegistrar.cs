@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Registry;
 
@@ -15,13 +16,13 @@ public static class ShellExtensionRegistrar
 
         try
         {
-            using var menuKey = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(MenuKeyPath);
+            using var menuKey = UserContext.Current.Hive.CreateSubKey(MenuKeyPath);
             if (menuKey == null) return false;
 
             menuKey.SetValue("", "Uninstall with DeepPurge");
             menuKey.SetValue("Icon", deeppurgePath);
 
-            using var cmdKey = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(CommandKeyPath);
+            using var cmdKey = UserContext.Current.Hive.CreateSubKey(CommandKeyPath);
             if (cmdKey == null) return false;
 
             cmdKey.SetValue("", $"\"{deeppurgePath}\" --target \"%1\"");
@@ -60,7 +61,7 @@ public static class ShellExtensionRegistrar
     {
         try
         {
-            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(MenuKeyPath);
+            using var key = UserContext.Current.Hive.OpenSubKey(MenuKeyPath);
             return key != null;
         }
         catch { return false; }

@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Safety;
 using global::Microsoft.Win32;
@@ -325,6 +326,17 @@ public static class RegistryDeletion
 
         if (!TryResolveHive(hiveToken, out var hive, out var hiveName))
             return false;
+
+        // HKCU always means the person at the desktop, which is the hive the
+        // scanners read. Under Administrator Protection the process's own
+        // HKEY_CURRENT_USER is the elevated account's, so go through HKU.
+        var user = UserContext.Current;
+        if (hive == RegistryHive.CurrentUser && !user.IsProcessUser && !string.IsNullOrEmpty(user.Sid))
+        {
+            hive = RegistryHive.Users;
+            hiveName = "HKU";
+            subKey = $@"{user.Sid}\{subKey}";
+        }
 
         target = new RegistryPathParts(hive, hiveName, subKey);
         return true;

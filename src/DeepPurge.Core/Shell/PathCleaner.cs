@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -64,7 +65,7 @@ public static class PathCleaner
 
         // User PATH
         ScanScope(entries, orphanedOnly, "User",
-            global::Microsoft.Win32.Registry.CurrentUser,
+            UserContext.Current.Hive,
             @"Environment",
             "Path", failures, warnings, ct);
 
@@ -127,7 +128,7 @@ public static class PathCleaner
 
         if (userRemoves.Count > 0)
             results.Add(RemoveFromScopeDetailed(
-                global::Microsoft.Win32.Registry.CurrentUser,
+                UserContext.Current.Hive,
                 @"Environment",
                 "Path",
                 "HKCU",
@@ -166,7 +167,7 @@ public static class PathCleaner
                 var dir = part.Trim();
                 if (string.IsNullOrEmpty(dir)) continue;
 
-                var expanded = Environment.ExpandEnvironmentVariables(dir);
+                var expanded = UserContext.Current.ExpandVariables(dir);
                 var isProtected = !SafetyGuard.IsPathEntrySafeToRemove(dir);
                 var isOrphaned = !isProtected && IsOrphanedPathEntry(expanded);
 

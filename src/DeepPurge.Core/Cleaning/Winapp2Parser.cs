@@ -126,6 +126,11 @@ public class Winapp2Entry
             if (string.IsNullOrWhiteSpace(path)) return false;
             var (hive, sub) = SplitHive(path);
             if (hive == null) return false;
+            if (hive == Microsoft.Win32.RegistryHive.CurrentUser)
+            {
+                using var userKey = UserContext.Current.OpenHiveKey(sub);
+                return userKey != null;
+            }
             using var baseKey = Microsoft.Win32.RegistryKey.OpenBaseKey(hive.Value, Microsoft.Win32.RegistryView.Default);
             using var key = baseKey.OpenSubKey(sub);
             return key != null;
@@ -506,7 +511,7 @@ internal static class Winapp2Paths
             text = ReplaceToken(text, "%LocalLowAppData%", LocalLowAppDataResolver());
         if (text.Contains("%Documents%", StringComparison.OrdinalIgnoreCase))
             text = ReplaceToken(text, "%Documents%", DocumentsResolver());
-        text = Environment.ExpandEnvironmentVariables(text);
+        text = UserContext.Current.ExpandVariables(text);
 
         var leftover = LeftoverVariable.Match(text);
         if (leftover.Success)
@@ -529,26 +534,10 @@ internal static class Winapp2Paths
     private static string ReplaceToken(string text, string token, string value)
         => Regex.Replace(text, Regex.Escape(token), value.Replace("$", "$$"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static string ResolveLocalLowAppData()
-        => Path.Combine(UserIdentity.RealProfilePath, "AppData", "LocalLow");
+    private static string ResolveLocalLowAppData() => UserContext.Current.LocalLowAppData;
 
-    private static string ResolveDocuments()
-    {
-        try
-        {
-            using var key = UserIdentity.OpenRealUserHive(
-                @"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders");
-            if (key?.GetValue("Personal", null, Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames) is string personal &&
-                !string.IsNullOrWhiteSpace(personal))
-            {
-                var withProfile = ReplaceToken(personal, "%USERPROFILE%", UserIdentity.RealProfilePath);
-                return Environment.ExpandEnvironmentVariables(withProfile);
-            }
-        }
-        catch (Exception ex) { Log.Warn($"winapp2 %Documents% lookup failed: {ex.Message}"); }
+    private static string ResolveDocuments() => UserContext.Current.Documents;
 
-        return Path.Combine(UserIdentity.RealProfilePath, "Documents");
-    }
 
     /// <summary>Converts a winapp2 file or folder pattern to an anchored, case-insensitive regex.</summary>
     public static Regex GlobToRegex(string glob, string suffix = "")

@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Execution;
 using DeepPurge.Core.Packages;
@@ -158,7 +159,7 @@ public class WindowsRepairEngine
         log.Report("Stopping Explorer...");
         await RunShort(log, "taskkill.exe", "/f /im explorer.exe", ct).ConfigureAwait(false);
 
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var local = UserContext.Current.LocalAppData;
         var explorerDir = Path.Combine(local, "Microsoft", "Windows", "Explorer");
 
         var victims = new List<string>();
@@ -194,6 +195,17 @@ public class WindowsRepairEngine
         log.Report($"Removed {removed} cache file(s). Restarting Explorer...");
         try
         {
+            // Winlogon restarts a killed shell under the signed-in user's own
+            // token. Starting it from here would run it elevated, and under
+            // Administrator Protection as another account, so only step in
+            // when it hasn't come back.
+            var session = Process.GetCurrentProcess().SessionId;
+            for (var waited = 0; waited < 10; waited++)
+            {
+                if (Process.GetProcessesByName("explorer").Any(p => p.SessionId == session))
+                    return 0;
+                await Task.Delay(500, ct).ConfigureAwait(false);
+            }
             Process.Start(new ProcessStartInfo(
                 WindowsExecutableResolver.ResolveSystemHelper("explorer.exe"))
             {

@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using DeepPurge.Core.Diagnostics;
@@ -68,11 +69,11 @@ public class ShortcutRepairScanner
 
     public static IEnumerable<string> EnumerateRoots()
     {
-        yield return Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        yield return UserContext.Current.Desktop;
         yield return Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
-        yield return Environment.GetFolderPath(Environment.SpecialFolder.StartMenu);
+        yield return UserContext.Current.StartMenu;
         yield return Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu);
-        yield return Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+        yield return UserContext.Current.Programs;
         yield return Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms);
     }
 

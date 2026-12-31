@@ -27,6 +27,7 @@ All notable changes to DeepPurge will be documented in this file.
 - `deeppurgecli cleaners list` shows each rule's own size estimate. Before, every rule in a file showed the whole file's total.
 - Driver Store cleanup protects packages a connected device is using and packages that hold a driver Windows loads at boot or system start, and a new WHY column says which. Removing a package no longer uninstalls it from the devices using it; `deeppurgecli drivers --remove` takes `--uninstall` when you want that for one package. If pnputil can't say which devices use each package (older Windows builds), nothing is removable. The scan also reads pnputil's XML listing again, which an outdated flag had kept from ever working.
 - Each driver package's size counts only its own Driver Store folder. Before, every version of the same INF showed the combined size of all of them.
+- With Administrator Protection on, or when you elevate with another admin's password, DeepPurge works on your own account instead of the admin account doing the elevating. Junk and evidence cleaning, autoruns, leftover scans, browser extensions, shortcuts, PATH entries, empty folders, custom cleaners, winapp2 paths, Store apps and the icon cache all use your profile, your redirected folders and your part of the registry, and deleting or backing up an HKCU entry reaches the same hive the scan read. After an icon cache rebuild, Explorer comes back under your account instead of being started elevated.
 
 ## [v0.9.3]: Approved brand source archive
 

@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using System.Text.Json;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Models;
@@ -143,7 +144,7 @@ public static class GamePlatformScanner
     {
         try
         {
-            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+            using var key = UserContext.Current.Hive.OpenSubKey(@"Software\Valve\Steam");
             return key?.GetValue("SteamPath") as string;
         }
         catch { return null; }

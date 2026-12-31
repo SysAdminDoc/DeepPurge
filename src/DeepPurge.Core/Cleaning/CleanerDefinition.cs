@@ -216,12 +216,12 @@ public static class CleanerDefinitionRunner
 
     private static IEnumerable<string> TargetsForRule(CleanerRule rule)
         => rule.Files.Select(file => NormalizeTarget(
-                $"{Environment.ExpandEnvironmentVariables(file.Path)}|{file.Pattern}|recurse={file.Recurse}|removeSelf={file.RemoveSelf}"))
-            .Concat(rule.DetectFile.Select(path => NormalizeTarget(Environment.ExpandEnvironmentVariables(path))));
+                $"{UserContext.Current.ExpandVariables(file.Path)}|{file.Pattern}|recurse={file.Recurse}|removeSelf={file.RemoveSelf}"))
+            .Concat(rule.DetectFile.Select(path => NormalizeTarget(UserContext.Current.ExpandVariables(path))));
 
     private static IEnumerable<string> TargetsForWinapp2Entry(Winapp2Entry entry)
         => entry.FileKeys.Select(NormalizeWinapp2FileTarget)
-            .Concat(entry.DetectFile.Select(path => NormalizeTarget(Environment.ExpandEnvironmentVariables(path))));
+            .Concat(entry.DetectFile.Select(path => NormalizeTarget(UserContext.Current.ExpandVariables(path))));
 
     private static IEnumerable<string> RegistryTargetsForWinapp2Entry(Winapp2Entry entry)
         => entry.RegKeys.Select(NormalizeTarget)
@@ -230,7 +230,7 @@ public static class CleanerDefinitionRunner
     private static string NormalizeWinapp2FileTarget(string raw)
     {
         var parts = raw.Split('|');
-        var path = parts.Length == 0 ? raw : Environment.ExpandEnvironmentVariables(parts[0]);
+        var path = parts.Length == 0 ? raw : UserContext.Current.ExpandVariables(parts[0]);
         return NormalizeTarget(string.Join('|', new[] { path }.Concat(parts.Skip(1))));
     }
 
@@ -494,7 +494,7 @@ public static class CleanerDefinitionRunner
         }
         foreach (var filePath in rule.DetectFile)
         {
-            var expanded = Environment.ExpandEnvironmentVariables(filePath);
+            var expanded = UserContext.Current.ExpandVariables(filePath);
             if (expanded.Contains("..")) return false;
             if (!File.Exists(expanded) && !Directory.Exists(expanded)) return false;
         }
@@ -507,7 +507,7 @@ public static class CleanerDefinitionRunner
         int count = 0;
         foreach (var fr in rule.Files)
         {
-            var expanded = Environment.ExpandEnvironmentVariables(fr.Path);
+            var expanded = UserContext.Current.ExpandVariables(fr.Path);
             if (!Directory.Exists(expanded)) continue;
 
             try
@@ -549,7 +549,7 @@ public static class CleanerDefinitionRunner
 
         foreach (var fr in rule.Files)
         {
-            var expanded = Environment.ExpandEnvironmentVariables(fr.Path);
+            var expanded = UserContext.Current.ExpandVariables(fr.Path);
             if (!Directory.Exists(expanded)) continue;
 
             try
@@ -584,7 +584,7 @@ public static class CleanerDefinitionRunner
 
         foreach (var fr in rule.Files.Where(f => f.RemoveSelf))
         {
-            var expanded = Environment.ExpandEnvironmentVariables(fr.Path);
+            var expanded = UserContext.Current.ExpandVariables(fr.Path);
             results.Add(executor.Execute(
                 new DeletionRequest(expanded, IsDirectory: true, Operation: "cleaner-remove-self"),
                 options,
@@ -898,7 +898,7 @@ public static class CleanerDefinitionRunner
         if (raw.Contains("..", StringComparison.Ordinal))
             AddIssue(issues, CleanerValidationSeverity.Error, ruleName, field, "Path traversal is not allowed.");
 
-        var expanded = Environment.ExpandEnvironmentVariables(raw);
+        var expanded = UserContext.Current.ExpandVariables(raw);
         expandedTargets.Add(expanded);
 
         if (expanded.Contains('%', StringComparison.Ordinal))
@@ -989,7 +989,7 @@ public static class CleanerDefinitionRunner
         try
         {
             var normalized = Path.GetFullPath(path).TrimEnd('\\');
-            var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\');
+            var profile = UserContext.Current.ProfilePath.TrimEnd('\\');
             return normalized.Equals(profile, StringComparison.OrdinalIgnoreCase);
         }
         catch { return false; }
@@ -1128,7 +1128,7 @@ public static class CleanerDefinitionRunner
             if (parts.Length < 2) return false;
             var hive = parts[0].ToUpperInvariant() switch
             {
-                "HKCU" => Microsoft.Win32.Registry.CurrentUser,
+                "HKCU" => UserContext.Current.Hive,
                 "HKLM" => Microsoft.Win32.Registry.LocalMachine,
                 "HKCR" => Microsoft.Win32.Registry.ClassesRoot,
                 _ => null

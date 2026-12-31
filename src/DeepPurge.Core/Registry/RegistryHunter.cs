@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
@@ -57,7 +58,7 @@ public static class RegistryHunter
     /// </summary>
     private static readonly (RegistryKey Hive, string Path, string Prefix)[] SearchRoots =
     {
-        (global::Microsoft.Win32.Registry.CurrentUser,  @"SOFTWARE",              "HKCU"),
+        (UserContext.Current.Hive,  @"SOFTWARE",              "HKCU"),
         (global::Microsoft.Win32.Registry.LocalMachine, @"SOFTWARE",              "HKLM"),
         (global::Microsoft.Win32.Registry.LocalMachine, @"SOFTWARE\WOW6432Node",  "HKLM"),
         (global::Microsoft.Win32.Registry.ClassesRoot,  @"",                      "HKCR"),

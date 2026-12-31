@@ -1,3 +1,4 @@
+using DeepPurge.Core.App;
 using System.Diagnostics;
 using System.Text;
 using DeepPurge.Core.Execution;
@@ -348,7 +349,7 @@ public class UninstallEngine
             var baseKey = hive switch
             {
                 "HKLM" or "HKEY_LOCAL_MACHINE" => global::Microsoft.Win32.Registry.LocalMachine,
-                "HKCU" or "HKEY_CURRENT_USER" => global::Microsoft.Win32.Registry.CurrentUser,
+                "HKCU" or "HKEY_CURRENT_USER" => UserContext.Current.Hive,
                 "HKU" or "HKEY_USERS" => global::Microsoft.Win32.Registry.Users,
                 _ => null,
             };

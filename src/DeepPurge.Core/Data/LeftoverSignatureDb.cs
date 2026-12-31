@@ -34,7 +34,7 @@ public static class LeftoverSignatureDb
         var match = new LeftoverMatch();
         foreach (var pattern in sig.Files)
         {
-            var expanded = Environment.ExpandEnvironmentVariables(pattern);
+            var expanded = UserContext.Current.ExpandVariables(pattern);
             if (expanded.Contains('*'))
             {
                 var dir = Path.GetDirectoryName(expanded);
@@ -76,7 +76,7 @@ public static class LeftoverSignatureDb
             var match = new LeftoverMatch();
             foreach (var pattern in sig.Files)
             {
-                var expanded = Environment.ExpandEnvironmentVariables(pattern);
+                var expanded = UserContext.Current.ExpandVariables(pattern);
                 if (expanded.Contains('*'))
                 {
                     var dir = Path.GetDirectoryName(expanded);
@@ -102,7 +102,7 @@ public static class LeftoverSignatureDb
                     var hive = parts[0].ToUpperInvariant() switch
                     {
                         "HKLM" => Microsoft.Win32.Registry.LocalMachine,
-                        "HKCU" => Microsoft.Win32.Registry.CurrentUser,
+                        "HKCU" => UserContext.Current.Hive,
                         "HKCR" => Microsoft.Win32.Registry.ClassesRoot,
                         _ => null
                     };

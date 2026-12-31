@@ -1239,7 +1239,9 @@ public partial class MainWindow : Window
         {
             var fullPath = p.RegistryPath
                 .Replace("HKLM\\", "HKEY_LOCAL_MACHINE\\", StringComparison.OrdinalIgnoreCase)
-                .Replace("HKCU\\", "HKEY_CURRENT_USER\\", StringComparison.OrdinalIgnoreCase)
+                .Replace("HKCU\\", DeepPurge.Core.App.UserContext.Current.IsProcessUser
+                    ? "HKEY_CURRENT_USER\\"
+                    : $"HKEY_USERS\\{DeepPurge.Core.App.UserContext.Current.Sid}\\", StringComparison.OrdinalIgnoreCase)
                 .Replace("HKCR\\", "HKEY_CLASSES_ROOT\\", StringComparison.OrdinalIgnoreCase)
                 .Replace("HKU\\",  "HKEY_USERS\\",        StringComparison.OrdinalIgnoreCase);
 
