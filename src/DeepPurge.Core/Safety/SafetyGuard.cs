@@ -132,6 +132,8 @@ public static class SafetyGuard
     public static bool IsPathSafeToDelete(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
+        // Unknown user exclusions: refuse everything until settings are fixed.
+        if (App.AppSettings.IsUnreadable) return false;
 
         if (path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             .Any(segment => segment == ".."))
@@ -214,6 +216,7 @@ public static class SafetyGuard
     public static bool IsRegistryPathSafeToDelete(string regPath)
     {
         if (string.IsNullOrWhiteSpace(regPath)) return false;
+        if (App.AppSettings.IsUnreadable) return false;
 
         foreach (var protectedRoot in ProtectedRegistryRoots)
         {
@@ -228,6 +231,7 @@ public static class SafetyGuard
     public static bool IsServiceSafeToModify(string serviceName)
     {
         if (string.IsNullOrWhiteSpace(serviceName)) return false;
+        if (App.AppSettings.IsUnreadable) return false;
         return !ProtectedServiceNames.Contains(serviceName);
     }
 
@@ -235,6 +239,7 @@ public static class SafetyGuard
     public static bool IsTaskSafeToDelete(string taskPath)
     {
         if (string.IsNullOrWhiteSpace(taskPath)) return false;
+        if (App.AppSettings.IsUnreadable) return false;
         return !ProtectedTaskPaths.Any(p =>
             taskPath.StartsWith(p, StringComparison.OrdinalIgnoreCase));
     }
@@ -243,6 +248,7 @@ public static class SafetyGuard
     public static bool IsFirewallRuleSafeToDelete(string displayName)
     {
         if (string.IsNullOrWhiteSpace(displayName)) return false;
+        if (App.AppSettings.IsUnreadable) return false;
         return !ProtectedFirewallPrefixes.Any(prefix =>
             displayName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
@@ -251,6 +257,7 @@ public static class SafetyGuard
     public static bool IsPathEntrySafeToRemove(string directory)
     {
         if (string.IsNullOrWhiteSpace(directory)) return false;
+        if (App.AppSettings.IsUnreadable) return false;
         var expanded = Environment.ExpandEnvironmentVariables(directory);
         var lower = expanded.ToLowerInvariant();
         // Never remove Windows system paths, .NET runtime paths, or PowerShell paths
@@ -267,6 +274,7 @@ public static class SafetyGuard
     public static bool IsAutorunSafeToDelete(string command)
     {
         if (string.IsNullOrWhiteSpace(command)) return false;
+        if (App.AppSettings.IsUnreadable) return false;
 
         if (command.Contains(Sys32, StringComparison.OrdinalIgnoreCase) ||
             command.Contains(SysWow64, StringComparison.OrdinalIgnoreCase) ||

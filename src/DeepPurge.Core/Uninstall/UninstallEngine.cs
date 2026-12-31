@@ -70,6 +70,16 @@ public class UninstallEngine
                 return result;
             }
 
+            if (App.AppSettings.IsUnreadable)
+            {
+                result.Outcome = UninstallOutcome.Skipped;
+                result.Success = false;
+                result.UninstallerSkipped = true;
+                result.ErrorOutput = App.AppSettings.UnreadableRefusal;
+                StatusChanged?.Invoke(result.ErrorOutput);
+                return result;
+            }
+
             if (!runBuiltInUninstaller)
             {
                 result.Outcome = UninstallOutcome.Skipped;

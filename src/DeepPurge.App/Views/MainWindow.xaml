@@ -728,7 +728,33 @@
         <!-- ═══════════════════════════════════════════════════════ -->
         <!-- MAIN CONTENT -->
         <!-- ═══════════════════════════════════════════════════════ -->
-        <Grid Grid.Column="1">
+        <DockPanel Grid.Column="1">
+            <!-- Shown when settings.json can't be read: destructive actions stay paused until reset or restore. -->
+            <Border x:Name="settingsUnreadableBanner" DockPanel.Dock="Top" Visibility="Collapsed"
+                    Background="{DynamicResource MantleBrush}" BorderBrush="{DynamicResource RedBrush}"
+                    BorderThickness="0,0,0,2" Padding="28,12"
+                    AutomationProperties.Name="Settings could not be read"
+                    AutomationProperties.LiveSetting="Assertive">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="btnResetUnreadableSettings" Content="Reset settings" Click="ResetUnreadableSettings_Click"
+                                Margin="12,0,0,0" Padding="12,6"
+                                AutomationProperties.Name="Reset settings to defaults"
+                                AutomationProperties.HelpText="Replace the unreadable settings file with defaults. A copy of the unreadable file is kept."/>
+                        <Button x:Name="btnRestoreUnreadableSettings" Content="Restore from file" Click="RestoreUnreadableSettings_Click"
+                                Margin="8,0,0,0" Padding="12,6"
+                                AutomationProperties.Name="Restore settings from a file"
+                                AutomationProperties.HelpText="Pick a settings export or backup to replace the unreadable file."/>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Settings couldn't be read. Cleaning and uninstalling are paused."
+                                   FontWeight="SemiBold" Foreground="{DynamicResource RedBrush}"/>
+                        <TextBlock x:Name="txtSettingsUnreadable" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Foreground="{DynamicResource Subtext0Brush}"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -2590,6 +2616,7 @@
                 </StackPanel>
             </Border>
         </Grid>
+        </DockPanel>
 
         <!-- ═══════════════════════════════════════════════════════ -->
         <!-- LOADING OVERLAY (spans entire window) -->

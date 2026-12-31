@@ -8,6 +8,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using DeepPurge.App.Tray;
 using DeepPurge.App.ViewModels;
+using DeepPurge.Core.App;
 using DeepPurge.Core.Browsers;
 using DeepPurge.Core.Execution;
 using DeepPurge.Core.Export;
@@ -102,8 +103,53 @@ public partial class MainWindow : Window
     //  STARTUP
     // =============================================================
 
+    private void UpdateSettingsUnreadableBanner()
+    {
+        if (!AppSettings.IsUnreadable)
+        {
+            settingsUnreadableBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var copy = AppSettings.UnreadableCopyPath;
+        txtSettingsUnreadable.Text = string.IsNullOrEmpty(copy)
+            ? $"{AppSettings.UnreadableReason}. The file is left untouched."
+            : $"{AppSettings.UnreadableReason}. The file is left untouched, and a copy is kept at {copy}.";
+        settingsUnreadableBanner.Visibility = Visibility.Visible;
+    }
+
+    private void ResetUnreadableSettings_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            AppSettings.ResetUnreadable();
+            UpdateSettingsUnreadableBanner();
+            ShowToast("Settings reset to defaults. Cleaning and uninstalling are available again.");
+        }
+        catch (Exception ex) { ShowToast($"Couldn't reset settings: {ex.Message}", isError: true); }
+    }
+
+    private void RestoreUnreadableSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Pick a DeepPurge settings export or backup",
+            Filter = "Settings (*.json;*.bak)|*.json;*.bak|All files (*.*)|*.*",
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            AppSettings.RestoreUnreadable(dlg.FileName);
+            UpdateSettingsUnreadableBanner();
+            ShowToast("Settings restored. Cleaning and uninstalling are available again.");
+        }
+        catch (Exception ex) { ShowToast($"Couldn't restore settings: {ex.Message}", isError: true); }
+    }
+
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
+        UpdateSettingsUnreadableBanner();
         if (IsCaptureSession)
         {
             try

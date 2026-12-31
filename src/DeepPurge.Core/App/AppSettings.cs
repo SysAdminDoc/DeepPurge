@@ -31,17 +31,117 @@ public class AppSettings
 
     public static AppSettings Current => _instance.Value;
 
-    public void Save()
+    private static string? _unreadableReason;
+    private static string? _unreadableCopyPath;
+
+    /// <summary>
+    /// True when settings.json exists but couldn't be read or validated. The
+    /// user's exclusions and cookie whitelist are unknown then, so every
+    /// destructive action refuses to run and nothing writes over the file
+    /// until the user resets or restores it.
+    /// </summary>
+    public static bool IsUnreadable
+    {
+        get
+        {
+            _ = Current;
+            return _unreadableReason != null;
+        }
+    }
+
+    /// <summary>Why the settings file couldn't be used; null when it could.</summary>
+    public static string? UnreadableReason
+    {
+        get
+        {
+            _ = Current;
+            return _unreadableReason;
+        }
+    }
+
+    /// <summary>The byte-for-byte copy kept beside the unreadable file, if it could be made.</summary>
+    public static string? UnreadableCopyPath
+    {
+        get
+        {
+            _ = Current;
+            return _unreadableCopyPath;
+        }
+    }
+
+    public const string UnreadableRefusal =
+        "DeepPurge's settings file couldn't be read, so your exclusions and cookie whitelist are unknown. " +
+        "Destructive actions are paused until you reset or restore the settings.";
+
+    public void Save() => SaveTo(DataPaths.SettingsFile);
+
+    internal bool SaveTo(string path)
     {
         lock (_saveLock)
         {
+            if (IsUnreadable)
+            {
+                Log.Warn($"Settings not saved: {_unreadableReason}. The unreadable file is left untouched.");
+                return false;
+            }
+
             try
             {
                 Normalize(this);
-                WriteSettingsDocument(DataPaths.SettingsFile, this);
+                WriteSettingsDocument(path, this);
+                return true;
             }
-            catch (Exception ex) { Log.Warn($"Failed to save settings: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                Log.Warn($"Failed to save settings: {ex.Message}");
+                return false;
+            }
         }
+    }
+
+    /// <summary>
+    /// Replaces an unreadable settings file with defaults. The unreadable copy
+    /// made at load stays where it is.
+    /// </summary>
+    public static void ResetUnreadable()
+    {
+        lock (_saveLock)
+        {
+            if (_unreadableReason != null && _unreadableCopyPath == null && File.Exists(DataPaths.SettingsFile))
+                _unreadableCopyPath = TryKeepUnreadableCopy(DataPaths.SettingsFile, DateTime.Now);
+
+            var defaults = new AppSettings();
+            WriteSettingsDocument(DataPaths.SettingsFile, defaults);
+            Current.ApplyFrom(defaults);
+            _unreadableReason = null;
+        }
+    }
+
+    /// <summary>
+    /// Replaces an unreadable settings file with a validated export or backup
+    /// the user picked.
+    /// </summary>
+    public static SettingsImportOutcome RestoreUnreadable(string path)
+    {
+        lock (_saveLock)
+        {
+            var outcome = ImportAndApply(path);
+            _unreadableReason = null;
+            return outcome;
+        }
+    }
+
+    internal static IDisposable SimulateUnreadableForTests(string reason)
+    {
+        _ = Current;
+        var previous = _unreadableReason;
+        _unreadableReason = reason;
+        return new RestoreUnreadableState(previous);
+    }
+
+    private sealed class RestoreUnreadableState(string? previous) : IDisposable
+    {
+        public void Dispose() => _unreadableReason = previous;
     }
 
     public SettingsImportPreview ExportTo(string path)
@@ -99,18 +199,62 @@ public class AppSettings
 
     private static AppSettings Load()
     {
+        var settings = LoadFrom(DataPaths.SettingsFile, DateTime.Now, out var reason, out var copyPath);
+        _unreadableReason = reason;
+        _unreadableCopyPath = copyPath;
+        return settings;
+    }
+
+    /// <summary>
+    /// Reads <paramref name="path"/>. A missing file gives defaults. A file
+    /// that exists but can't be read or validated also gives defaults, but sets
+    /// <paramref name="unreadableReason"/> and copies the file byte for byte to
+    /// <c>settings.json.unreadable-&lt;timestamp&gt;</c>; the original is never written.
+    /// </summary>
+    internal static AppSettings LoadFrom(
+        string path,
+        DateTime now,
+        out string? unreadableReason,
+        out string? unreadableCopyPath)
+    {
+        unreadableReason = null;
+        unreadableCopyPath = null;
         try
         {
-            if (!File.Exists(DataPaths.SettingsFile)) return new AppSettings();
-            var plan = PreviewImportFromFile(DataPaths.SettingsFile);
+            if (!File.Exists(path)) return new AppSettings();
+            var plan = PreviewImportFromFile(path);
             if (plan.IsValid) return plan.Settings;
-            Log.Warn($"Failed to validate settings: {plan.ErrorSummary}");
-            return new AppSettings();
+            unreadableReason = $"settings.json failed validation: {plan.ErrorSummary}";
         }
         catch (Exception ex)
         {
-            Log.Warn($"Failed to load settings: {ex.Message}");
-            return new AppSettings();
+            unreadableReason = $"settings.json couldn't be read: {ex.Message}";
+        }
+
+        Log.Warn(unreadableReason);
+        unreadableCopyPath = TryKeepUnreadableCopy(path, now);
+        return new AppSettings();
+    }
+
+    private static string? TryKeepUnreadableCopy(string path, DateTime now)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(dir) || SafetyGuard.IsReparsePoint(dir))
+            {
+                Log.Warn("Unreadable settings copy skipped: the settings folder is a reparse point.");
+                return null;
+            }
+
+            var copy = $"{path}.unreadable-{now:yyyyMMdd-HHmmss}";
+            if (!File.Exists(copy)) File.Copy(path, copy, overwrite: false);
+            return copy;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Unreadable settings copy failed: {ex.Message}");
+            return null;
         }
     }
 

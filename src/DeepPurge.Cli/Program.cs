@@ -54,6 +54,9 @@ public static class Program
             var cmd = rawArgs[0].ToLowerInvariant();
             var args = ParsedArgs.From(rawArgs.Skip(1).ToArray());
 
+            if (!SettingsIndependentCommands.Contains(cmd) && !args.HasFlag("dry-run") && AppSettings.IsUnreadable)
+                return RefuseForUnreadableSettings();
+
             return cmd switch
             {
                 "version"         => CmdVersion(),
@@ -95,6 +98,25 @@ public static class Program
             Log.Error("CLI unhandled", ex);
             return 1;
         }
+    }
+
+    // Commands that change nothing on the system, plus the ones that repair
+    // or recover (settings, restore). Everything else needs readable settings,
+    // because the user's exclusions and cookie whitelist live there.
+    private static readonly HashSet<string> SettingsIndependentCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "version", "portable", "list", "health", "startup-impact", "check-update",
+        "detection-script", "doctor", "settings", "restore", "support-bundle", "verify-checksum",
+    };
+
+    private static int RefuseForUnreadableSettings()
+    {
+        Console.Error.WriteLine($"refused: {AppSettings.UnreadableRefusal}");
+        Console.Error.WriteLine($"  reason: {AppSettings.UnreadableReason}");
+        if (!string.IsNullOrEmpty(AppSettings.UnreadableCopyPath))
+            Console.Error.WriteLine($"  a copy of the file was kept at {AppSettings.UnreadableCopyPath}");
+        Console.Error.WriteLine("  fix: deeppurgecli settings reset, or deeppurgecli settings import <backup.json>");
+        return 1;
     }
 
     // ═══════════════════════════════════════════════════════
@@ -1058,8 +1080,21 @@ if ($app) {{
     private static int CmdSettings(ParsedArgs a)
     {
         var sub = a.Positional.Count > 0 ? a.Positional[0].ToLowerInvariant() : "";
+        if (AppSettings.IsUnreadable && sub is "export" or "prune" && !a.HasFlag("dry-run"))
+            return RefuseForUnreadableSettings();
+
         switch (sub)
         {
+            case "reset":
+            {
+                if (!AppSettings.IsUnreadable)
+                    return Fail("settings are readable; nothing to reset. Use 'settings import <file>' to replace them.");
+                var copy = AppSettings.UnreadableCopyPath;
+                AppSettings.ResetUnreadable();
+                Console.WriteLine("Settings reset to defaults.");
+                if (!string.IsNullOrEmpty(copy)) Console.WriteLine($"The unreadable file is kept at {copy}");
+                return 0;
+            }
             case "export":
             {
                 var path = a.Positional.Count > 1 ? a.Positional[1] : null;
@@ -1082,7 +1117,9 @@ if ($app) {{
                 if (!plan.IsValid) return 2;
                 if (a.HasFlag("preview")) return 0;
 
-                var outcome = AppSettings.ImportAndApply(path);
+                var outcome = AppSettings.IsUnreadable
+                    ? AppSettings.RestoreUnreadable(path)
+                    : AppSettings.ImportAndApply(path);
                 Console.WriteLine($"Settings imported from {path}");
                 Console.WriteLine(string.IsNullOrWhiteSpace(outcome.BackupPath)
                     ? "Rollback: no previous settings file existed"
@@ -1092,6 +1129,8 @@ if ($app) {{
             case "show":
             {
                 var s = AppSettings.Current;
+                if (AppSettings.IsUnreadable)
+                    Console.WriteLine($"UNREADABLE: {AppSettings.UnreadableReason} (showing defaults)");
                 Console.WriteLine($"ExpertMode:         {s.ExpertMode}");
                 Console.WriteLine($"MinAgeDaysJunk:     {s.MinAgeDaysJunk}");
                 Console.WriteLine($"MinAgeDaysEvidence: {s.MinAgeDaysEvidence}");
@@ -1124,7 +1163,7 @@ if ($app) {{
                 return 0;
             }
             default:
-                return Fail("usage: deeppurgecli settings [show|export <path>|import <path> [--preview]|prune [--dry-run]]");
+                return Fail("usage: deeppurgecli settings [show|export <path>|import <path> [--preview]|reset|prune [--dry-run]]");
         }
     }
 
@@ -1576,7 +1615,7 @@ if ($app) {{
         Console.WriteLine("  cleaners schema [--export file.json]      Print or export the cleaner JSON schema");
         Console.WriteLine("  register-shell                           Add 'Uninstall with DeepPurge' to .exe right-click menu");
         Console.WriteLine("  unregister-shell                         Remove the shell context menu entry");
-        Console.WriteLine("  settings [show|export <path>|import <path> [--preview]|prune [--dry-run]]  View, move, validate, or prune settings");
+        Console.WriteLine("  settings [show|export <path>|import <path> [--preview]|reset|prune [--dry-run]]  View, move, validate, reset, or prune settings");
         Console.WriteLine("  detection-script --program \"Name\" [--export file.ps1]   Generate Intune/SCCM detection script");
         Console.WriteLine("  update-winapp2 [--check-only]            Download latest winapp2.ini from GitHub");
         Console.WriteLine("  restore [--date YYYY-MM-DD] [--list] [--dry-run]  List or restore from deletion manifests");
