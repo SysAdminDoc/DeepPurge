@@ -13,7 +13,7 @@ public sealed class DependencyPinningTests
         using var globalJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "global.json")));
         var sdk = globalJson.RootElement.GetProperty("sdk");
 
-        Assert.Equal("10.0.302", sdk.GetProperty("version").GetString());
+        Assert.Equal("10.0.405", sdk.GetProperty("version").GetString());
         Assert.Equal("disable", sdk.GetProperty("rollForward").GetString());
         Assert.False(sdk.GetProperty("allowPrerelease").GetBoolean());
 
@@ -44,12 +44,13 @@ public sealed class DependencyPinningTests
         var core = ReadPackageVersions(Path.Combine(root, "src", "DeepPurge.Core", "DeepPurge.Core.csproj"));
         var tests = ReadPackageVersions(Path.Combine(root, "tests", "DeepPurge.Tests", "DeepPurge.Tests.csproj"));
 
-        Assert.Equal("10.0.10", core["Microsoft.Data.Sqlite"]);
+        Assert.Equal("10.0.16", core["Microsoft.Data.Sqlite"]);
         Assert.Equal("3.0.5", core["SQLitePCLRaw.bundle_e_sqlite3"]);
-        Assert.Equal("10.0.10", core["System.Management"]);
-        Assert.Equal("10.0.10", core["System.ServiceProcess.ServiceController"]);
-        Assert.Equal("10.0.10", core["System.IO.Hashing"]);
-        Assert.Equal("10.0.10", tests["Microsoft.Data.Sqlite"]);
+        Assert.Equal("10.0.16", core["System.Management"]);
+        Assert.Equal("10.0.16", core["System.ServiceProcess.ServiceController"]);
+        Assert.Equal("10.0.16", core["System.IO.Hashing"]);
+        Assert.Equal("10.0.16", tests["Microsoft.Data.Sqlite"]);
+        Assert.Equal("18.13.0", tests["Microsoft.NET.Test.Sdk"]);
     }
 
     [Fact]
@@ -80,7 +81,7 @@ public sealed class DependencyPinningTests
         var root = FindRepoRoot();
         var script = File.ReadAllText(Path.Combine(root, "Build.ps1"));
 
-        Assert.Contains("10.0.302", script);
+        Assert.Contains("10.0.405", script);
         Assert.Contains("--locked-mode", script);
         Assert.Contains("--ignore-failed-sources", script);
         Assert.Contains("--runtime", script);

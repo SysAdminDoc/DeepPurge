@@ -4,7 +4,7 @@
     Compiles the project into single portable .exe files (GUI + CLI)
 
 .DESCRIPTION
-    Requires the pinned .NET 10.0.302 SDK, then builds self-contained
+    Requires the pinned .NET 10.0.405 SDK, then builds self-contained
     single-file portable executables. No Visual Studio required.
 
 .NOTES
@@ -624,10 +624,10 @@ function Invoke-BuildInputValidation {
     } else {
         try {
             $globalJson = Get-Content $globalJsonPath -Raw | ConvertFrom-Json
-            if ($globalJson.sdk.version -ne "10.0.302" -or
+            if ($globalJson.sdk.version -ne "10.0.405" -or
                 $globalJson.sdk.rollForward -ne "disable" -or
                 $globalJson.sdk.allowPrerelease -ne $false) {
-                $failures.Add("global.json must pin SDK 10.0.302 with rollForward=disable and allowPrerelease=false") | Out-Null
+                $failures.Add("global.json must pin SDK 10.0.405 with rollForward=disable and allowPrerelease=false") | Out-Null
             }
         } catch {
             $failures.Add("global.json could not be parsed: $_") | Out-Null
@@ -673,7 +673,7 @@ function Find-DotNet {
         foreach ($path in $candidates) {
             try {
                 $output = (& $path --version 2>&1 | Out-String).Trim()
-                if ($output -eq "10.0.302") { return $path }
+                if ($output -eq "10.0.405") { return $path }
             } catch { }
         }
         return $null
@@ -692,16 +692,16 @@ function Confirm-DotNetSDK {
             } finally {
                 Pop-Location
             }
-            if ($version -eq "10.0.302") {
+            if ($version -eq "10.0.405") {
                 Write-Host "  [OK] .NET SDK $version found at: $dotnetPath" -ForegroundColor Green
                 $script:DotNetExe = $dotnetPath
                 return
             }
-            Write-Host "  [ERROR] global.json requires .NET SDK 10.0.302, found '$version'." -ForegroundColor Red
+            Write-Host "  [ERROR] global.json requires .NET SDK 10.0.405, found '$version'." -ForegroundColor Red
         } catch { }
     }
 
-    Write-Host "  [ERROR] Required .NET SDK 10.0.302 is not installed." -ForegroundColor Red
+    Write-Host "  [ERROR] Required .NET SDK 10.0.405 is not installed." -ForegroundColor Red
     Write-Host "  Install the pinned SDK from https://dotnet.microsoft.com/download/dotnet/10.0 and rerun this build." -ForegroundColor Yellow
     exit 1
 }

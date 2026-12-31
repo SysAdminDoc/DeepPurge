@@ -4,6 +4,10 @@ All notable changes to DeepPurge will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- DeepPurge now builds with the .NET 10.0.405 SDK, so both executables bundle runtime 10.0.16 instead of 10.0.10. That brings in every security fix Microsoft has shipped for .NET 10 since October 2026, the WPF and System.Text.Json ones included.
+
 ## [v0.9.3]: Approved brand source archive
 
 ### Added
