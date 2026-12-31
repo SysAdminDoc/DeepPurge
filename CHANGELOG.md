@@ -11,6 +11,7 @@ All notable changes to DeepPurge will be documented in this file.
 ### Fixed
 
 - After an uninstall that failed, was cancelled, or left the program's Uninstall entry or main executable behind, leftovers are listed for review only. Nothing is ticked, so one click on Delete Leftovers can't remove the folder of a program that's still installed. Scanning leftovers for an installed program works the same way.
+- Developer folder cleanup only lists a folder when the project file that makes it sits next to it (package.json for node_modules, Cargo.toml or pom.xml for target, pyvenv.cfg inside a virtual environment, and so on). A plain Documents\build or env folder is never offered, nothing is ticked by default, and nested folders are no longer listed twice. `deeppurgecli clean dev` now lists folders and only removes them with `--delete`.
 
 ## [v0.9.3]: Approved brand source archive
 

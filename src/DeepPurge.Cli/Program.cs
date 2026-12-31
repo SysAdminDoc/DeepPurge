@@ -311,7 +311,15 @@ public static class Program
                     var root = a.GetOption("path") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                     var devDirs = await Task.Run(() => DeepPurge.Core.FileSystem.DevDirectoryScanner.Scan(root, ct), ct);
                     foreach (var d in devDirs) Console.WriteLine($"  {d.Type,-16} {FormatBytes(d.SizeBytes),10}  {d.Path}");
-                    summary = await Task.Run(() => DeepPurge.Core.FileSystem.DevDirectoryScanner.Delete(devDirs, opt, ProgressSink("dev"), ct), ct);
+                    if (!a.HasFlag("delete"))
+                    {
+                        // Project folders are never removed without an
+                        // explicit opt-in, even outside --dry-run.
+                        Console.WriteLine($"[dev] listed {devDirs.Count} folder(s). Pass --delete to remove them (add --dry-run to preview).");
+                        continue;
+                    }
+                    var chosen = devDirs.Select(d => d with { IsSelected = true }).ToList();
+                    summary = await Task.Run(() => DeepPurge.Core.FileSystem.DevDirectoryScanner.Delete(chosen, opt, ProgressSink("dev"), ct), ct);
                     break;
                 }
                 default:
@@ -1545,6 +1553,7 @@ if ($app) {{
         Console.WriteLine("  list [--registry-only]                    List installed programs (TSV)");
         Console.WriteLine("  uninstall <name> [--silent] [--dry-run]  Uninstall a program or preview the native command");
         Console.WriteLine("  clean [junk|evidence ...] [--dry-run] [--secure] [--keep-cookies domain1,domain2]");
+        Console.WriteLine("  clean dev [--path <root>] [--delete]       List project build folders; --delete removes them");
         Console.WriteLine("  health [--json]                           Score junk, privacy, startup, and disk hygiene");
         Console.WriteLine("  slim [--delete] [--dry-run] [--json]      Scan or guardedly remove Windows components");
         Console.WriteLine("  repair <sfc|dism-scan|dism-restore|dism-cleanup|dism-resetbase|chkdsk|fontcache|iconcache>");
