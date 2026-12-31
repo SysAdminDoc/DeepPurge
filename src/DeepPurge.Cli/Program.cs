@@ -652,7 +652,7 @@ public static class Program
         if (a.HasFlag("delete") || a.HasFlag("recycle"))
         {
             var removed = scanner.RecycleBroken(broken);
-            Console.WriteLine($"Moved {removed} broken shortcut(s) to Recycle Bin.");
+            Console.WriteLine($"Moved {removed} broken shortcut(s) to {RecycleBinRestorer.BinDescription}.");
         }
         return 0;
     }
@@ -1493,7 +1493,12 @@ if ($app) {{
         }
         Console.WriteLine();
         Console.WriteLine($"Registry restored: {result.RegistryRestored}");
-        Console.WriteLine($"Files to check Recycle Bin: {result.FilesRecoverable}");
+        if (dryRun) Console.WriteLine($"Files in the Recycle Bin to restore: {result.FilesRecoverable}");
+        else
+        {
+            Console.WriteLine($"Files restored from the Recycle Bin: {result.FilesRestored}");
+            Console.WriteLine($"Files still in the Recycle Bin: {result.FilesRecoverable}");
+        }
         Console.WriteLine($"Unrecoverable (secure-deleted or no backup): {result.Unrecoverable}");
         if (dryRun) Console.WriteLine("(dry-run — no changes made)");
         return 0;

@@ -124,7 +124,7 @@ public partial class MainViewModel
             _dispatcher.Invoke(() =>
             {
                 BrokenShortcuts.Clear();
-                StatusText = $"Moved {n} broken shortcut(s) to Recycle Bin.";
+                StatusText = $"Moved {n} broken shortcut(s) to {RecycleBinRestorer.BinDescription}.";
             });
         }
         catch (Exception ex) { Log.Error("RecycleBrokenShortcuts", ex); StatusText = $"Shortcut delete failed: {ex.Message}"; }
@@ -750,7 +750,9 @@ public partial class MainViewModel
 
                 DeletionRestoreSummary = $"{(dryRun ? "Dry-run" : "Restore")} result: " +
                                          $"{result.RegistryRestored} registry, " +
-                                         $"{result.FilesRecoverable} recoverable file path(s), " +
+                                         (dryRun
+                                             ? $"{result.FilesRecoverable} file(s) to restore from the Recycle Bin, "
+                                             : $"{result.FilesRestored} file(s) restored, {result.FilesRecoverable} still in the Recycle Bin, ") +
                                          $"{result.Unrecoverable} unrecoverable.";
                 StatusText = DeletionRestoreSummary;
             });

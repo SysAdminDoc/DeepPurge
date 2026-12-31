@@ -1566,7 +1566,7 @@ public partial class MainWindow : Window
     private void RestoreDeletionManifest_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.SelectedDeletionManifest == null) { WarnStatus("Select a deletion manifest first."); return; }
-        _vm.StatusText = $"Restoring registry backups from {_vm.SelectedDeletionManifest.Date:yyyy-MM-dd} (files: check Recycle Bin)...";
+        _vm.StatusText = $"Restoring registry backups from {_vm.SelectedDeletionManifest.Date:yyyy-MM-dd} and recycled files...";
         _vm.RestoreSelectedDeletionManifestCommand.Execute(null);
     }
 

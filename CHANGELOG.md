@@ -10,6 +10,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- Deletion Recovery now puts recycled files and folders back itself, instead of telling you to go look in the Recycle Bin. That matters with Administrator Protection on, where DeepPurge recycles into its administrator account's bin, which you can't open from your desktop. A restore never overwrites something already at that path and won't write through a link or junction, and status text says which Recycle Bin the files went to.
 - The Restore Points tab lists your restore points again. It was asking Windows for a class that doesn't exist, so the list was always empty, and a failure to read it now shows in the status bar instead of passing as zero restore points.
 - Restore points made before an uninstall are now labeled as an application uninstall in System Restore. They used to show up as a device driver install.
 - DeepPurge now tells you which restore point covers an uninstall. Windows makes only one a day, so the toast, the CLI output and the recovery log say whether a new point was made, an earlier one from the last 24 hours covers the change, or none does and why. The restore point is now closed once the uninstaller finishes, or cancelled when the uninstaller never ran. In a batch, the first program whose uninstaller actually starts takes the restore point, so a program that's refused first no longer uses it up.

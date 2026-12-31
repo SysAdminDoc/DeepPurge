@@ -36,7 +36,8 @@ public record RestoreResult(
     int RegistryRestored,
     int FilesRecoverable,
     int Unrecoverable,
-    List<string> Details);
+    List<string> Details,
+    int FilesRestored = 0);
 
 public static class DeletionManifest
 {
@@ -151,7 +152,7 @@ public static class DeletionManifest
     public static RestoreResult RestoreFromManifest(DateTime date, bool dryRun = false)
     {
         var entries = LoadManifest(date);
-        int regRestored = 0, recoverable = 0, unrecoverable = 0;
+        int regRestored = 0, recoverable = 0, unrecoverable = 0, filesRestored = 0;
         var details = new List<string>();
 
         foreach (var entry in entries)
@@ -219,15 +220,41 @@ public static class DeletionManifest
                 {
                     details.Add($"Already exists (skipped): {entry.Path}");
                 }
+                else if (dryRun)
+                {
+                    if (RecycleBinRestorer.IsInRecycleBin(entry.Path))
+                    {
+                        recoverable++;
+                        details.Add($"[dry-run] Would restore from the Recycle Bin: {entry.Path}");
+                    }
+                    else
+                    {
+                        unrecoverable++;
+                        details.Add($"Not in the Recycle Bin anymore: {entry.Path}");
+                    }
+                }
                 else
                 {
-                    recoverable++;
-                    details.Add($"Check Recycle Bin: {entry.Path}");
+                    switch (RecycleBinRestorer.TryRestore(entry.Path, out var reason))
+                    {
+                        case RecycleRestoreOutcome.Restored:
+                            filesRestored++;
+                            details.Add($"Restored from the Recycle Bin: {entry.Path}");
+                            break;
+                        case RecycleRestoreOutcome.Refused:
+                            recoverable++;
+                            details.Add($"Still in the Recycle Bin, not restored ({reason}): {entry.Path}");
+                            break;
+                        default:
+                            unrecoverable++;
+                            details.Add($"Not in the Recycle Bin anymore: {entry.Path}");
+                            break;
+                    }
                 }
             }
         }
 
-        return new RestoreResult(regRestored, recoverable, unrecoverable, details);
+        return new RestoreResult(regRestored, recoverable, unrecoverable, details, filesRestored);
     }
 
     private static bool IsConfirmedEntry(DeletionEntry entry)
