@@ -434,6 +434,32 @@ public sealed class ScheduleManagerTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(after.ExecutablePath)!, "e_sqlite3.dll")));
     }
 
+    [Fact]
+    public void Portable_install_jobs_start_in_its_data_folder()
+    {
+        var source = CreateFakeExecutable("DeepPurgeCli.exe", "source payload");
+        var dataFolder = Path.Combine(_tempRoot, "Data");
+        var backend = new FakeTaskSchedulerBackend();
+        var manager = new ScheduleManager(backend, CreateStore(), UserSid, () => dataFolder);
+
+        Assert.True(manager.CreateJob(
+            new ScheduleJob("Nightly", ScheduleFrequency.Daily, DayOfWeek.Monday, 2, 30, "clean junk --portable-data"),
+            source), manager.LastError);
+
+        var job = Assert.Single(manager.ListJobs());
+        Assert.True(job.IsTrusted, job.Diagnostic);
+        Assert.Equal("clean junk " + ScheduleManager.PortableDataFlag, job.Arguments);
+        Assert.Equal(dataFolder, job.WorkingDirectory);
+
+        // An installed (non-portable) creator drops the flag and starts in the CLI folder.
+        Assert.True(CreateManager(backend).CreateJob(
+            new ScheduleJob("Nightly", ScheduleFrequency.Daily, DayOfWeek.Monday, 2, 30, "clean junk --portable-data"),
+            source), manager.LastError);
+        job = Assert.Single(manager.ListJobs());
+        Assert.Equal("clean junk", job.Arguments);
+        Assert.Equal(Path.GetDirectoryName(job.ExecutablePath), job.WorkingDirectory);
+    }
+
     private ScheduleManager CreateManager(FakeTaskSchedulerBackend backend)
         => new(backend, CreateStore(), UserSid);
 

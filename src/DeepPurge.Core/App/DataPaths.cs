@@ -81,8 +81,32 @@ public static class DataPaths
 
     // ═══════════════════════════════════════════════════════
 
+    private static string? _portableDataOverride;
+
+    /// <summary>
+    /// Points this process at a portable install's Data folder. Scheduled
+    /// jobs run a protected copy of the CLI that has no portable marker beside
+    /// it, so the task passes the folder as its working directory instead.
+    /// Must run before anything reads a data path.
+    /// </summary>
+    public static void UsePortableDataFolder(string dataFolder)
+    {
+        if (_root.IsValueCreated || _portable.IsValueCreated)
+            throw new InvalidOperationException("Data paths were already in use.");
+        var full = Path.GetFullPath(dataFolder).TrimEnd(Path.DirectorySeparatorChar);
+        var install = Path.GetDirectoryName(full);
+        if (!Directory.Exists(full) ||
+            !Path.GetFileName(full).Equals("Data", StringComparison.OrdinalIgnoreCase) ||
+            install == null ||
+            !File.Exists(Path.Combine(install, PortableMarker)))
+            throw new InvalidOperationException(
+                $"{full} isn't the Data folder of a portable DeepPurge install (no {PortableMarker} beside it).");
+        _portableDataOverride = full;
+    }
+
     private static bool DetectPortable()
     {
+        if (_portableDataOverride != null) return true;
         try
         {
             var exeDir = AppContext.BaseDirectory;
@@ -93,6 +117,7 @@ public static class DataPaths
 
     private static string ResolveRoot()
     {
+        if (_portableDataOverride != null) return _portableDataOverride;
         try
         {
             if (_portable.Value)

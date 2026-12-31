@@ -69,6 +69,10 @@ public sealed class ScheduleManager
     private readonly ITaskSchedulerBackend _backend;
     private readonly ScheduledExecutableStore _executables;
     private readonly string _principalSid;
+    private readonly Func<string?> _portableDataFolder;
+
+    /// <summary>Tells the CLI to read its data from its working directory, a portable Data folder.</summary>
+    public const string PortableDataFlag = "--portable-data";
 
     public string LastError { get; private set; } = string.Empty;
 
@@ -76,18 +80,21 @@ public sealed class ScheduleManager
         : this(
             new WindowsTaskSchedulerBackend(),
             ScheduledExecutableStore.Production,
-            UserIdentity.RealUserSid)
+            UserIdentity.RealUserSid,
+            () => DataPaths.IsPortable ? DataPaths.Root : null)
     {
     }
 
     internal ScheduleManager(
         ITaskSchedulerBackend backend,
         ScheduledExecutableStore executables,
-        string principalSid)
+        string principalSid,
+        Func<string?>? portableDataFolder = null)
     {
         _backend = backend;
         _executables = executables;
         _principalSid = principalSid;
+        _portableDataFolder = portableDataFolder ?? (() => null);
     }
 
     public bool CreateJob(ScheduleJob job, string cliPath)
@@ -178,7 +185,7 @@ public sealed class ScheduleManager
         LastError = string.Empty;
         ValidateJob(job);
         var safeName = SanitizeName(job.Name);
-        var normalizedArguments = NormalizeCliArguments(job.CliArguments);
+        var (normalizedArguments, dataFolder) = WithDataFolder(NormalizeCliArguments(job.CliArguments));
         var existing = _backend.Get(safeName);
         var legacyWrapper = existing != null && TryGetLegacyWrapperPath(existing, out var wrapper)
             ? wrapper
@@ -188,7 +195,11 @@ public sealed class ScheduleManager
         {
             var principalSid = ValidatePrincipalSid(_principalSid);
             var artifact = _executables.Install(cliPath);
-            var xml = BuildTaskXml(job with { Name = safeName }, artifact.Path, principalSid);
+            var xml = BuildTaskXml(
+                job with { Name = safeName, CliArguments = normalizedArguments },
+                artifact.Path,
+                principalSid,
+                dataFolder);
             var security = BuildProtectedSecurityDescriptor(principalSid);
             _backend.Register(safeName, xml, principalSid, security, security);
 
@@ -201,6 +212,7 @@ public sealed class ScheduleManager
                     Path.GetFullPath(artifact.Path),
                     StringComparison.OrdinalIgnoreCase) ||
                 !info.Arguments.Equals(normalizedArguments, StringComparison.Ordinal) ||
+                !SameWorkingDirectory(info, artifact.Path, dataFolder) ||
                 !info.Principal.Equals(principalSid, StringComparison.Ordinal) ||
                 !info.LogonType.Equals("InteractiveToken", StringComparison.Ordinal) ||
                 !info.RunLevel.Equals("HighestAvailable", StringComparison.Ordinal) ||
@@ -361,19 +373,22 @@ public sealed class ScheduleManager
             try
             {
                 var policy = ChooseMigrationPolicy(record);
+                var (arguments, dataFolder) = WithDataFolder(policy.Arguments);
                 var xml = HardenLegacyTaskXml(
                     record.Xml,
                     artifact.Path,
                     principalSid,
-                    policy.Arguments,
-                    policy.Enabled);
+                    arguments,
+                    policy.Enabled,
+                    dataFolder);
                 _backend.Register(record.Name, xml, principalSid, security, security);
                 var replacement = _backend.Get(record.Name)
                     ?? throw new InvalidOperationException(
                         "Task Scheduler did not return the migrated task.");
                 var info = Describe(replacement);
                 if (!info.IsTrusted ||
-                    !info.Arguments.Equals(policy.Arguments, StringComparison.Ordinal) ||
+                    !info.Arguments.Equals(arguments, StringComparison.Ordinal) ||
+                    !SameWorkingDirectory(info, artifact.Path, dataFolder) ||
                     !info.Principal.Equals(principalSid, StringComparison.Ordinal) ||
                     !info.LogonType.Equals("InteractiveToken", StringComparison.Ordinal) ||
                     !info.RunLevel.Equals("HighestAvailable", StringComparison.Ordinal) ||
@@ -400,10 +415,45 @@ public sealed class ScheduleManager
         return results;
     }
 
+    /// <summary>
+    /// A portable install keeps its settings in its own Data folder, which the
+    /// protected CLI copy can't find from where it runs. Such jobs carry
+    /// <see cref="PortableDataFlag"/> and start in that folder, and the CLI
+    /// reads its data from there after checking the portable marker.
+    /// </summary>
+    private (string Arguments, string? DataFolder) WithDataFolder(string normalizedArguments)
+    {
+        var tokens = normalizedArguments
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(token => !token.Equals(PortableDataFlag, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var dataFolder = _portableDataFolder();
+        if (string.IsNullOrWhiteSpace(dataFolder))
+            return (string.Join(' ', tokens), null);
+        tokens.Add(PortableDataFlag);
+        return (string.Join(' ', tokens), Path.GetFullPath(dataFolder));
+    }
+
+    private static bool SameWorkingDirectory(
+        ScheduledJobInfo info,
+        string executablePath,
+        string? dataFolder)
+    {
+        var expected = dataFolder ?? Path.GetDirectoryName(Path.GetFullPath(executablePath)) ?? string.Empty;
+        try
+        {
+            return Path.GetFullPath(info.WorkingDirectory).TrimEnd('\\').Equals(
+                Path.GetFullPath(expected).TrimEnd('\\'),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
     internal static string BuildTaskXml(
         ScheduleJob job,
         string executablePath,
-        string principalSid)
+        string principalSid,
+        string? workingDirectory = null)
     {
         ValidateJob(job);
         var command = Path.GetFullPath(executablePath);
@@ -428,7 +478,7 @@ public sealed class ScheduleManager
             BuildTrigger(ns, job, start),
             BuildPrincipal(ns, sid),
             BuildSettings(ns, enabled: true),
-            BuildActions(ns, command, arguments));
+            BuildActions(ns, command, arguments, workingDirectory));
         return new XDocument(new XDeclaration("1.0", "UTF-16", null), task)
             .ToString(SaveOptions.DisableFormatting);
     }
@@ -468,7 +518,8 @@ public sealed class ScheduleManager
         string executablePath,
         string principalSid,
         string cliArguments,
-        bool enabled = false)
+        bool enabled = false,
+        string? workingDirectory = null)
     {
         var document = XDocument.Parse(existingXml, LoadOptions.PreserveWhitespace);
         var root = document.Root
@@ -486,7 +537,7 @@ public sealed class ScheduleManager
 
         ReplaceChild(root, "Principals", BuildPrincipal(ns, sid));
         ReplaceChild(root, "Settings", BuildSettings(ns, enabled));
-        ReplaceChild(root, "Actions", BuildActions(ns, command, arguments));
+        ReplaceChild(root, "Actions", BuildActions(ns, command, arguments, workingDirectory));
 
         var registration = FindChild(root, "RegistrationInfo");
         if (registration == null)
@@ -529,7 +580,8 @@ public sealed class ScheduleManager
             tokens.Skip(1).Any(token =>
                 !token.Equals("junk", StringComparison.OrdinalIgnoreCase) &&
                 !token.Equals("evidence", StringComparison.OrdinalIgnoreCase) &&
-                !token.Equals("--dry-run", StringComparison.OrdinalIgnoreCase)) ||
+                !token.Equals("--dry-run", StringComparison.OrdinalIgnoreCase) &&
+                !token.Equals(PortableDataFlag, StringComparison.OrdinalIgnoreCase)) ||
             !tokens.Skip(1).Any(token =>
                 token.Equals("junk", StringComparison.OrdinalIgnoreCase) ||
                 token.Equals("evidence", StringComparison.OrdinalIgnoreCase)))
@@ -764,14 +816,15 @@ public sealed class ScheduleManager
     private static XElement BuildActions(
         XNamespace ns,
         string executablePath,
-        string arguments)
+        string arguments,
+        string? workingDirectory)
         => new(ns + "Actions",
             new XAttribute("Context", "Author"),
             new XElement(ns + "Exec",
                 new XElement(ns + "Command", executablePath),
                 new XElement(ns + "Arguments", arguments),
                 new XElement(ns + "WorkingDirectory",
-                    Path.GetDirectoryName(executablePath) ?? string.Empty)));
+                    workingDirectory ?? Path.GetDirectoryName(executablePath) ?? string.Empty)));
 
     private static void ReplaceChild(
         XElement root,

@@ -53,6 +53,17 @@ public static class Program
             return 1;
         }
 
+        // Scheduled jobs from a portable install start in its Data folder and
+        // pass this flag, since the protected CLI copy has no marker beside it.
+        if (rawArgs.Contains(ScheduleManager.PortableDataFlag, StringComparer.OrdinalIgnoreCase))
+        {
+            rawArgs = rawArgs
+                .Where(a => !a.Equals(ScheduleManager.PortableDataFlag, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            try { DataPaths.UsePortableDataFolder(Environment.CurrentDirectory); }
+            catch (Exception ex) { return Fail(ex.Message); }
+        }
+
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
