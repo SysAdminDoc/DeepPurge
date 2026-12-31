@@ -76,7 +76,9 @@ public static class RecycleBinRestorer
                 Directory.Move(item.Value.DataPath, originalPath);
             else
                 File.Move(item.Value.DataPath, originalPath);
-            File.Delete(item.Value.InfoPath);
+            // The $I record now points at nothing; drop it so the bin stops listing the item.
+            if (!HandleBoundFileOperations.DeleteFileWithinScope(item.Value.InfoPath, binFolder!, out var recordReason))
+                Diagnostics.Log.Warn($"Restored {originalPath}, but its Recycle Bin record stayed: {recordReason}");
             return RecycleRestoreOutcome.Restored;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
