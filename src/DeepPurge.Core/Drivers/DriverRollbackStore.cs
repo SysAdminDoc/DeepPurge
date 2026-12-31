@@ -37,6 +37,7 @@ public sealed class DriverRollbackStore
         IDriverPackageTool tool,
         bool force = false,
         bool dryRun = false,
+        bool uninstallFromDevices = false,
         CancellationToken cancellationToken = default)
     {
         var operationId = Guid.NewGuid().ToString("N");
@@ -96,7 +97,10 @@ public sealed class DriverRollbackStore
             return RecordAndReturn(failure);
         }
 
-        var args = new List<string> { "/delete-driver", package.PublishedName, "/uninstall" };
+        // Without /uninstall, pnputil refuses a package a device still uses
+        // instead of pulling the driver off that device.
+        var args = new List<string> { "/delete-driver", package.PublishedName };
+        if (uninstallFromDevices) args.Add("/uninstall");
         if (force) args.Add("/force");
 
         DriverToolResult command;

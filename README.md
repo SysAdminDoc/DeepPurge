@@ -141,7 +141,7 @@ The interface is organized around the work you are trying to do:
 - **Secure Delete** is an expert-only selected-file path. It doesn't claim to wipe volume free space.
 - **Skipped-item details** explain missing, denied, protected, locked, failed, and too-recent results.
 - **Autorun Manager**, **Startup Impact ratings**, **Digital signature badges**, and **Browser Extensions** surface startup and browser risk.
-- **Driver Store cleanup** exports and hashes a rollback package before supported removal.
+- **Driver Store cleanup** exports and hashes a rollback package before removal. Packages a connected device is using, and packages that hold a driver Windows loads at boot, stay protected. Removal never pulls a driver off a device unless you pass `--uninstall` for that one package, and if Windows won't say which devices use a package, nothing is removable.
 - **Context Menu Cleaner**, **Shortcut repair**, **Services Manager**, and **Scheduled Tasks** find broken or orphaned system entries.
 - **Registry Hunter** uses explicit key, name, value, depth, hit, and time limits.
 - **BAM remnant discovery** finds evidence of executables that are no longer installed.

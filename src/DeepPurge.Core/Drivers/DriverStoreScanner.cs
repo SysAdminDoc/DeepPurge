@@ -4,9 +4,22 @@ using DeepPurge.Core.Execution;
 
 namespace DeepPurge.Core.Drivers;
 
+/// <summary>A device Windows reports as using a driver package.</summary>
+public sealed record DriverDevice(string InstanceId, string Description, string Status)
+{
+    /// <summary>pnputil says "Disconnected" for a device that isn't plugged in or present.</summary>
+    public bool IsPresent => !Status.Equals("Disconnected", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>A boot- or system-start service and the binary it loads.</summary>
+public sealed record DriverServiceInfo(string Name, int Start, string ImagePath);
+
 public class DriverPackage
 {
     public string PublishedName { get; set; } = "";
+    /// <summary>The FileRepository folder name, such as nvlt.inf_amd64_0123456789abcdef.</summary>
+    public string DriverPackageId { get; set; } = "";
+    public List<DriverDevice> Devices { get; } = new();
     public string OriginalName  { get; set; } = "";
     public string ProviderName  { get; set; } = "";
     public string ClassName     { get; set; } = "";
@@ -75,53 +88,69 @@ public class DriverStoreScanner
 {
     private readonly IDriverPackageTool _tool;
     private readonly DriverRollbackStore _rollbackStore;
+    private readonly Func<IReadOnlyList<DriverServiceInfo>?> _startServices;
 
     public DriverStoreScanner(
         IDriverPackageTool? tool = null,
         DriverRollbackStore? rollbackStore = null)
+        : this(tool, rollbackStore, ReadStartServices)
+    {
+    }
+
+    internal DriverStoreScanner(
+        IDriverPackageTool? tool,
+        DriverRollbackStore? rollbackStore,
+        Func<IReadOnlyList<DriverServiceInfo>?> startServices)
     {
         _tool = tool ?? new PnpUtilDriverPackageTool();
         _rollbackStore = rollbackStore ?? new DriverRollbackStore();
+        _startServices = startServices;
     }
 
     public DriverOperationLedger OperationLedger => _rollbackStore.Ledger;
 
     public async Task<List<DriverPackage>> EnumerateAsync(CancellationToken ct = default)
     {
-        var xmlResult = await RunPnpUtilAsync("/enum-drivers /format:xml", ct);
-        List<DriverPackage> packages;
-        if (!string.IsNullOrWhiteSpace(xmlResult) &&
-            xmlResult.Contains("<?xml", StringComparison.Ordinal) &&
-            xmlResult.IndexOf("PNPUTIL [", StringComparison.Ordinal) < 0)
+        // `/devices` lists the devices each package is installed on and `/ids`
+        // its FileRepository folder. Builds that predate them print the help
+        // text, so those fall back to a plain listing where nothing is
+        // removable, since DeepPurge can't tell which packages are in use.
+        var devicesKnown = true;
+        var packages = new List<DriverPackage>();
+        var xml = await RunPnpUtilAsync("/enum-drivers /devices /ids /format xml", ct);
+        if (IsPnpUtilOutput(xml) && xml.Contains("<?xml", StringComparison.Ordinal))
+            packages = ParseXml(xml);
+        if (packages.Count == 0)
         {
-            packages = ParseXml(xmlResult);
-            if (packages.Count == 0) packages = ParseText(await RunPnpUtilAsync("/enum-drivers", ct));
+            var text = await RunPnpUtilAsync("/enum-drivers /devices /ids", ct);
+            if (IsPnpUtilOutput(text)) packages = ParseText(text);
         }
-        else
+        if (packages.Count == 0)
         {
-            // Re-use the first call's output as the text input if it came back non-XML.
-            packages = ParseText(
-                (!string.IsNullOrWhiteSpace(xmlResult) && xmlResult.IndexOf("PNPUTIL [", StringComparison.Ordinal) < 0)
-                    ? xmlResult
-                    : await RunPnpUtilAsync("/enum-drivers", ct));
+            devicesKnown = false;
+            packages = ParseText(await RunPnpUtilAsync("/enum-drivers", ct));
         }
 
         ComputeSizes(packages);
         FlagOldVersions(packages);
-        ApplySafetyPolicy(packages);
+        ApplySafetyPolicy(packages, devicesKnown, _startServices());
         return packages;
     }
 
     /// <summary>
     /// Export, hash, ledger, and then remove a driver package. The package
     /// artifact is retained even after a successful deletion for rollback.
+    /// <paramref name="uninstallFromDevices"/> adds pnputil's /uninstall,
+    /// which also removes the driver from devices still using it; it's off
+    /// unless asked for on this one package.
     /// </summary>
     public Task<DriverMutationResult> DeleteAsync(
         DriverPackage package,
         bool force = false,
         bool dryRun = false,
+        bool uninstallFromDevices = false,
         CancellationToken ct = default)
-        => _rollbackStore.DeleteAsync(package, _tool, force, dryRun, ct);
+        => _rollbackStore.DeleteAsync(package, _tool, force, dryRun, uninstallFromDevices, ct);
 
     public Task<DriverMutationResult> RollbackAsync(
         string operationId,
@@ -130,29 +159,6 @@ public class DriverStoreScanner
 
     public IReadOnlyList<DriverOperationEntry> LoadRollbackOperations(int max = 100)
         => _rollbackStore.Ledger.LoadRecent(max);
-
-    /// <summary>
-    /// Compatibility wrapper for older callers. New callers must pass the
-    /// enumerated package so protection/exclusion facts are preserved.
-    /// </summary>
-    public async Task<(bool Ok, string Output)> DeleteAsync(
-        string publishedName,
-        bool force,
-        CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(publishedName) ||
-            !RegexValidPublishedName(publishedName))
-        {
-            return (false, $"Refusing: '{publishedName}' is not a valid oem*.inf name.");
-        }
-
-        var result = await DeleteAsync(
-            new DriverPackage { PublishedName = publishedName },
-            force,
-            dryRun: false,
-            ct).ConfigureAwait(false);
-        return (result.Outcome == DriverMutationOutcome.Deleted, result.Output);
-    }
 
     // ═══════════════════════════════════════════════════════
 
@@ -165,10 +171,30 @@ public class DriverStoreScanner
         return result.CombinedOutput;
     }
 
-    private static void ApplySafetyPolicy(IEnumerable<DriverPackage> packages)
+    private static bool IsPnpUtilOutput(string? output)
+        => !string.IsNullOrWhiteSpace(output) &&
+           output.IndexOf("PNPUTIL [", StringComparison.Ordinal) < 0;
+
+    /// <summary>
+    /// Pins every package DeepPurge can't remove safely: malformed records,
+    /// firmware/system/boot classes, packages installed on a device that's
+    /// present, and packages whose folder holds a boot- or system-start
+    /// service. Without the device list or the service list, nothing is
+    /// removable.
+    /// </summary>
+    internal static void ApplySafetyPolicy(
+        IEnumerable<DriverPackage> packages,
+        bool devicesKnown,
+        IReadOnlyList<DriverServiceInfo>? startServices)
     {
         foreach (var package in packages)
         {
+            var present = package.Devices.Where(d => d.IsPresent).ToList();
+            var service = startServices is null || string.IsNullOrWhiteSpace(package.DriverPackageId)
+                ? null
+                : startServices.FirstOrDefault(s => s.ImagePath.Contains(
+                    $@"\FileRepository\{package.DriverPackageId}\", StringComparison.OrdinalIgnoreCase));
+
             if (!RegexValidPublishedName(package.PublishedName))
             {
                 package.IsProtected = true;
@@ -186,6 +212,62 @@ public class DriverStoreScanner
                 package.IsProtected = true;
                 package.SafetyReason = $"{package.ClassName} driver packages remain pinned by safety policy.";
             }
+            else if (!devicesKnown || string.IsNullOrWhiteSpace(package.DriverPackageId))
+            {
+                package.IsProtected = true;
+                package.SafetyReason = "Windows didn't report which devices use this package, so it can't be removed safely.";
+            }
+            else if (startServices is null)
+            {
+                package.IsProtected = true;
+                package.SafetyReason = "DeepPurge couldn't read the services that start with Windows, so it can't rule this package out.";
+            }
+            else if (present.Count > 0)
+            {
+                package.IsProtected = true;
+                package.SafetyReason = present.Count == 1
+                    ? $"In use by {present[0].Description}."
+                    : $"In use by {present[0].Description} and {present.Count - 1} more device(s).";
+            }
+            else if (service is not null)
+            {
+                package.IsProtected = true;
+                package.SafetyReason =
+                    $"Holds {service.Name}, a {(service.Start == 0 ? "boot" : "system")}-start driver Windows loads at startup.";
+            }
+            else if (package.Devices.Count > 0)
+            {
+                package.SafetyReason =
+                    $"Installed for {package.Devices.Count} disconnected device(s), such as {package.Devices[0].Description}.";
+            }
+        }
+    }
+
+    /// <summary>
+    /// Boot-start (0) and system-start (1) services. Null when the Services
+    /// key can't be read, which pins every package.
+    /// </summary>
+    internal static IReadOnlyList<DriverServiceInfo>? ReadStartServices()
+    {
+        try
+        {
+            using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");
+            if (root is null) return null;
+            var list = new List<DriverServiceInfo>();
+            foreach (var name in root.GetSubKeyNames())
+            {
+                using var key = root.OpenSubKey(name);
+                if (key?.GetValue("Start") is not int start || start > 1) continue;
+                if (key.GetValue("ImagePath", "", Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames)
+                    is string image && image.Length > 0)
+                    list.Add(new DriverServiceInfo(name, start, image));
+            }
+            return list;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Driver scan: start services unreadable: {ex.Message}");
+            return null;
         }
     }
 
@@ -196,7 +278,7 @@ public class DriverStoreScanner
                @"^oem\d+\.inf$",
                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    private static List<DriverPackage> ParseXml(string xml)
+    internal static List<DriverPackage> ParseXml(string xml)
     {
         var list = new List<DriverPackage>();
         try
@@ -206,11 +288,13 @@ public class DriverStoreScanner
             if (doc.DocumentElement == null) return list;
 
             // Schema-agnostic: every node with LocalName Driver / DriverPackage.
+            // Windows 11 puts the published name in a DriverName attribute.
             foreach (var node in DescendantsByLocalName(doc.DocumentElement, "Driver", "DriverPackage"))
             {
                 var p = new DriverPackage
                 {
-                    PublishedName = ReadField(node, "PublishedName", "Published Name"),
+                    PublishedName = ReadField(node, "PublishedName", "Published Name", "DriverName"),
+                    DriverPackageId = ReadField(node, "DriverPackageId", "Driver Package ID"),
                     OriginalName  = ReadField(node, "OriginalName",  "Original Name"),
                     ProviderName  = ReadField(node, "ProviderName",  "Provider Name", "DriverPackageProvider"),
                     ClassName     = ReadField(node, "ClassName",     "Class Name", "Class"),
@@ -218,6 +302,13 @@ public class DriverStoreScanner
                     DriverVersion = ReadField(node, "DriverVersion", "Driver Version", "Driver date and version"),
                     SignerName    = ReadField(node, "SignerName",    "Signer Name"),
                 };
+                foreach (var device in DescendantsByLocalName(node, "Device"))
+                {
+                    p.Devices.Add(new DriverDevice(
+                        ReadField(device, "InstanceId", "Instance ID"),
+                        ReadField(device, "DeviceDescription", "Device Description"),
+                        ReadField(device, "Status")));
+                }
                 ExtractDateAndVersion(p);
                 if (!string.IsNullOrEmpty(p.PublishedName)) list.Add(p);
             }
@@ -226,11 +317,14 @@ public class DriverStoreScanner
         return list;
     }
 
-    // pnputil text output has stable field labels; blank lines delimit records.
-    private static List<DriverPackage> ParseText(string text)
+    // pnputil text output has stable field labels. Each record starts at its
+    // Published Name; the device blocks under "Devices:" are separated by
+    // blank lines, so a blank line doesn't end the record.
+    internal static List<DriverPackage> ParseText(string text)
     {
         var list = new List<DriverPackage>();
         DriverPackage? cur = null;
+        var inDevices = false;
 
         void Flush()
         {
@@ -240,20 +334,49 @@ public class DriverStoreScanner
                 list.Add(cur);
             }
             cur = null;
+            inDevices = false;
         }
 
         foreach (var raw in text.Split('\n'))
         {
             var line = raw.TrimEnd('\r');
-            if (string.IsNullOrWhiteSpace(line)) { Flush(); continue; }
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                if (!inDevices) Flush();
+                continue;
+            }
 
             var colon = line.IndexOf(':');
             if (colon < 0) continue;
             var key = line[..colon].Trim();
             var val = line[(colon + 1)..].Trim();
 
+            if (Label(key, "Published Name", "Published name"))
+            {
+                Flush();
+                cur = new() { PublishedName = val };
+                continue;
+            }
+            if (cur != null && Label(key, "Devices"))
+            {
+                inDevices = true;
+                continue;
+            }
+            if (cur != null && inDevices)
+            {
+                if (Label(key, "Instance ID"))
+                    cur.Devices.Add(new DriverDevice(val, "", ""));
+                else if (Label(key, "Device Description") && cur.Devices.Count > 0)
+                    cur.Devices[^1] = cur.Devices[^1] with { Description = val };
+                else if (Label(key, "Status") && cur.Devices.Count > 0)
+                    cur.Devices[^1] = cur.Devices[^1] with { Status = val };
+                else
+                    inDevices = false;
+                if (inDevices) continue;
+            }
+
             // Recognise both modern ("/enum-drivers") and legacy ("-e") label sets.
-            if      (Label(key, "Published Name", "Published name"))                     { cur ??= new(); cur.PublishedName = val; }
+            if      (Label(key, "Driver Package ID"))                                    { cur ??= new(); cur.DriverPackageId = val; }
             else if (Label(key, "Original Name",  "Original name"))                      { cur ??= new(); cur.OriginalName  = val; }
             else if (Label(key, "Provider Name",  "Provider name", "Driver package provider")) { cur ??= new(); cur.ProviderName = val; }
             else if (Label(key, "Class Name",     "Class name", "Class"))                { cur ??= new(); cur.ClassName = val; }

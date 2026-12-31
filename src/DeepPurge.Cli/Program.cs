@@ -512,7 +512,8 @@ public static class Program
                 package,
                 force: a.HasFlag("force"),
                 dryRun: a.HasFlag("dry-run"),
-                ct);
+                uninstallFromDevices: a.HasFlag("uninstall"),
+                ct: ct);
             PrintDriverMutation(removed, a.HasFlag("json"));
             return removed.Outcome is DriverMutationOutcome.Deleted or DriverMutationOutcome.Preview
                 ? 0
@@ -535,7 +536,7 @@ public static class Program
         if (a.HasFlag("json"))
         {
             WriteJson(filtered.Select(p => new {
-                p.PublishedName, p.OriginalName, p.ProviderName, p.DriverVersion,
+                p.PublishedName, p.DriverPackageId, p.OriginalName, p.ProviderName, p.DriverVersion,
                 p.DriverDate, p.SizeBytes, p.IsOldVersion, p.IsProtected,
                 p.IsExcluded, p.SafetyReason, Safety = p.SafetyStatus,
                 p.LastOperationId, p.BackupDirectory, p.PackageSha256,
@@ -1674,7 +1675,7 @@ if ($app) {{
         Console.WriteLine("  slim [--delete --component \"Name\"] [--dry-run] [--json]  Scan Windows components, or move their files older than 7 days to the Recycle Bin (Expert mode)");
         Console.WriteLine("  repair <sfc|dism-scan|dism-restore|dism-cleanup|dism-resetbase|chkdsk|fontcache|iconcache>");
         Console.WriteLine("  drivers [--old] [--export file --format csv|json]");
-        Console.WriteLine("  drivers --remove <oem#.inf> [--force] [--dry-run] [--json]");
+        Console.WriteLine("  drivers --remove <oem#.inf> [--uninstall] [--force] [--dry-run] [--json]");
         Console.WriteLine("  drivers --rollback <operation-id> [--json]");
         Console.WriteLine("  startup-impact [--export file --format csv|json]");
         Console.WriteLine("  shortcuts [--recycle] [--all] [--export file --format csv|json]");

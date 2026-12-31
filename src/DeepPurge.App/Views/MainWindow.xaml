@@ -1604,6 +1604,7 @@
                             <DataGridTextColumn Binding="{Binding SizeBytes, Converter={StaticResource BytesToSizeConverter}}" Header="SIZE" Width="90"/>
                             <DataGridTextColumn Binding="{Binding IsOldVersion, Converter={StaticResource BoolToOldBadgeConverter}}" Header="STATUS" Width="80"/>
                             <DataGridTextColumn Binding="{Binding SafetyStatus}" Header="SAFETY" Width="110"/>
+                            <DataGridTextColumn Binding="{Binding SafetyReason}" Header="WHY" Width="260"/>
                             <DataGridTextColumn Binding="{Binding RollbackStatus}" Header="ROLLBACK" Width="120"/>
                         </DataGrid.Columns>
                     </DataGrid>
