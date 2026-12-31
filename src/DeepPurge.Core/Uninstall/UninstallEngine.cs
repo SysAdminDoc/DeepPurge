@@ -943,7 +943,9 @@ public class UninstallEngine
         LeftoverItem item,
         bool dryRun)
         => item.Type == LeftoverType.RegistryValue
-            ? RegistryDeletion.DeleteValue(item.Path, "uninstall-leftover", dryRun)
+            ? item.RegistryValueName.Length > 0
+                ? RegistryDeletion.DeleteNamedValue(item.RegistryKeyPath, item.RegistryValueName, "uninstall-leftover", dryRun)
+                : RegistryDeletion.DeleteValue(item.Path, "uninstall-leftover", dryRun)
             : RegistryDeletion.DeleteKeyTree(item.Path, "uninstall-leftover", dryRun);
 
     private static DeletionResult ToDeletionResult(

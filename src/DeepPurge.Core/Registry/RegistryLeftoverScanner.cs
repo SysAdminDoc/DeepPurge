@@ -9,7 +9,11 @@ public class RegistryLeftoverScanner
 {
     private readonly HashSet<string> _exclusions;
     private readonly List<string> _searchTerms = new();
+    private string? _publisherTerm;
     private readonly List<InstalledProgram> _otherInstalledPrograms = new();
+
+    private const string MuiCacheKey =
+        @"HKCU\SOFTWARE\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache";
 
     // System-critical keys that must NEVER be deleted
     private static readonly HashSet<string> SystemProtectedKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -155,21 +159,30 @@ public class RegistryLeftoverScanner
                 item.Path,
                 _otherInstalledPrograms,
                 BuildEvidence(item));
+            var publisherConflicts = FindSharedPublisherConflicts(
+                item.Path,
+                targetProgram,
+                _publisherTerm,
+                _searchTerms,
+                _otherInstalledPrograms);
             item.Evidence = decision.Evidence.ToList();
-            item.OwnershipConflicts = decision.Conflicts.ToList();
-            item.IsAutoRemovalEligible = decision.AutoRemovalEligible;
+            item.OwnershipConflicts = decision.Conflicts.Concat(publisherConflicts).ToList();
+            item.IsAutoRemovalEligible = decision.AutoRemovalEligible && publisherConflicts.Count == 0;
 
-            if (decision.AutoRemovalEligible) continue;
+            if (item.IsAutoRemovalEligible) continue;
 
+            var reviewReason = publisherConflicts.Count > 0
+                ? publisherConflicts[0].Reason
+                : decision.ReviewReason;
             item.IsSelected = false;
-            item.Confidence = decision.ProtectedBySystem || decision.Conflicts.Count > 0
+            item.Confidence = decision.ProtectedBySystem || item.OwnershipConflicts.Count > 0
                 ? LeftoverConfidence.Risky
                 : item.Confidence == LeftoverConfidence.Safe
                     ? LeftoverConfidence.Moderate
                     : item.Confidence;
-            item.Details = string.IsNullOrWhiteSpace(decision.ReviewReason)
+            item.Details = string.IsNullOrWhiteSpace(reviewReason)
                 ? item.Details
-                : $"{item.Details}; review-only: {decision.ReviewReason}";
+                : $"{item.Details}; review-only: {reviewReason}";
         }
     }
 
@@ -202,18 +215,34 @@ public class RegistryLeftoverScanner
 
     private void BuildSearchTerms(InstalledProgram program)
     {
+        var (terms, publisherTerm) = BuildSearchTermsFor(program);
         _searchTerms.Clear();
+        _searchTerms.AddRange(terms);
+        _publisherTerm = publisherTerm;
+    }
+
+    /// <summary>
+    /// The names a leftover may carry. The publisher is returned separately:
+    /// a key named after the publisher can belong to every product it makes.
+    /// </summary>
+    internal static (List<string> Terms, string? PublisherTerm) BuildSearchTermsFor(InstalledProgram program)
+    {
+        var terms = new List<string>();
+        string? publisherTerm = null;
 
         if (!string.IsNullOrEmpty(program.DisplayName))
-            _searchTerms.Add(program.DisplayName);
+            terms.Add(program.DisplayName);
 
         if (!string.IsNullOrEmpty(program.Publisher) && !SharedPublishers.Contains(program.Publisher)
-            && !StopWords.Contains(program.Publisher))
-            _searchTerms.Add(program.Publisher);
+            && !StopWords.Contains(program.Publisher) && program.Publisher.Length > 2)
+        {
+            terms.Add(program.Publisher);
+            publisherTerm = program.Publisher;
+        }
 
         if (!string.IsNullOrEmpty(program.RegistryKeyName) && program.RegistryKeyName.Length > 3
             && !program.RegistryKeyName.StartsWith('{') && !StopWords.Contains(program.RegistryKeyName))
-            _searchTerms.Add(program.RegistryKeyName);
+            terms.Add(program.RegistryKeyName);
 
         // Extract exe name from uninstall string
         var exeName = ExtractExeName(program.UninstallString);
@@ -221,7 +250,7 @@ public class RegistryLeftoverScanner
         {
             var nameWithoutExt = Path.GetFileNameWithoutExtension(exeName);
             if (!string.IsNullOrEmpty(nameWithoutExt) && nameWithoutExt.Length > 3 && !StopWords.Contains(nameWithoutExt))
-                _searchTerms.Add(nameWithoutExt);
+                terms.Add(nameWithoutExt);
         }
 
         // Extract folder name from install location
@@ -229,11 +258,13 @@ public class RegistryLeftoverScanner
         {
             var folderName = Path.GetFileName(program.InstallLocation.TrimEnd('\\'));
             if (!string.IsNullOrEmpty(folderName) && folderName.Length > 2 && !StopWords.Contains(folderName))
-                _searchTerms.Add(folderName);
+                terms.Add(folderName);
         }
 
         // Remove remaining generic terms
-        _searchTerms.RemoveAll(t => t.Length <= 2 || StopWords.Contains(t));
+        terms.RemoveAll(t => t.Length <= 2 || StopWords.Contains(t));
+        if (publisherTerm != null && !terms.Contains(publisherTerm)) publisherTerm = null;
+        return (terms, publisherTerm);
     }
 
     private bool MatchesProgram(string text)
@@ -244,17 +275,68 @@ public class RegistryLeftoverScanner
     }
 
     private LeftoverConfidence ClassifyConfidence(string keyPath)
+        => ClassifyRegistryConfidence(keyPath, _searchTerms, _publisherTerm, _exclusions);
+
+    internal static LeftoverConfidence ClassifyRegistryConfidence(
+        string keyPath,
+        IReadOnlyCollection<string> terms,
+        string? publisherTerm,
+        ISet<string> exclusions)
     {
-        if (_exclusions.Contains(keyPath)) return LeftoverConfidence.Risky;
+        if (exclusions.Contains(keyPath)) return LeftoverConfidence.Risky;
         if (SystemProtectedKeys.Any(sp => keyPath.StartsWith(sp, StringComparison.OrdinalIgnoreCase)))
             return LeftoverConfidence.Risky;
 
-        // High confidence if it's directly under the program's own key
-        if (_searchTerms.Any(t => keyPath.EndsWith($@"\{t}", StringComparison.OrdinalIgnoreCase)))
+        // High confidence only when the key is named after the product
+        // itself. A key named after the publisher is shared by everything
+        // that publisher makes, so it is at most supporting evidence.
+        if (terms.Any(t => !IsPublisher(t, publisherTerm) &&
+                           keyPath.EndsWith($@"\{t}", StringComparison.OrdinalIgnoreCase)))
             return LeftoverConfidence.Safe;
 
         return LeftoverConfidence.Moderate;
     }
+
+    /// <summary>
+    /// When a key matched only through the publisher's name, every other
+    /// installed program from that publisher may own it. Each one becomes an
+    /// ownership conflict, which keeps the key unticked and review-only.
+    /// </summary>
+    internal static IReadOnlyList<OwnershipConflict> FindSharedPublisherConflicts(
+        string itemPath,
+        InstalledProgram target,
+        string? publisherTerm,
+        IReadOnlyCollection<string> terms,
+        IEnumerable<InstalledProgram> others)
+    {
+        if (string.IsNullOrEmpty(publisherTerm) || string.IsNullOrEmpty(itemPath))
+            return Array.Empty<OwnershipConflict>();
+
+        var leaf = itemPath.TrimEnd('\\');
+        var slash = leaf.LastIndexOf('\\');
+        if (slash >= 0) leaf = leaf[(slash + 1)..];
+        if (!leaf.Contains(publisherTerm, StringComparison.OrdinalIgnoreCase))
+            return Array.Empty<OwnershipConflict>();
+        if (terms.Any(t => !IsPublisher(t, publisherTerm) &&
+                           leaf.Contains(t, StringComparison.OrdinalIgnoreCase)))
+            return Array.Empty<OwnershipConflict>();
+
+        return others
+            .Where(o => o.Publisher.Equals(target.Publisher, StringComparison.OrdinalIgnoreCase) &&
+                        !o.DisplayName.Equals(target.DisplayName, StringComparison.OrdinalIgnoreCase) &&
+                        !string.IsNullOrWhiteSpace(o.DisplayName))
+            .GroupBy(o => o.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .Select(o => new OwnershipConflict(
+                o.DisplayName,
+                string.IsNullOrEmpty(o.RegistryPath) ? o.DisplayName : o.RegistryPath,
+                itemPath,
+                $"{publisherTerm} also publishes {o.DisplayName}, which is still installed"))
+            .ToList();
+    }
+
+    private static bool IsPublisher(string term, string? publisherTerm)
+        => publisherTerm != null && term.Equals(publisherTerm, StringComparison.OrdinalIgnoreCase);
 
     // --- Individual scan methods ---
 
@@ -583,32 +665,40 @@ public class RegistryLeftoverScanner
     private void ScanMuiCache(InstalledProgram program, List<LeftoverItem> leftovers)
     {
         if (string.IsNullOrEmpty(program.InstallLocation)) return;
-        var installPath = program.InstallLocation.ToLowerInvariant();
+        var installPrefix = program.InstallLocation.TrimEnd('\\') + @"\";
 
         try
         {
             using var muiKey = global::Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                @"SOFTWARE\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache");
+                MuiCacheKey["HKCU\\".Length..]);
             if (muiKey == null) return;
 
             foreach (var valueName in muiKey.GetValueNames())
             {
-                if (valueName.ToLowerInvariant().Contains(installPath))
-                {
-                    leftovers.Add(new LeftoverItem
-                    {
-                        Path = $@"HKCU\...\MuiCache\{Path.GetFileName(valueName)}",
-                        DisplayPath = $@"MUI Cache: {valueName}",
-                        Type = LeftoverType.RegistryValue,
-                        Confidence = LeftoverConfidence.Safe,
-                        IsSelected = true,
-                        Details = "Application name cache entry"
-                    });
-                }
+                if (valueName.StartsWith(installPrefix, StringComparison.OrdinalIgnoreCase))
+                    leftovers.Add(CreateMuiCacheLeftover(valueName));
             }
         }
         catch (Exception ex) { Log.Warn($"Registry scan: {ex.Message}"); }
     }
+
+    /// <summary>
+    /// A MuiCache row is a value under the MuiCache key whose name is a
+    /// full path (<c>C:\App\app.exe.FriendlyAppName</c>), so the key and the
+    /// value name are carried separately rather than joined into one path.
+    /// It's a cache Windows rebuilds, so it's listed for review, not ticked.
+    /// </summary>
+    internal static LeftoverItem CreateMuiCacheLeftover(string valueName) => new()
+    {
+        Path = $@"{MuiCacheKey}\{valueName}",
+        DisplayPath = $"MUI Cache: {valueName}",
+        RegistryKeyPath = MuiCacheKey,
+        RegistryValueName = valueName,
+        Type = LeftoverType.RegistryValue,
+        Confidence = LeftoverConfidence.Moderate,
+        IsSelected = false,
+        Details = "Application name cache entry",
+    };
 
     private void ScanShellExtensions(InstalledProgram program, List<LeftoverItem> leftovers)
     {

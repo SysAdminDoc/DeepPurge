@@ -173,7 +173,40 @@ public static class RegistryDeletion
     {
         if (!TryParseValuePath(registryValuePath, out var target, out var valueName))
             return Result(RegistryDeletionStatus.SkippedMalformedPath, registryValuePath);
+        return DeleteValueCore(target, valueName, operation, dryRun, backupStore);
+    }
 
+    /// <summary>
+    /// Deletes one value when its name may itself contain backslashes (a
+    /// MuiCache row is named after a full path), so it can't be joined to
+    /// the key path and split again.
+    /// </summary>
+    public static RegistryDeletionResult DeleteNamedValue(
+        string registryKeyPath,
+        string valueName,
+        string operation,
+        bool dryRun = false)
+        => DeleteNamedValue(registryKeyPath, valueName, operation, dryRun, RegistryBackupStore.Production);
+
+    internal static RegistryDeletionResult DeleteNamedValue(
+        string registryKeyPath,
+        string valueName,
+        string operation,
+        bool dryRun,
+        RegistryBackupStore backupStore)
+    {
+        if (string.IsNullOrEmpty(valueName) || !TryParseKeyPath(registryKeyPath, out var target))
+            return Result(RegistryDeletionStatus.SkippedMalformedPath, $"{registryKeyPath}\\{valueName}");
+        return DeleteValueCore(target, valueName, operation, dryRun, backupStore);
+    }
+
+    private static RegistryDeletionResult DeleteValueCore(
+        RegistryPathParts target,
+        string valueName,
+        string operation,
+        bool dryRun,
+        RegistryBackupStore backupStore)
+    {
         var canonicalValuePath = $"{target.CanonicalPath}\\{valueName}";
         if (!SafetyGuard.IsRegistryPathSafeToDelete(canonicalValuePath))
             return Result(RegistryDeletionStatus.SkippedUnsafePath, canonicalValuePath);

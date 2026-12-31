@@ -11,6 +11,15 @@ public class LeftoverItem : INotifyPropertyChanged
 
     public string Path { get; set; } = string.Empty;
     public string DisplayPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// For a registry value whose name holds backslashes (MuiCache rows are
+    /// full paths), the key and value name. When set, deletion uses these
+    /// instead of splitting <see cref="Path"/> at its last backslash.
+    /// </summary>
+    public string RegistryKeyPath { get; set; } = string.Empty;
+    public string RegistryValueName { get; set; } = string.Empty;
+
     public LeftoverType Type { get; set; }
     public LeftoverConfidence Confidence { get; set; }
     public long SizeBytes { get; set; }
