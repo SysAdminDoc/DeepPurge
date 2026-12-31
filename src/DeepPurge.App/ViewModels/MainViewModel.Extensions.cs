@@ -282,13 +282,21 @@ public partial class MainViewModel
                 : "Downloading winapp2.ini...";
 
             var provenance = await Winapp2Updater.GetProvenanceAsync();
-            if (!File.Exists(localIni))
+            // This window runs elevated, so it only runs a winapp2.ini whose
+            // hash an elevated download recorded. A missing, edited or
+            // unrecorded copy is replaced by a fresh download (the old one
+            // goes to Cleaners\Backups).
+            var modifiedLocally = provenance.Integrity == Winapp2Integrity.ModifiedLocally;
+            if (!File.Exists(localIni) || provenance.Integrity != Winapp2Integrity.Verified)
             {
                 var update = await Winapp2Updater.UpdateDetailedAsync();
                 if (!update.Success)
                 {
                     Winapp2Source = FormatWinapp2Provenance(provenance);
-                    StatusText = $"winapp2.ini download failed: {update.ErrorMessage}";
+                    StatusText = modifiedLocally
+                        ? $"winapp2.ini was modified locally and a fresh download failed ({update.ErrorMessage}), so it won't run."
+                        : $"winapp2.ini download failed: {update.ErrorMessage}";
+                    _dispatcher.Invoke(Winapp2Entries.Clear);
                     return;
                 }
                 CleanerUpdateDiff = update.Diff?.Summary ?? "No target diff available";
@@ -301,7 +309,15 @@ public partial class MainViewModel
 
             Winapp2Source = FormatWinapp2Provenance(provenance);
 
-            var entries = Winapp2Parser.ParseFile(localIni);
+            var load = Winapp2Updater.LoadEntries(localIni);
+            if (UserIdentity.IsProcessElevated && !load.MayRunElevated)
+            {
+                _dispatcher.Invoke(Winapp2Entries.Clear);
+                StatusText = Winapp2Updater.ElevatedRefusal(localIni, load.Integrity);
+                return;
+            }
+            var entries = load.Entries;
+            var replacedNote = modifiedLocally ? "winapp2.ini was modified locally, so a fresh copy replaced it. " : "";
             _dispatcher.Invoke(() =>
             {
                 Winapp2Entries.Clear();
@@ -322,7 +338,7 @@ public partial class MainViewModel
                     : $"Custom JSON cleaners: {ready} ready, {blocked} blocked" +
                       (schemaWarnings > 0 ? $", {schemaWarnings} schema warning(s)" : "");
 
-                StatusText = $"{Winapp2Entries.Count} applicable / {entries.Count} winapp2 cleaners; {CleanerValidationSummary}";
+                StatusText = $"{replacedNote}{Winapp2Entries.Count} applicable / {entries.Count} winapp2 cleaners; {CleanerValidationSummary}";
             });
         }
         catch (TaskCanceledException)
@@ -340,7 +356,7 @@ public partial class MainViewModel
     {
         var local = provenance.LocalExists
             ? provenance.LocalMetadata is { } metadata
-                ? $"local {metadata.ShortCommit} ({metadata.CommitDateUtc:yyyy-MM-dd}), {FormatBytes(metadata.ByteCount)}, sha256 {metadata.ShortSha256}, schema v{metadata.SchemaVersion}, {metadata.TrustState}"
+                ? $"local {metadata.ShortCommit} ({metadata.CommitDateUtc:yyyy-MM-dd}), {FormatBytes(metadata.ByteCount)}, sha256 {metadata.ShortSha256}, schema v{metadata.SchemaVersion}, {provenance.IntegrityDisplay}"
                 : $"local file {(provenance.LocalWriteTimeUtc.HasValue ? provenance.LocalWriteTimeUtc.Value.ToString("yyyy-MM-dd") : "date unknown")}, {FormatBytes(provenance.LocalByteCount ?? 0)}, sha256 {ShortHash(provenance.LocalSha256)}"
             : "not downloaded";
 

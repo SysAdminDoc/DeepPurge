@@ -775,12 +775,16 @@ public static class Program
         var dryRun = a.HasFlag("dry-run");
         if (!File.Exists(path)) return Fail($"not found: {path}");
 
-        var entries = Winapp2Parser.ParseFile(path);
-        Console.WriteLine($"Loaded {entries.Count} entries from {path}");
+        Winapp2LoadResult load;
+        try { load = Winapp2Updater.LoadEntries(path); }
+        catch (Exception ex) { return Fail($"could not read {path}: {ex.Message}"); }
+        Console.WriteLine($"Loaded {load.Entries.Count} entries from {path} ({Winapp2Updater.Describe(load.Integrity)})");
+        if (UserIdentity.IsProcessElevated && !load.MayRunElevated)
+            return Fail(Winapp2Updater.ElevatedRefusal(path, load.Integrity));
 
         var runner = new Winapp2Runner();
         var summary = await runner.RunAsync(
-            entries,
+            load.Entries,
             new DeleteOptions(DryRun: dryRun),
             new Progress<DeleteProgress>(p => Console.Error.Write($"\r{Truncate(p.CurrentItem, 60),-60} ({p.ItemsProcessed}/{p.ItemsTotal})")),
             ct);
@@ -1380,7 +1384,12 @@ if ($app) {{
             return 1;
         }
 
-        if (!provenance.IsStale)
+        // An elevated update also re-downloads a current file whose hash
+        // isn't in the administrator-owned record, so elevated runs accept it.
+        var needsRecord = UserIdentity.IsProcessElevated &&
+                          provenance.LocalExists &&
+                          provenance.Integrity != Winapp2Integrity.Verified;
+        if (!provenance.IsStale && !needsRecord)
         {
             Console.WriteLine("Already up to date.");
             return 0;
@@ -1393,6 +1402,9 @@ if ($app) {{
             Console.WriteLine("done.");
             Console.WriteLine($"Downloaded: {result.Metadata!.ShortCommit} ({result.Metadata.CommitDateUtc:yyyy-MM-dd HH:mm UTC}), {FormatBytes(result.Metadata.ByteCount)}, sha256 {result.Metadata.ShortSha256}");
             Console.WriteLine($"Backup:     {(string.IsNullOrWhiteSpace(result.BackupPath) ? "(none)" : result.BackupPath)}");
+            Console.WriteLine(result.RecordedForElevatedRuns
+                ? "Recorded:   hash saved for elevated runs"
+                : "Recorded:   no; run this from an elevated prompt so elevated runs accept the file");
             Console.WriteLine($"Target diff: {result.Diff?.Summary ?? "(unavailable)"}");
             if (result.Diff is { HasChanges: true } diff)
             {
@@ -1414,7 +1426,7 @@ if ($app) {{
         else if (provenance.LocalMetadata is { } metadata)
         {
             Console.WriteLine($"Local:  {metadata.ShortCommit} ({metadata.CommitDateUtc:yyyy-MM-dd HH:mm UTC}), {FormatBytes(metadata.ByteCount)}, sha256 {metadata.ShortSha256}");
-            Console.WriteLine($"Trust:  {metadata.TrustState}; schema v{metadata.SchemaVersion}; origin {metadata.Origin}");
+            Console.WriteLine($"Trust:  {provenance.IntegrityDisplay}; schema v{metadata.SchemaVersion}; origin {metadata.Origin}");
             Console.WriteLine($"Diff:   {metadata.TargetDiff?.Summary ?? "(none recorded)"}");
             Console.WriteLine($"File:   {provenance.LocalPath}");
             Console.WriteLine($"Backup: {(string.IsNullOrWhiteSpace(metadata.BackupPath) ? "(none)" : metadata.BackupPath)}");

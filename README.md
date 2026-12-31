@@ -152,7 +152,7 @@ The interface is organized around the work you are trying to do:
 - **Before/after snapshot** records filesystem and registry state around an installer.
 - **Replay uninstall** accepts only authoritative manifests and revalidates file identity before removal.
 - **Diagnostic journal evidence** adds USN and optional Sysmon context for review. It is not treated as deletion authority.
-- **winapp2.ini integration** records source, commit, hash, expanded targets, and a last-known-good copy.
+- **winapp2.ini integration** downloads the file at the exact commit it checked (capped at 16 MB), records source, commit, hash and expanded targets, and keeps a last-known-good copy. Elevated runs only use a copy whose hash matches the record an elevated download left in ProgramData, so an edited file shows "modified locally" and gets replaced or refused.
 - **Validated custom JSON cleaners** are schema checked and unsafe definitions are quarantined. Run as administrator, only the bundled set and files you've approved with `deeppurgecli cleaners approve <file>` run, and editing an approved file needs a new approval.
 - **Three-stage hash** groups duplicate candidates by size, head hash, and full hash.
 - **Explicit keeper and identity revalidation** protects the chosen copy and aborts changed duplicate groups.

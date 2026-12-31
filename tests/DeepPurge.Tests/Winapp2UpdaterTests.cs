@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using DeepPurge.Core.Cleaning;
@@ -212,6 +213,89 @@ public class Winapp2UpdaterTests
 
         Assert.True(stale.IsStale);
         Assert.False(current.IsStale);
+    }
+
+    [Fact]
+    public async Task Update_downloads_the_verified_commit_and_elevated_loads_recheck_its_hash()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var localPath = Path.Combine(root, "winapp2.ini");
+            var trust = new Winapp2TrustStore(Path.Combine(root, "Admin"), requireTrustedAcl: false);
+            var sha = new string('a', 20) + new string('7', 20);
+            var handler = new FakeGitHub(sha, Winapp2Bytes("pinned"));
+
+            var result = await Winapp2Updater.UpdateDetailedAsync(
+                handler, localPath, Path.Combine(root, "winapp2.metadata.json"), Path.Combine(root, "Backups"),
+                trust, Winapp2Updater.MaximumWinapp2Bytes, ct);
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.True(result.RecordedForElevatedRuns);
+            var contentRequest = Assert.Single(handler.Requests, u => u.Host == "raw.githubusercontent.com");
+            Assert.Contains($"/{sha}/", contentRequest.AbsolutePath);
+            Assert.Equal(Winapp2Integrity.Verified, Winapp2Updater.LoadEntries(localPath, trust).Integrity);
+
+            await File.AppendAllTextAsync(localPath, "\n[Extra]\nFileKey1=%TEMP%\\Other|*.*\n", ct);
+            var edited = Winapp2Updater.LoadEntries(localPath, trust);
+            Assert.Equal(Winapp2Integrity.ModifiedLocally, edited.Integrity);
+            Assert.False(edited.MayRunElevated);
+            Assert.Contains("modified locally", Winapp2Updater.ElevatedRefusal(localPath, edited.Integrity));
+        }
+        finally { TryDeleteDirectory(root); }
+    }
+
+    [Fact]
+    public async Task Update_over_the_size_cap_stops_and_keeps_the_last_good_copy()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var localPath = Path.Combine(root, "winapp2.ini");
+            var lastGood = Winapp2Bytes("last-good");
+            await File.WriteAllBytesAsync(localPath, lastGood, ct);
+            var huge = Winapp2Bytes(new string('y', 8000));
+
+            var result = await Winapp2Updater.UpdateDetailedAsync(
+                new FakeGitHub(new string('b', 40), huge),
+                localPath, Path.Combine(root, "winapp2.metadata.json"), Path.Combine(root, "Backups"),
+                new Winapp2TrustStore(Path.Combine(root, "Admin"), requireTrustedAcl: false),
+                maximumBytes: 4000, ct);
+
+            Assert.False(result.Success);
+            Assert.Contains("limit", result.ErrorMessage);
+            Assert.Equal(lastGood, await File.ReadAllBytesAsync(localPath, ct));
+        }
+        finally { TryDeleteDirectory(root); }
+    }
+
+    private sealed class FakeGitHub(string sha, byte[] content) : HttpMessageHandler
+    {
+        public List<Uri> Requests { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!;
+            Requests.Add(uri);
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK);
+            if (uri.Host == "api.github.com")
+            {
+                response.Content = new StringContent(
+                    """[{"sha":"SHA","html_url":"https://github.com/c/SHA","commit":{"committer":{"date":"2026-06-01T12:00:00Z"}}}]"""
+                        .Replace("SHA", sha));
+            }
+            else if (uri.AbsolutePath.Contains($"/{sha}/", StringComparison.Ordinal))
+            {
+                response.Content = new ByteArrayContent(content);
+            }
+            else
+            {
+                response.StatusCode = System.Net.HttpStatusCode.NotFound;
+            }
+            return Task.FromResult(response);
+        }
     }
 
     private static Winapp2RemoteInfo Remote(string sha, DateTime dateUtc)
