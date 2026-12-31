@@ -444,6 +444,15 @@ public class DriverStoreScanner
         {
             if (string.IsNullOrEmpty(p.OriginalName)) continue;
             if (!repoMap.TryGetValue(p.OriginalName, out var candidates)) continue;
+            // Each version of an INF has its own folder. Size this package by
+            // its own folder; without the ID, only an unambiguous single
+            // folder counts, never the sum of every version.
+            if (!string.IsNullOrWhiteSpace(p.DriverPackageId))
+                candidates = candidates
+                    .Where(d => Path.GetFileName(d).Equals(p.DriverPackageId, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            else if (candidates.Count != 1)
+                continue;
             long total = 0;
             foreach (var dir in candidates)
             {
