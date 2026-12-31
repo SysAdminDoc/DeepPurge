@@ -2146,7 +2146,7 @@
                                                Foreground="{DynamicResource TextBrush}"/>
                                     <TextBlock Text="{Binding SlimSummary}" TextWrapping="Wrap"
                                                Foreground="{DynamicResource SubtextBrush}" Margin="0,6,24,0"/>
-                                    <TextBlock Text="Review each component. Enable Dry Run to preview the guarded deletion result before making changes."
+                                    <TextBlock Text="Nothing is ticked for you. Only files older than 7 days are removed, and they go to the Recycle Bin. Report-only rows can't be removed. Enable Dry Run to preview first."
                                                TextWrapping="Wrap" Foreground="{DynamicResource PeachBrush}" Margin="0,6,24,0"/>
                                 </StackPanel>
                             </DockPanel>
@@ -2155,7 +2155,18 @@
                         <DataGrid Grid.Row="1" AutoGenerateColumns="False" ItemsSource="{Binding SlimmableComponents}"
                                   AutomationProperties.Name="Removable Windows components">
                             <DataGrid.Columns>
-                                <DataGridCheckBoxColumn Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Header="REMOVE" Width="70"/>
+                                <DataGridCheckBoxColumn Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Header="REMOVE" Width="70">
+                                    <DataGridCheckBoxColumn.ElementStyle>
+                                        <Style TargetType="CheckBox" BasedOn="{x:Static DataGridCheckBoxColumn.DefaultElementStyle}">
+                                            <Setter Property="IsEnabled" Value="{Binding CanRemove}"/>
+                                        </Style>
+                                    </DataGridCheckBoxColumn.ElementStyle>
+                                    <DataGridCheckBoxColumn.EditingElementStyle>
+                                        <Style TargetType="CheckBox" BasedOn="{x:Static DataGridCheckBoxColumn.DefaultEditingElementStyle}">
+                                            <Setter Property="IsEnabled" Value="{Binding CanRemove}"/>
+                                        </Style>
+                                    </DataGridCheckBoxColumn.EditingElementStyle>
+                                </DataGridCheckBoxColumn>
                                 <DataGridTextColumn Binding="{Binding Name}" Header="COMPONENT" Width="220"/>
                                 <DataGridTextColumn Binding="{Binding Category}" Header="CATEGORY" Width="110"/>
                                 <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"/>

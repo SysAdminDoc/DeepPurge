@@ -925,7 +925,12 @@ public partial class MainViewModel
         try
         {
             var selected = SlimmableComponents.Where(c => c.IsSelected).ToList();
-            var opts = new DeleteOptions(DryRun: DryRunEnabled, SecureDelete: false, UseRecycleBin: false);
+            if (selected.Count == 0)
+            {
+                StatusText = "Tick the components to remove first. Nothing is selected by default.";
+                return;
+            }
+            var opts = new DeleteOptions(DryRun: DryRunEnabled, SecureDelete: false, UseRecycleBin: true);
             var progress = new Progress<DeleteProgress>(p =>
                 _dispatcher.BeginInvoke(() => StatusText = $"Slimming: {p.CurrentItem} ({p.ItemsProcessed}/{p.ItemsTotal})"));
             var result = await Task.Run(() => SystemSlimmer.Delete(selected, opts, progress));

@@ -481,7 +481,6 @@ public static class JunkFilesCleaner
             Description = "Windows Installer patch cache, Package Cache",
             IsSelected = false,
         };
-        AddDirIfExists(cat, Path.Combine(WinDir, "Installer", "$PatchCache$"));
         AddDirIfExists(cat, Path.Combine(ProgramData, "Package Cache"));
         try
         {

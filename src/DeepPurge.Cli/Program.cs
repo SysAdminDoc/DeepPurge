@@ -243,21 +243,40 @@ public static class Program
                     component.Path,
                     component.SizeBytes,
                     component.IsSelected,
+                    component.IsReportOnly,
                 }));
                 return 0;
             }
 
             foreach (var component in components)
-                Console.WriteLine($"[{(component.IsSelected ? "selected" : "review  ")}] {component.Category,-10} {FormatBytes(component.SizeBytes),10}  {component.Name}  {component.Path}");
-            Console.WriteLine($"# {components.Count} removable component(s), {FormatBytes(components.Sum(c => c.SizeBytes))} total");
-            Console.WriteLine("Scan only. Pass --delete to apply the selected component policy; add --dry-run to preview it.");
+                Console.WriteLine($"[{(component.IsReportOnly ? "report  " : "review  ")}] {component.Category,-10} {FormatBytes(component.SizeBytes),10}  {component.Name}  {component.Path}");
+            Console.WriteLine($"# {components.Count(c => c.CanRemove)} removable component(s), {FormatBytes(components.Where(c => c.CanRemove).Sum(c => c.SizeBytes))} in files older than {SystemSlimmer.MinAgeDays} days");
+            Console.WriteLine("Scan only. Pass --delete --component \"Name\" (comma-separated for several) to remove; add --dry-run to preview.");
             return 0;
         }
 
+        var dryRun = a.HasFlag("dry-run");
+        if (!dryRun && !AppSettings.Current.ExpertMode)
+            return Fail("slim --delete removes Windows files and needs Expert mode. Turn it on in the GUI's Settings, or preview with --dry-run.");
+
+        var wanted = (a.GetOption("component") ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (wanted.Count == 0)
+            return Fail("slim --delete needs --component \"Name\" (see 'slim' for the names). Nothing is removed by default.");
+        var unknown = wanted.Where(w => !components.Any(c => c.Name.Equals(w, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (unknown.Count > 0)
+            return Fail($"unknown or empty component: {string.Join(", ", unknown)}");
+        foreach (var component in components)
+            component.IsSelected = wanted.Contains(component.Name);
+        var reportOnly = components.Where(c => c.IsReportOnly && wanted.Contains(c.Name)).Select(c => c.Name).ToList();
+        if (reportOnly.Count > 0)
+            return Fail($"report-only component can't be removed: {string.Join(", ", reportOnly)}");
+
         var options = new DeleteOptions(
-            DryRun: a.HasFlag("dry-run"),
+            DryRun: dryRun,
             SecureDelete: false,
-            UseRecycleBin: false);
+            UseRecycleBin: true);
         var summary = await Task.Run(
             () => SystemSlimmer.Delete(components, options, ProgressSink("slim"), ct),
             ct);
@@ -1594,7 +1613,7 @@ if ($app) {{
         Console.WriteLine("  clean [junk|evidence ...] [--dry-run] [--secure] [--keep-cookies domain1,domain2]");
         Console.WriteLine("  clean dev [--path <root>] [--delete]       List project build folders; --delete removes them");
         Console.WriteLine("  health [--json]                           Score junk, privacy, startup, and disk hygiene");
-        Console.WriteLine("  slim [--delete] [--dry-run] [--json]      Scan or guardedly remove Windows components");
+        Console.WriteLine("  slim [--delete --component \"Name\"] [--dry-run] [--json]  Scan Windows components, or move their files older than 7 days to the Recycle Bin (Expert mode)");
         Console.WriteLine("  repair <sfc|dism-scan|dism-restore|dism-cleanup|dism-resetbase|chkdsk|fontcache|iconcache>");
         Console.WriteLine("  drivers [--old] [--export file --format csv|json]");
         Console.WriteLine("  drivers --remove <oem#.inf> [--force] [--dry-run] [--json]");

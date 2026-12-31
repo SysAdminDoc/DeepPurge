@@ -41,6 +41,8 @@ public static class SafetyGuard
         Path.Combine(WinDir, "Fonts"),
         Path.Combine(WinDir, "Globalization"),
         Path.Combine(WinDir, "IME"),
+        // Windows Installer needs the patch cache to remove or repair patches.
+        Path.Combine(WinDir, "Installer", "$PatchCache$"),
         Path.Combine(WinDir, "rescache"),
         Path.Combine(WinDir, "Resources"),
         Path.Combine(WinDir, "servicing"),

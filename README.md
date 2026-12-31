@@ -160,7 +160,7 @@ The interface is organized around the work you are trying to do:
 ### Operations and recovery
 
 - **Health Dashboard** reports category scores, source diagnostics, and trends.
-- **System Slimming** remains scan-only until an expert explicitly selects guarded removal.
+- **System Slimming** is scan-only until you turn on Expert mode and tick a component. Only files older than 7 days are removed, and they go to the Recycle Bin. The Windows Installer patch cache is listed for information only.
 - **Context menu** registration adds an optional `Uninstall with DeepPurge` shell action.
 - **Expert / Safe mode** gates advanced operations and secure deletion.
 - **Versioned settings import/export** moves exclusions, retention, cookie preservation, notes, and safety defaults with validation and backups.
