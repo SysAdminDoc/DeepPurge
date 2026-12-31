@@ -1,7 +1,5 @@
-using System.Diagnostics;
 using System.Management;
 using DeepPurge.Core.Diagnostics;
-using DeepPurge.Core.Execution;
 
 namespace DeepPurge.Core.Safety;
 
@@ -109,48 +107,5 @@ public static class SystemRestoreManager
         }
 
         return points.OrderByDescending(p => p.CreationTime).ToList();
-    }
-
-    public static bool CreateRestorePoint(string description = "DeepPurge Manual Checkpoint")
-    {
-        try
-        {
-            var script = $"Checkpoint-Computer -Description '{description.Replace("'", "''")}' -RestorePointType 'MODIFY_SETTINGS'";
-            var result = ExternalProcessRunner.Run(new ExternalProcessCommand("powershell.exe")
-            {
-                Arguments = new[] { "-NoProfile", "-Command", script },
-                Timeout = TimeSpan.FromMinutes(2),
-            });
-            return result.Success;
-        }
-        catch (Exception ex) { Log.Warn($"Create restore point failed: {ex.Message}"); return false; }
-    }
-
-    public static bool DeleteRestorePoint(int sequenceNumber)
-    {
-        try
-        {
-            var result = ExternalProcessRunner.Run(new ExternalProcessCommand("vssadmin.exe")
-            {
-                Arguments = new[] { "delete", "shadows", $"/Shadow={{sequence:{sequenceNumber}}}", "/quiet" },
-                Timeout = TimeSpan.FromSeconds(30),
-            });
-            return result.Success;
-        }
-        catch (Exception ex) { Log.Warn($"Delete restore point failed: {ex.Message}"); return false; }
-    }
-
-    public static bool IsRestoreEnabled()
-    {
-        try
-        {
-            var result = ExternalProcessRunner.Run(new ExternalProcessCommand("powershell.exe")
-            {
-                Arguments = new[] { "-NoProfile", "-Command", "(Get-ComputerRestorePoint -ErrorAction SilentlyContinue) -ne $null; $?" },
-                Timeout = TimeSpan.FromSeconds(15),
-            });
-            return result.Output.Contains("True", StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception ex) { Log.Warn($"Check restore enabled failed: {ex.Message}"); return false; }
     }
 }
