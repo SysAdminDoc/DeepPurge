@@ -1035,13 +1035,38 @@ if ($app) {{
             return report.IsValid ? 0 : 1;
         }
 
+        if (sub == "approve")
+        {
+            var path = a.Positional.Count > 1 ? a.Positional[1] : null;
+            if (string.IsNullOrWhiteSpace(path))
+                return Fail("usage: deeppurgecli cleaners approve <file.cleaner.json>");
+            try
+            {
+                var sha = CleanerApprovals.Production.Approve(path);
+                Console.WriteLine($"Approved {Path.GetFileName(path)} (sha256 {sha[..12]}) for elevated runs. Any edit needs approving again.");
+                return 0;
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+        }
+
         var reports = CleanerDefinitionRunner.ValidateAll();
         var invalidReports = reports.Where(r => !r.IsValid).ToList();
-        var rules = reports.Where(r => r.IsValid).SelectMany(r => r.Rules).ToList();
+        // Elevated, only bundled definitions and ones an administrator approved
+        // (by exact content) may run; the Cleaners folder is the user's to edit.
+        var elevated = UserIdentity.IsProcessElevated;
+        var unapproved = elevated
+            ? reports.Where(r => r.IsValid && !CleanerDefinitionRunner.MayRunElevated(r)).ToList()
+            : new List<CleanerValidationReport>();
+        var rules = reports
+            .Where(r => r.IsValid && (!elevated || CleanerDefinitionRunner.MayRunElevated(r)))
+            .SelectMany(r => r.Rules)
+            .ToList();
         var applicable = CleanerDefinitionRunner.FilterApplicable(rules);
 
         if (invalidReports.Count > 0)
             Console.Error.WriteLine($"{invalidReports.Count} invalid cleaner definition file(s) skipped. Run 'deeppurgecli cleaners validate <file>' for details.");
+        foreach (var report in unapproved)
+            Console.Error.WriteLine($"{report.FileName} skipped: it isn't approved to run as administrator ({report.TrustDisplay}). Review it, then run 'deeppurgecli cleaners approve \"{report.FilePath}\"'.");
 
         switch (sub)
         {
@@ -1080,7 +1105,7 @@ if ($app) {{
                 return 0;
 
             default:
-                return Fail("usage: deeppurgecli cleaners [list|preview|run [--dry-run]|validate <file.cleaner.json>|schema [--export file.json]]");
+                return Fail("usage: deeppurgecli cleaners [list|preview|run [--dry-run]|validate <file.cleaner.json>|approve <file.cleaner.json>|schema [--export file.json]]");
         }
     }
 
@@ -1650,6 +1675,7 @@ if ($app) {{
         Console.WriteLine("  orphans --remnants                       Include BAM execution evidence in orphan scan");
         Console.WriteLine("  cleaners list|preview|run [--dry-run]    Manage validated custom JSON cleaner definitions");
         Console.WriteLine("  cleaners validate <file.cleaner.json>     Lint schema, risk, targets, and estimates");
+        Console.WriteLine("  cleaners approve <file.cleaner.json>      Let this exact file run as administrator (elevated)");
         Console.WriteLine("  cleaners schema [--export file.json]      Print or export the cleaner JSON schema");
         Console.WriteLine("  register-shell                           Add 'Uninstall with DeepPurge' to .exe right-click menu");
         Console.WriteLine("  unregister-shell                         Remove the shell context menu entry");

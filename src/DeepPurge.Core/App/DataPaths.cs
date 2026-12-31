@@ -52,6 +52,15 @@ public static class DataPaths
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         "DeepPurge",
         "ScheduledTasks");
+    /// <summary>
+    /// Administrator-owned list of local cleaner definitions approved to run
+    /// elevated. It lives outside the per-user Cleaners folder so the
+    /// desktop user can't approve their own edits.
+    /// </summary>
+    public static string CleanerApprovals => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "DeepPurge",
+        "CleanerApprovals");
     public static string Snapshots => Ensure(Path.Combine(Root, "Snapshots"));
     public static string Cleaners  => Ensure(Path.Combine(Root, "Cleaners"));
     public static string Config    => Ensure(Path.Combine(Root, "Config"));

@@ -363,7 +363,7 @@ internal sealed class ScheduledExecutableStore
         return true;
     }
 
-    private static void ProtectDirectory(string path)
+    internal static void ProtectDirectory(string path)
     {
         if (Directory.Exists(path) &&
             (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
@@ -381,7 +381,7 @@ internal sealed class ScheduledExecutableStore
             throw new InvalidOperationException(reason);
     }
 
-    private static bool ProtectFile(string path, out string reason)
+    internal static bool ProtectFile(string path, out string reason)
     {
         try
         {
@@ -466,7 +466,7 @@ internal sealed class ScheduledExecutableStore
         catch { return null; }
     }
 
-    private static bool TryValidateDirectory(string path, out string reason)
+    internal static bool TryValidateDirectory(string path, out string reason)
     {
         try
         {
@@ -487,7 +487,7 @@ internal sealed class ScheduledExecutableStore
         catch (Exception ex) { reason = ex.Message; return false; }
     }
 
-    private static bool TryReadTrustedSecurity(
+    internal static bool TryReadTrustedSecurity(
         string path,
         out string ownerSid,
         out string daclSddl,
@@ -562,7 +562,7 @@ internal sealed class ScheduledExecutableStore
         return true;
     }
 
-    private static bool IsProcessElevated()
+    internal static bool IsProcessElevated()
     {
         using var identity = WindowsIdentity.GetCurrent();
         return new WindowsPrincipal(identity).IsInRole(

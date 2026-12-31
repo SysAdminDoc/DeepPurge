@@ -153,7 +153,7 @@ The interface is organized around the work you are trying to do:
 - **Replay uninstall** accepts only authoritative manifests and revalidates file identity before removal.
 - **Diagnostic journal evidence** adds USN and optional Sysmon context for review. It is not treated as deletion authority.
 - **winapp2.ini integration** records source, commit, hash, expanded targets, and a last-known-good copy.
-- **Validated custom JSON cleaners** are schema checked and unsafe definitions are quarantined.
+- **Validated custom JSON cleaners** are schema checked and unsafe definitions are quarantined. Run as administrator, only the bundled set and files you've approved with `deeppurgecli cleaners approve <file>` run, and editing an approved file needs a new approval.
 - **Three-stage hash** groups duplicate candidates by size, head hash, and full hash.
 - **Explicit keeper and identity revalidation** protects the chosen copy and aborts changed duplicate groups.
 

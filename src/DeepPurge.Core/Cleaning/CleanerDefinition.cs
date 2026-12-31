@@ -46,6 +46,8 @@ public enum CleanerTrustState
     LegacyReview,
     Quarantined,
     Blocked,
+    /// <summary>A local definition an administrator approved, bound to its exact content.</summary>
+    LocalApproved,
 }
 
 /// <summary>
@@ -108,6 +110,7 @@ public record CleanerValidationReport
     {
         CleanerTrustState.TrustedBundled => "Trusted bundled",
         CleanerTrustState.LocalReview => "Local review",
+        CleanerTrustState.LocalApproved => "Approved",
         CleanerTrustState.LegacyReview => "Legacy review",
         CleanerTrustState.Quarantined => "Quarantined",
         _ => "Blocked",
@@ -296,6 +299,9 @@ public static class CleanerDefinitionRunner
     }
 
     public static CleanerValidationReport ValidateFile(string filePath)
+        => ValidateFile(filePath, CleanerApprovals.Production);
+
+    internal static CleanerValidationReport ValidateFile(string filePath, CleanerApprovals approvals)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
@@ -317,8 +323,11 @@ public static class CleanerDefinitionRunner
         var contentSha256 = "";
         try
         {
-            var json = File.ReadAllText(filePath);
-            contentSha256 = ComputeFileSha256(filePath);
+            // One read for both the hash and the parse, so the rules that run
+            // are the bytes the trust decision was made on.
+            var bytes = File.ReadAllBytes(filePath);
+            contentSha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+            var json = System.Text.Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
             var document = ParseDocument(json);
             return ValidateRules(
                 document.Rules,
@@ -328,7 +337,7 @@ public static class CleanerDefinitionRunner
                 document.SchemaId,
                 document.Provenance,
                 OriginFor(filePath, document.Provenance),
-                TrustFor(document.SchemaVersion, document.Provenance),
+                TrustFor(filePath, contentSha256, document.SchemaVersion, approvals),
                 contentSha256);
         }
         catch (JsonException ex)
@@ -445,7 +454,7 @@ public static class CleanerDefinitionRunner
             Provenance = provenance,
             Origin = origin ?? (source == "(memory)" ? "In-memory" : source),
             ContentSha256 = contentSha256,
-            TrustState = trustState ?? TrustFor(schemaVersion, provenance),
+            TrustState = trustState ?? ReviewStateFor(schemaVersion),
             Rules = ruleList,
             Issues = issues,
             RiskLevel = risk,
@@ -1009,12 +1018,31 @@ public static class CleanerDefinitionRunner
             ? "DeepPurge bundled"
             : string.IsNullOrWhiteSpace(provenance) ? "Local file" : provenance;
 
-    private static CleanerTrustState TrustFor(int schemaVersion, string provenance)
-        => provenance.StartsWith("DeepPurge bundled", StringComparison.OrdinalIgnoreCase)
-            ? CleanerTrustState.TrustedBundled
-            : schemaVersion <= 0
-                ? CleanerTrustState.LegacyReview
-                : CleanerTrustState.LocalReview;
+    /// <summary>
+    /// Trust comes from content, never from what the file says about itself:
+    /// bundled only when the bytes are exactly what this build writes, then an
+    /// administrator's approval of these exact bytes, else review.
+    /// </summary>
+    private static CleanerTrustState TrustFor(
+        string filePath,
+        string contentSha256,
+        int schemaVersion,
+        CleanerApprovals approvals)
+    {
+        if (contentSha256.Equals(BundledCleaners.ModernAppsSha256, StringComparison.OrdinalIgnoreCase))
+            return CleanerTrustState.TrustedBundled;
+        if (approvals.IsApproved(filePath, contentSha256))
+            return CleanerTrustState.LocalApproved;
+        return ReviewStateFor(schemaVersion);
+    }
+
+    private static CleanerTrustState ReviewStateFor(int schemaVersion)
+        => schemaVersion <= 0 ? CleanerTrustState.LegacyReview : CleanerTrustState.LocalReview;
+
+    /// <summary>True for definitions an elevated run may execute.</summary>
+    public static bool MayRunElevated(CleanerValidationReport report)
+        => report.IsValid &&
+           report.TrustState is CleanerTrustState.TrustedBundled or CleanerTrustState.LocalApproved;
 
     private static string? PreserveLastKnownGood(string filePath)
     {
@@ -1069,21 +1097,25 @@ public static class CleanerDefinitionRunner
         }
     }
 
-    private static string ComputeFileSha256(string path)
-    {
-        using var stream = File.OpenRead(path);
-        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
-    }
-
     private static void EnsureBundledCleaners()
     {
         try
         {
             var dir = DataPaths.Cleaners;
             Directory.CreateDirectory(dir);
-            var target = Path.Combine(dir, "bundled-modern-apps.cleaner.json");
-            if (File.Exists(target)) return;
-            File.WriteAllText(target, BundledCleaners.Wrap(BundledCleaners.ModernApps, "DeepPurge bundled modern-app cleaners"), System.Text.Encoding.UTF8);
+            var target = Path.Combine(dir, BundledCleaners.ModernAppsFileName);
+            if (File.Exists(target))
+            {
+                // Older builds wrote the same text with a byte-order mark.
+                // Rewrite that copy so it hashes as bundled; leave edits alone.
+                var existing = File.ReadAllBytes(target);
+                var text = System.Text.Encoding.UTF8.GetString(existing).TrimStart('\uFEFF');
+                if (text == BundledCleaners.ModernAppsDocument &&
+                    !existing.AsSpan().SequenceEqual(BundledCleaners.ModernAppsBytes))
+                    File.WriteAllBytes(target, BundledCleaners.ModernAppsBytes);
+                return;
+            }
+            File.WriteAllBytes(target, BundledCleaners.ModernAppsBytes);
         }
         catch (Exception ex) { Log.Warn($"Bundled cleaner extract: {ex.Message}"); }
     }
@@ -1111,6 +1143,16 @@ public static class CleanerDefinitionRunner
 
 internal static class BundledCleaners
 {
+    internal const string ModernAppsFileName = "bundled-modern-apps.cleaner.json";
+
+    internal static string ModernAppsDocument => Wrap(ModernApps, "DeepPurge bundled modern-app cleaners");
+
+    /// <summary>The exact bytes written to the Cleaners folder (UTF-8, no BOM).</summary>
+    internal static byte[] ModernAppsBytes => System.Text.Encoding.UTF8.GetBytes(ModernAppsDocument);
+
+    internal static readonly string ModernAppsSha256 =
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ModernAppsBytes)).ToLowerInvariant();
+
     internal static string Wrap(string rulesJson, string provenance)
         => $$"""
 {
