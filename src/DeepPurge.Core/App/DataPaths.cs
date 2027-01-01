@@ -62,6 +62,14 @@ public static class DataPaths
         "DeepPurge",
         "CleanerApprovals");
     /// <summary>
+    /// Administrator-owned verbose Windows Installer logs from the MSI
+    /// uninstalls DeepPurge runs elevated (the last 20 are kept).
+    /// </summary>
+    public static string InstallerLogs => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "DeepPurge",
+        "InstallerLogs");
+    /// <summary>
     /// Administrator-owned record of each service's start type before
     /// DeepPurge disabled it, read back when the service is enabled again.
     /// </summary>

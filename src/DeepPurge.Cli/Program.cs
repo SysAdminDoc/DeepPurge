@@ -501,6 +501,8 @@ public static class Program
         Console.WriteLine($"[trust] {result.TrustFacts.ReviewDisplay}");
         if (!string.IsNullOrWhiteSpace(result.CapabilityReason))
             Console.WriteLine($"[capability] {result.CapabilityReason}");
+        if (!string.IsNullOrWhiteSpace(result.FailureExplanation))
+            Console.WriteLine($"[why] {result.FailureExplanation}");
         if (!string.IsNullOrWhiteSpace(result.Output)) Console.WriteLine(result.Output);
         if (result.RestorePoint is { } point) Console.WriteLine($"[restore point] {point.Summary}");
         return result.Success ? 0 : 1;

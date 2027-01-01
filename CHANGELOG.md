@@ -13,6 +13,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- - When a Windows Installer uninstall fails, DeepPurge now says why instead of only showing an exit code. It reads the installer's verbose log and explains the common cases: VBScript turned off (with where to turn it back on), another installation already running, the product no longer installed, a cancelled uninstall, and a failed custom action by name. The log is kept in a protected folder under ProgramData, last 20 only.
 - - Firefox add-ons are now read from the profile's installed add-on database (`extensions.json`) instead of the add-ons manager's metadata cache (`addons.json`). Sideloaded, policy-installed and unlisted add-ons, which the cache can miss, now show up for review. Firefox's own hidden built-ins stay out of the list, like in about:addons.
 - - A driver removal or restore that Windows finishes only after a restart (pnputil exit code 3010) is now reported as done, with a note to restart, instead of as a failure. Its rollback record is now correct too, so a driver removed that way can still be restored.
 - - Removing context menu entries, disabling a service, and deleting a scheduled task, autorun or browser extension no longer freeze the window while they run. The busy indicator now always clears when a large-file delete ends, even after an error. The empty-folder and large-file toasts now report what actually happened (deleted, skipped and failed counts, and "would delete" in Preview) instead of saying every selected folder was deleted.

@@ -174,10 +174,12 @@ public class UninstallEngine
                     if (!string.IsNullOrWhiteSpace(nativeError))
                         StatusChanged?.Invoke($"Package-manager uninstall skipped: {nativeError}");
 
-                    var (exitCode, output, error) = await RunUninstallerAsync(program, uninstallCmd, runSilent, ct);
+                    var (exitCode, output, error, explanation) = await RunUninstallerAsync(program, uninstallCmd, runSilent, ct);
                     result.ExitCode = exitCode;
                     result.Output = output;
                     result.ErrorOutput = error;
+                    result.FailureExplanation = explanation;
+                    if (explanation.Length > 0) StatusChanged?.Invoke(explanation);
                     result.Success = UninstallerSuccessCodes.Contains(exitCode);
                     result.Outcome = result.Success
                         ? UninstallOutcome.Completed
@@ -713,12 +715,28 @@ public class UninstallEngine
     //  Uninstaller process orchestration
     // ═══════════════════════════════════════════════════════
 
-    private async Task<(int exitCode, string output, string error)> RunUninstallerAsync(
+    /// <summary>
+    /// Runs the registered uninstaller. For Windows Installer it also returns
+    /// the plain-language reason a failed run gave, read from its exit code
+    /// and, when DeepPurge could keep one, its verbose log.
+    /// </summary>
+    private async Task<(int exitCode, string output, string error, string explanation)> RunUninstallerAsync(
         InstalledProgram program, string uninstallCommand, bool silent, CancellationToken ct)
     {
         var psi = BuildUninstallerStartInfo(uninstallCommand, silent);
         var (route, reason) = UninstallLaunchPolicy.Choose(program);
-        if (route == UninstallLaunchRoute.Refused) return (-1, string.Empty, reason);
+        if (route == UninstallLaunchRoute.Refused) return (-1, string.Empty, reason, string.Empty);
+
+        // Only a msiexec DeepPurge itself runs elevated can write into the
+        // protected log folder; one run as the desktop user would fail to
+        // open the log (error 1622) and never start.
+        var isMsi = MsiUninstallLog.IsMsiexec(psi);
+        string? msiLog = null;
+        if (isMsi &&
+            route != UninstallLaunchRoute.OriginalUser &&
+            MsiUninstallLog.TryCreateLogPath() is { } logPath &&
+            MsiUninstallLog.TryAddLog(psi, logPath))
+            msiLog = logPath;
 
         // Every process the uninstaller starts joins this job, so the wait
         // covers an NSIS uninstaller's %TEMP% copy and not just its stub.
@@ -730,8 +748,13 @@ public class UninstallEngine
             ? await RunProcessAsync(UninstallLaunchPolicy.ToOriginalUserCommand(psi) with { Job = job }, ct).ConfigureAwait(false)
             : await RunProcessAsync(psi, ct, forceRedirect: false, job).ConfigureAwait(false);
 
-        if (job is null) return run;
-        return await WaitForJobAsync(job, run, UninstallerTimeout - clock.Elapsed, ct).ConfigureAwait(false);
+        if (job is not null)
+            run = await WaitForJobAsync(job, run, UninstallerTimeout - clock.Elapsed, ct).ConfigureAwait(false);
+
+        var explanation = isMsi && !UninstallerSuccessCodes.Contains(run.exitCode)
+            ? MsiUninstallLog.Explain(run.exitCode, MsiUninstallLog.ReadTail(msiLog)) ?? string.Empty
+            : string.Empty;
+        return (run.exitCode, run.output, run.error, explanation);
     }
 
     /// <summary>

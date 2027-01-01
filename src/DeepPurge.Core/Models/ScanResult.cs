@@ -324,6 +324,8 @@ public class UninstallResult
     public int ExitCode { get; set; }
     public string Output { get; set; } = string.Empty;
     public string ErrorOutput { get; set; } = string.Empty;
+    /// <summary>Why a failed uninstall failed, in plain words, when the uninstaller said (Windows Installer only).</summary>
+    public string FailureExplanation { get; set; } = string.Empty;
     public bool UninstallerSkipped { get; set; }
     public ScanResult? LeftoverScan { get; set; }
     /// <summary>Why removal couldn't be confirmed; empty when it was.</summary>

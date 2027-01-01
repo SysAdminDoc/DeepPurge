@@ -1002,8 +1002,12 @@ public partial class MainViewModel : ObservableObject
 
             var ok = results.Count(r => r.Success);
             var restorePoint = results.Select(r => r.RestorePoint).FirstOrDefault(p => p is not null);
+            var firstReason = results
+                .Select((r, i) => (r, i))
+                .FirstOrDefault(x => !x.r.Success && x.r.FailureExplanation.Length > 0);
             StatusText = $"Uninstalled {ok}/{results.Count} programs." +
                 BulkUninstallSelection.HiddenNote(hiddenTicked) +
+                (firstReason.r is null ? "" : $" {selected[firstReason.i].DisplayName}: {firstReason.r.FailureExplanation}") +
                 (restorePoint is null ? "" : $" {restorePoint.Summary}");
             return results;
         }

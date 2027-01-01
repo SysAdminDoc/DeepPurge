@@ -972,7 +972,12 @@ public partial class MainWindow : Window
             }
 
             var restoreNote = result?.RestorePoint is { } point ? $" {point.Summary}" : "";
-            if (ok && unconfirmed.Length > 0)
+            if (!ok && result?.FailureExplanation is { Length: > 0 } why)
+            {
+                _vm.StatusText = $"{program.DisplayName} wasn't uninstalled. {why}";
+                ShowToast(_vm.StatusText + restoreNote, isError: true);
+            }
+            else if (ok && unconfirmed.Length > 0)
                 ShowToast(
                     $"{program.DisplayName}'s uninstaller finished, but {unconfirmed}. Leftovers are listed for review only.{restoreNote}",
                     isWarning: true);
