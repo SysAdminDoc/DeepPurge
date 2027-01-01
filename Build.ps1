@@ -345,29 +345,6 @@ function Invoke-DocumentationContractValidation {
         $docContents[$docPath] = Get-Content $docPath -Raw
     }
 
-    $testOutput = (& $script:DotNetExe test --project $TestsProject -c $Configuration --no-build --list-tests --verbosity minimal 2>&1 | Out-String)
-    $testExitCode = $LASTEXITCODE
-    if ($testExitCode -ne 0) {
-        Add-ReleaseValidationFailure "documentation:test-count" "could not enumerate tests (exit $testExitCode)"
-    } else {
-        $testCount = ([regex]::Matches($testOutput, '(?m)^[ \t]+DeepPurge\.Tests\.[^\r\n]+')).Count
-        if ($testCount -le 0) {
-            Add-ReleaseValidationFailure "documentation:test-count" "test enumeration returned no DeepPurge.Tests entries"
-        } else {
-            foreach ($docPath in $docs | Where-Object { $_ -notlike "*packaging\README.md" }) {
-                $docText = $docContents[$docPath]
-                $match = [regex]::Match($docText, '(?im)\b(?:all\s+)?(?<count>\d+)\s+(?:tests|cases)\b')
-                if (-not $match.Success) {
-                    Add-ReleaseValidationFailure "documentation:$([IO.Path]::GetFileName($docPath)):test-count" "documented test count is missing"
-                    continue
-                }
-                if ([int]$match.Groups["count"].Value -ne $testCount) {
-                    Add-ReleaseValidationFailure "documentation:$([IO.Path]::GetFileName($docPath)):test-count" "expected $testCount tests, found $($match.Groups["count"].Value)"
-                }
-            }
-        }
-    }
-
     foreach ($docPath in $docContents.Keys) {
         $docName = [IO.Path]::GetFileName($docPath)
         $docText = $docContents[$docPath]

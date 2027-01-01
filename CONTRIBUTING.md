@@ -20,7 +20,7 @@ The build produces `build\DeepPurge.exe`, `build\DeepPurgeCli.exe`, and `build\S
 dotnet test --project tests\DeepPurge.Tests\DeepPurge.Tests.csproj -c Release -r win-x64
 ```
 
-All pull requests must keep the full 459-test suite green. Add a focused test when you change a parser, scanner, safety decision, command builder, or recovery path. The suite uses xUnit v3.
+All pull requests must keep the whole test suite green. Add a focused test when you change a parser, scanner, safety decision, command builder, or recovery path. The suite uses xUnit v3.
 
 ## Project layout
 
