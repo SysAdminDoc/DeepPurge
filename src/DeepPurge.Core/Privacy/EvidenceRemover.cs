@@ -4,7 +4,9 @@ using System.Runtime.CompilerServices;
 using DeepPurge.Core.App;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Execution;
+using DeepPurge.Core.Registry;
 using DeepPurge.Core.Safety;
+using Microsoft.Win32;
 
 namespace DeepPurge.Core.Privacy;
 
@@ -86,6 +88,14 @@ public static class EvidenceRemover
         DeleteOptions options,
         IProgress<DeleteProgress>? progress,
         CancellationToken ct)
+        => CleanTracesSafe(categories, options, progress, ct, RegistryBackupStore.Production);
+
+    internal static DeleteSummary CleanTracesSafe(
+        IEnumerable<TraceCategory> categories,
+        DeleteOptions options,
+        IProgress<DeleteProgress>? progress,
+        CancellationToken ct,
+        RegistryBackupStore registryBackups)
     {
         var all = categories
             .Where(c => c.IsSelected)
@@ -183,7 +193,7 @@ public static class EvidenceRemover
                 continue;
             }
 
-            if (options.MinAgeDays > 0 && !item.IsCommand && !string.IsNullOrEmpty(item.Path))
+            if (options.MinAgeDays > 0 && !item.IsCommand && !item.IsRegistryKey && !string.IsNullOrEmpty(item.Path))
             {
                 try
                 {
@@ -208,7 +218,33 @@ public static class EvidenceRemover
                 continue;
             }
 
-            if (item.IsCommand && !string.IsNullOrEmpty(item.Command))
+            if (item.IsRegistryKey)
+            {
+                var deletion = RegistryDeletion.DeleteKeyTree(item.Path, "trace-clean", options.DryRun, registryBackups);
+                switch (deletion.Status)
+                {
+                    case RegistryDeletionStatus.Deleted:
+                        results.Add(DeletionExecutor.ConfirmedExternal(label, item.SizeBytes, request.Operation));
+                        break;
+                    case RegistryDeletionStatus.DryRun:
+                        results.Add(new DeletionResult(
+                            label, DeletionOutcomeKind.Preview, item.SizeBytes, request.Operation,
+                            "Would back up and delete the registry key."));
+                        break;
+                    case RegistryDeletionStatus.SkippedMissing:
+                        Skip("Already gone");
+                        continue;
+                    case RegistryDeletionStatus.BackupFailed or RegistryDeletionStatus.ManifestFailed or RegistryDeletionStatus.Failed:
+                        results.Add(new DeletionResult(
+                            label, DeletionOutcomeKind.Failed, item.SizeBytes, request.Operation,
+                            deletion.ErrorMessage ?? $"Registry key not deleted: {deletion.Status}"));
+                        break;
+                    default:
+                        Skip($"Registry key not deleted: {deletion.Status}");
+                        continue;
+                }
+            }
+            else if (item.IsCommand && !string.IsNullOrEmpty(item.Command))
             {
                 if (options.DryRun)
                 {
@@ -333,7 +369,22 @@ public static class EvidenceRemover
         return cat;
     }
 
+    internal static readonly string[] ExplorerHistoryKeys =
+    {
+        @"Software\Microsoft\Windows\CurrentVersion\Explorer\TypedPaths",
+        @"Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU",
+        @"Software\Microsoft\Windows\CurrentVersion\Explorer\WordWheelQuery",
+    };
+
     private static TraceCategory ScanWindowsExplorerHistory()
+        => ScanExplorerHistory(UserContext.Current, ExplorerHistoryKeys);
+
+    /// <summary>
+    /// The desktop user's history keys that hold anything, each sized by its
+    /// value names and data. Cleaned through <see cref="RegistryDeletion"/>,
+    /// which routes HKCU to that user's hive and backs the key up first.
+    /// </summary>
+    internal static TraceCategory ScanExplorerHistory(UserContext user, IEnumerable<string> subKeys)
     {
         var cat = new TraceCategory
         {
@@ -341,25 +392,55 @@ public static class EvidenceRemover
             Description = "Address bar, Run dialog, and File Explorer search history",
         };
 
-        var paths = new[]
+        foreach (var subKey in subKeys)
         {
-            @"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\TypedPaths",
-            @"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU",
-            @"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\WordWheelQuery",
-        };
-
-        foreach (var p in paths)
-        {
+            using var key = user.OpenHiveKey(subKey);
+            if (key is null) continue;
+            var size = RegistryDataSize(key, depth: 0);
+            if (size == 0) continue;
             cat.Items.Add(new TraceItem
             {
-                IsCommand = true,
-                Command = "reg.exe",
-                CommandArgs = $"delete \"{p}\" /f",
-                Path = p,
-                SizeBytes = 1024,
+                IsRegistryKey = true,
+                Path = $@"HKCU\{subKey}",
+                SizeBytes = size,
             });
         }
         return cat;
+    }
+
+    /// <summary>Bytes of value names and data in a key and its subkeys, as the registry stores them.</summary>
+    internal static long RegistryDataSize(RegistryKey key, int depth)
+    {
+        long total = 0;
+        try
+        {
+            foreach (var name in key.GetValueNames())
+            {
+                total += name.Length * 2L;
+                total += key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) switch
+                {
+                    string s => (s.Length + 1) * 2L,
+                    string[] many => many.Sum(s => (s.Length + 1) * 2L) + 2,
+                    byte[] bytes => bytes.Length,
+                    int => 4,
+                    long => 8,
+                    _ => 0,
+                };
+            }
+            if (depth < 8)
+            {
+                foreach (var name in key.GetSubKeyNames())
+                {
+                    using var child = key.OpenSubKey(name);
+                    if (child is not null) total += RegistryDataSize(child, depth + 1);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Log.Warn($"Couldn't size {key.Name}: {ex.Message}");
+        }
+        return total;
     }
 
     private static TraceCategory ScanClipboard()
