@@ -300,6 +300,11 @@ public static class SafetyGuard
 
         var parts = relative.Split('\\');
         if (!CoreExecutableClasses.Contains(parts[0], StringComparer.OrdinalIgnoreCase)) return false;
+        // DeepPurge's own "Uninstall with DeepPurge" verb has to stay removable.
+        if (parts.Length >= 3 &&
+            parts[1].Equals("shell", StringComparison.OrdinalIgnoreCase) &&
+            parts[2].Equals(Shell.ShellExtensionRegistrar.VerbName, StringComparison.OrdinalIgnoreCase))
+            return false;
         return parts.Length == 1 || parts[1].Equals("shell", StringComparison.OrdinalIgnoreCase);
     }
 

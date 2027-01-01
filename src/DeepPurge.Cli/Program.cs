@@ -1052,7 +1052,7 @@ if ($app) {{
         if (ShellExtensionRegistrar.Register(guiPath))
         {
             Console.WriteLine($"Shell extension registered: {guiPath}");
-            Console.WriteLine("Right-click any .exe → 'Uninstall with DeepPurge'");
+            Console.WriteLine("Right-click any .exe and choose 'Uninstall with DeepPurge'.");
             return 0;
         }
         Console.Error.WriteLine("Failed to register shell extension");

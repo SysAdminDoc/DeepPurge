@@ -17,6 +17,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- `deeppurgecli unregister-shell` removes the "Uninstall with DeepPurge" right-click entry again. It was always refused as a protected program file type verb and reported a failure.
 - Disk Analyzer and Large Files no longer follow junctions and symbolic links. A file outside the scanned folder could show up under the link's path, get counted twice, and removing it from Large Files deleted the real file wherever it lived.
 - Duplicate scans no longer download OneDrive and other cloud-only files. Files whose data isn't on the disk are left unread and listed as not checked (the CLI prints them, the app puts the count in the summary and the paths in the log), and a copy that went cloud-only after the scan is refused at delete time instead of being pulled down to check it.
 - Install traces are now kept in an administrator-only folder under ProgramData, and only those can drive a replay. A trace in your profile folder (where any program you run can edit it, older traces included) is shown for review only; trace the install again to replay it.

@@ -1,13 +1,16 @@
 using DeepPurge.Core.App;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Registry;
+using DeepPurge.Core.Safety;
 
 namespace DeepPurge.Core.Shell;
 
 public static class ShellExtensionRegistrar
 {
-    private const string MenuKeyPath = @"Software\Classes\exefile\shell\DeepPurge";
-    private const string CommandKeyPath = @"Software\Classes\exefile\shell\DeepPurge\command";
+    /// <summary>The verb's key name under <c>exefile\shell</c>.</summary>
+    internal const string VerbName = "DeepPurge";
+    private const string MenuKeyPath = @"Software\Classes\exefile\shell\" + VerbName;
+    private const string CommandKeyPath = MenuKeyPath + @"\command";
 
     public static bool Register(string deeppurgePath)
     {
@@ -36,11 +39,13 @@ public static class ShellExtensionRegistrar
         }
     }
 
-    public static bool Unregister()
+    public static bool Unregister() => Unregister(RegistryBackupStore.Production);
+
+    internal static bool Unregister(RegistryBackupStore backupStore)
     {
         try
         {
-            var result = RegistryDeletion.DeleteKeyTree($@"HKCU\{MenuKeyPath}", "shell-extension-unregister");
+            var result = RegistryDeletion.DeleteKeyTree($@"HKCU\{MenuKeyPath}", "shell-extension-unregister", dryRun: false, backupStore);
             if (result.Deleted || result.Status == RegistryDeletionStatus.SkippedMissing)
             {
                 Log.Info("Shell extension unregistered");
