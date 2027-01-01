@@ -48,6 +48,23 @@ public sealed class CompanionCliTests : IDisposable
     }
 
     [Fact]
+    public async Task A_portable_install_runs_the_protected_copy_in_its_data_folder_with_the_portable_flag()
+    {
+        var cli = Write("app/DeepPurgeCli.exe", "MZgenuine cli");
+        var manifest = new CompanionManifest(Hash(cli), Natives());
+        var dataFolder = Directory.CreateDirectory(Path.Combine(_root, "app", "Data")).FullName;
+
+        await Run(manifest, cli);
+        await Run(manifest, cli, dataFolder);
+
+        Assert.Equal(2, _launched.Count);
+        Assert.DoesNotContain(ScheduleManager.PortableDataFlag, _launched[0].Arguments);
+        Assert.Null(_launched[0].WorkingDirectory);
+        Assert.Equal(new[] { "clean", "junk", "--dry-run", ScheduleManager.PortableDataFlag }, _launched[1].Arguments);
+        Assert.Equal(dataFolder, _launched[1].WorkingDirectory);
+    }
+
+    [Fact]
     public void Native_guard_refuses_a_dll_that_does_not_match_its_hash()
     {
         var app = Path.Combine(_root, "app");
@@ -62,14 +79,15 @@ public sealed class CompanionCliTests : IDisposable
         Assert.Contains("e_sqlite3.dll", check.Message);
     }
 
-    private Task<ExternalProcessResult> Run(CompanionManifest manifest, string cli)
+    private Task<ExternalProcessResult> Run(CompanionManifest manifest, string cli, string? portableDataFolder = null)
         => new CompanionCli(
                 new ScheduledExecutableStore(Path.Combine(_root, "store"), requireTrustedAcl: false, manifest),
                 (command, _) =>
                 {
                     _launched.Add(command);
                     return Task.FromResult<ExternalProcessResult>(null!);
-                })
+                },
+                () => portableDataFolder)
             .RunVerifiedAsync(cli, new[] { "clean", "junk", "--dry-run" }, TimeSpan.FromMinutes(1));
 
     private string Write(string relative, string content)
