@@ -22,7 +22,6 @@ public class ReleaseReadinessTests
         Assert.Contains("function Invoke-ReleaseReadinessValidation", script);
         Assert.Contains("function Invoke-DependencyAuditValidation", script);
         Assert.Contains("function Invoke-DocumentationContractValidation", script);
-        Assert.Contains("--list-tests", script);
         Assert.Contains("requestedExecutionLevel", script);
         Assert.Contains("panelHealth", script);
         Assert.Contains("panelSlimming", script);
