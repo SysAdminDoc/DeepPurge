@@ -76,7 +76,7 @@ public class ExtensionRiskClassifierTests
         };
         ExtensionRiskClassifier.Classify(ext);
         Assert.Equal(ExtensionRiskLevel.High, ext.RiskLevel);
-        Assert.Single(ext.RiskLabels.Where(l => l.Contains("Sensitive API")));
+        Assert.Single(ext.RiskLabels, l => l.Contains("Sensitive API"));
     }
 
     [Fact]
