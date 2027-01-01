@@ -91,7 +91,18 @@ public sealed class DependencyPinningTests
         Assert.Contains("[switch]$SkipTests", script);
         Assert.Contains("-AdvisoryOnly", script);
         Assert.DoesNotContain("dotnet-install.ps1", script, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Invoke-WebRequest", script, StringComparison.OrdinalIgnoreCase);
+
+        // The one download is .NET's release metadata, read to check the
+        // bundled runtime patch. Nothing fetches an SDK or an installer.
+        Assert.Contains(
+            "$releasesUrl = \"https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json\"",
+            script);
+        var downloads = System.Text.RegularExpressions.Regex.Matches(
+            script,
+            @"Invoke-WebRequest[^\r\n]*",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Assert.NotEmpty(downloads);
+        Assert.All(downloads, call => Assert.Contains("-Uri $releasesUrl", call.Value));
     }
 
     private static Dictionary<string, string> ReadPackageVersions(string path)
