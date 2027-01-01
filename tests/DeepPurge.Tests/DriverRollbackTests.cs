@@ -64,6 +64,37 @@ public sealed class DriverRollbackTests
         Assert.Equal("/install", add[2]);
     }
 
+    [Theory]
+    [InlineData(0, DriverMutationOutcome.Deleted, DriverMutationOutcome.Restored, false)]
+    [InlineData(3010, DriverMutationOutcome.Deleted, DriverMutationOutcome.Restored, true)]
+    [InlineData(5, DriverMutationOutcome.Failed, DriverMutationOutcome.Failed, false)]
+    public async Task Pnputil_3010_is_success_with_a_restart_and_a_real_error_is_not(
+        int exitCode, DriverMutationOutcome deleteOutcome, DriverMutationOutcome restoreOutcome, bool reboot)
+    {
+        using var temp = new TemporaryDirectory();
+        var tool = new FakeDriverTool
+        {
+            Handler = (args, _) =>
+            {
+                if (args[0] != "/export-driver")
+                    return Task.FromResult(new DriverToolResult(Started: true, ExitCode: exitCode, Output: ""));
+                Directory.CreateDirectory(args[2]);
+                File.WriteAllText(Path.Combine(args[2], "acme.inf"), "[Version]\nSignature=\"$Windows NT$\"\n");
+                return Task.FromResult(Success());
+            },
+        };
+        var scanner = CreateScanner(temp.Path, tool);
+
+        var deleted = await scanner.DeleteAsync(Package());
+        Assert.Equal(deleteOutcome, deleted.Outcome);
+        Assert.Equal(reboot, deleted.RebootRequired);
+        Assert.Equal(reboot, scanner.OperationLedger.LoadLatest(deleted.OperationId)!.RebootRequired);
+
+        var restored = await scanner.RollbackAsync(deleted.OperationId);
+        Assert.Equal(restoreOutcome, restored.Outcome);
+        Assert.Equal(reboot, restored.RebootRequired);
+    }
+
     [Fact]
     public async Task Changed_exported_file_blocks_rollback_before_pnputil()
     {

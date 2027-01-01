@@ -23,7 +23,16 @@ public sealed record DriverToolResult(
     bool Canceled = false,
     string? StartError = null)
 {
-    public bool Succeeded => Started && !TimedOut && !Canceled && ExitCode == 0;
+    /// <summary>
+    /// pnputil's ERROR_SUCCESS_REBOOT_REQUIRED: "the requested operation
+    /// completed successfully and a system reboot is required".
+    /// </summary>
+    public const int RebootRequiredExitCode = 3010;
+
+    public bool Succeeded => Started && !TimedOut && !Canceled && ExitCode is 0 or RebootRequiredExitCode;
+
+    /// <summary>The operation worked and Windows needs a restart to finish it.</summary>
+    public bool RebootRequired => Succeeded && ExitCode == RebootRequiredExitCode;
 
     public string CombinedOutput => string.Join(
         Environment.NewLine,
@@ -107,7 +116,8 @@ public sealed record DriverMutationResult(
     DriverMutationOutcome Outcome,
     DriverRollbackArtifact? Artifact,
     string Output,
-    string? Reason = null)
+    string? Reason = null,
+    bool RebootRequired = false)
 {
     public bool Succeeded => Outcome is
         DriverMutationOutcome.Deleted or DriverMutationOutcome.Restored;
@@ -128,10 +138,11 @@ public sealed record DriverOperationEntry(
     DriverRollbackArtifact? Artifact,
     string Output,
     string? Reason,
-    DateTimeOffset RecordedAtUtc)
+    DateTimeOffset RecordedAtUtc,
+    bool RebootRequired = false)
 {
     public DriverMutationResult ToResult()
-        => new(OperationId, PublishedName, Outcome, Artifact, Output, Reason);
+        => new(OperationId, PublishedName, Outcome, Artifact, Output, Reason, RebootRequired);
 }
 
 /// <summary>

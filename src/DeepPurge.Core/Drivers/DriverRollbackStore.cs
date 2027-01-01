@@ -135,7 +135,8 @@ public sealed class DriverRollbackStore
             output,
             outcome == DriverMutationOutcome.Deleted
                 ? null
-                : "pnputil did not confirm driver package removal; the rollback artifact was retained.");
+                : "pnputil did not confirm driver package removal; the rollback artifact was retained.",
+            RebootRequired: outcome == DriverMutationOutcome.Deleted && command.RebootRequired);
         TryRecord(result, artifact);
         return result;
     }
@@ -214,7 +215,8 @@ public sealed class DriverRollbackStore
             output,
             outcome == DriverMutationOutcome.Restored
                 ? null
-                : "pnputil did not confirm driver package restoration; the artifact remains available for retry.");
+                : "pnputil did not confirm driver package restoration; the artifact remains available for retry.",
+            RebootRequired: outcome == DriverMutationOutcome.Restored && command.RebootRequired);
         TryRecord(result, entry.Artifact);
         return result;
     }
@@ -483,7 +485,8 @@ public sealed class DriverRollbackStore
                 artifact,
                 result.Output,
                 result.Reason,
-                DateTimeOffset.UtcNow),
+                DateTimeOffset.UtcNow,
+                result.RebootRequired),
             out reason);
     }
 

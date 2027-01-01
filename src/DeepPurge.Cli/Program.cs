@@ -609,6 +609,7 @@ public static class Program
                 Outcome = result.Outcome.ToString(),
                 result.Reason,
                 result.Output,
+                result.RebootRequired,
                 result.RollbackAvailable,
                 result.BackupDirectory,
                 result.PackageSha256,
@@ -626,6 +627,8 @@ public static class Program
         Console.WriteLine($"[{result.Outcome}] {result.PublishedName} operation={result.OperationId}");
         if (!string.IsNullOrWhiteSpace(result.Reason))
             Console.WriteLine($"  {result.Reason}");
+        if (result.RebootRequired)
+            Console.WriteLine("  Restart Windows to finish this driver change.");
         if (!string.IsNullOrWhiteSpace(result.BackupDirectory))
             Console.WriteLine($"  Backup: {result.BackupDirectory}");
         if (!string.IsNullOrWhiteSpace(result.PackageSha256))

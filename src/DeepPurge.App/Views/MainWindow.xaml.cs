@@ -611,8 +611,12 @@ public partial class MainWindow : Window
             if (result.Artifact is not null) _lastDriverOperationId = result.OperationId;
 
             _vm.StatusText = result.Outcome == DeepPurge.Core.Drivers.DriverMutationOutcome.Deleted
-                ? $"Removed {row.PublishedName}; rollback ready ({result.OperationId})."
+                ? $"Removed {row.PublishedName}; rollback ready ({result.OperationId})." +
+                  (result.RebootRequired ? " Restart Windows to finish removing it." : "")
                 : $"Driver {result.Outcome}: {result.Reason ?? result.Output.Trim()}";
+            ShowToast(_vm.StatusText,
+                isError: result.Outcome == DeepPurge.Core.Drivers.DriverMutationOutcome.Failed,
+                isWarning: result.RebootRequired);
             if (result.Outcome == DeepPurge.Core.Drivers.DriverMutationOutcome.Deleted)
                 _vm.ScanDriversCommand.Execute(null);
         }
@@ -634,8 +638,12 @@ public partial class MainWindow : Window
             var result = await new DeepPurge.Core.Drivers.DriverStoreScanner()
                 .RollbackAsync(_lastDriverOperationId);
             _vm.StatusText = result.Outcome == DeepPurge.Core.Drivers.DriverMutationOutcome.Restored
-                ? $"Restored {result.PublishedName} from its verified backup."
+                ? $"Restored {result.PublishedName} from its verified backup." +
+                  (result.RebootRequired ? " Restart Windows to finish installing it." : "")
                 : $"Driver rollback {result.Outcome}: {result.Reason ?? result.Output.Trim()}";
+            ShowToast(_vm.StatusText,
+                isError: result.Outcome == DeepPurge.Core.Drivers.DriverMutationOutcome.Failed,
+                isWarning: result.RebootRequired);
             if (result.Outcome == DeepPurge.Core.Drivers.DriverMutationOutcome.Restored)
                 _vm.ScanDriversCommand.Execute(null);
         }

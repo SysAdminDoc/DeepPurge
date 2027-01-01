@@ -13,6 +13,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- - A driver removal or restore that Windows finishes only after a restart (pnputil exit code 3010) is now reported as done, with a note to restart, instead of as a failure. Its rollback record is now correct too, so a driver removed that way can still be restored.
 - - Removing context menu entries, disabling a service, and deleting a scheduled task, autorun or browser extension no longer freeze the window while they run. The busy indicator now always clears when a large-file delete ends, even after an error. The empty-folder and large-file toasts now report what actually happened (deleted, skipped and failed counts, and "would delete" in Preview) instead of saying every selected folder was deleted.
 - - Editing a scheduled cleaning job no longer deletes it when Windows stores the new version wrong. DeepPurge used to remove the rejected registration and leave nothing behind. It now puts the job's previous settings back and says so in the error.
 - - The protection on `HKCU\Software\Policies` now also covers the same key reached as `HKU\<your SID>\Software\Policies` or by its long hive name. When DeepPurge ran elevated for another signed-in user, registry cleanup could otherwise reach that user's policy keys.
