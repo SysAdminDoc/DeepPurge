@@ -107,6 +107,7 @@ public static class Program
                 "doctor"          => CmdDoctor(),
                 "register-shell"  => CmdRegisterShell(),
                 "unregister-shell"=> CmdUnregisterShell(),
+                "teardown"        => CmdTeardown(args),
                 "cleaners"        => CmdCleaners(args),
                 "settings"        => CmdSettings(args),
                 "update-winapp2"  => await CmdUpdateWinapp2Async(args, cts.Token),
@@ -133,7 +134,7 @@ public static class Program
     private static readonly HashSet<string> SettingsIndependentCommands = new(StringComparer.OrdinalIgnoreCase)
     {
         "version", "portable", "list", "export", "health", "startup-impact", "check-update",
-        "detection-script", "doctor", "settings", "restore", "support-bundle", "verify-checksum",
+        "detection-script", "doctor", "settings", "restore", "support-bundle", "verify-checksum", "teardown",
     };
 
     private static int RefuseForUnreadableSettings()
@@ -1112,6 +1113,32 @@ if ($app) {{
         return 1;
     }
 
+    private static int CmdTeardown(ParsedArgs a)
+    {
+        var dryRun = a.HasFlag("dry-run");
+        if (!dryRun && !UserIdentity.IsProcessElevated)
+            return Fail("teardown changes scheduled tasks and ProgramData, so run it from an elevated prompt (or add --dry-run to see what it would do).");
+
+        var steps = SelfTeardown.Production.Run(dryRun, a.HasFlag("include-rollback"));
+        if (a.HasFlag("json")) { WriteJson(steps); return steps.Any(s => s.Outcome == TeardownOutcome.Failed) ? 1 : 0; }
+
+        if (steps.Count == 0)
+            Console.WriteLine("DeepPurge has nothing left on this PC outside its own folder.");
+        foreach (var step in steps)
+        {
+            var label = step.Outcome switch
+            {
+                TeardownOutcome.WouldRemove => "would remove",
+                TeardownOutcome.Removed => "removed",
+                TeardownOutcome.Kept => "kept",
+                _ => "FAILED",
+            };
+            Console.WriteLine($"  [{label}] {step.Item}: {step.Detail}");
+        }
+        Console.WriteLine($"Your settings and logs in {DataPaths.Root} are left alone; delete that folder yourself if you want them gone.");
+        return steps.Any(s => s.Outcome == TeardownOutcome.Failed) ? 1 : 0;
+    }
+
     private static int CmdUnregisterShell()
     {
         if (ShellExtensionRegistrar.Unregister())
@@ -1828,6 +1855,7 @@ if ($app) {{
         Console.WriteLine("  cleaners schema [--export file.json]      Print or export the cleaner JSON schema");
         Console.WriteLine("  register-shell                           Add 'Uninstall with DeepPurge' to .exe right-click menu");
         Console.WriteLine("  unregister-shell                         Remove the shell context menu entry");
+        Console.WriteLine("  teardown [--dry-run] [--include-rollback] [--json]  Remove DeepPurge's scheduled jobs, Explorer menu entry and ProgramData stores");
         Console.WriteLine("  settings [show|export <path>|import <path> [--preview]|reset|prune [--dry-run]]  View, move, validate, reset, or prune settings");
         Console.WriteLine("  detection-script --program \"Name\" [--export file.ps1]   Generate Intune/SCCM detection script");
         Console.WriteLine("  update-winapp2 [--check-only]            Download latest winapp2.ini from GitHub");

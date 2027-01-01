@@ -25,6 +25,10 @@ public static class DataPaths
 
     public static string Logs      => Ensure(Path.Combine(Root, "Logs"));
     public static string Backups   => Ensure(Path.Combine(Root, "Backups"));
+    /// <summary>The ProgramData folder every administrator-owned store below lives in.</summary>
+    public static string ProgramDataRoot => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "DeepPurge");
     /// <summary>
     /// Elevated-only storage for authenticated registry rollback artifacts.
     /// This deliberately remains outside portable/per-user state: a backup

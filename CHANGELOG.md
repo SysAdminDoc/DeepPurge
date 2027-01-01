@@ -6,6 +6,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Added
 
+- `deeppurgecli teardown` and Remove from this PC on the About page take off DeepPurge's scheduled jobs, its Explorer menu entry and its ProgramData stores, which deleting the download leaves behind. `--dry-run` lists what would go. Backups for changes you can still undo stay unless you pass `--include-rollback`, and your settings and logs are never touched.
 - Export the installed-program list as a CycloneDX 1.6 JSON inventory, from the Export menu or with `deeppurgecli export --format cyclonedx` (printed) or `deeppurgecli export inventory.cdx.json`. Each program becomes a component with its name, version and publisher, and winget, Scoop and Chocolatey IDs go in properties. The new `export` command also writes HTML, CSV and JSON.
 - Replay Uninstall in the Install Monitor panel removes the files a traced install created, checking each one against the trace first. It follows the dry-run setting.
 

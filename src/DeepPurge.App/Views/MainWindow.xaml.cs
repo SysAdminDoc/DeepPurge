@@ -1560,6 +1560,48 @@ public partial class MainWindow : Window
         return DeepPurge.Core.Models.ScanMode.Moderate;
     }
 
+    private async void PreviewTeardown_Click(object sender, RoutedEventArgs e) => await RunTeardownAsync(dryRun: true);
+
+    private async void RunTeardown_Click(object sender, RoutedEventArgs e) => await RunTeardownAsync(dryRun: false);
+
+    /// <summary>
+    /// Removes (or previews removing) DeepPurge's scheduled jobs, Explorer
+    /// entry and ProgramData stores. Undo backups always stay here; the CLI's
+    /// --include-rollback is the one way to remove them.
+    /// </summary>
+    private async Task RunTeardownAsync(bool dryRun)
+    {
+        try
+        {
+            var steps = await Task.Run(() => SelfTeardown.Production.Run(dryRun, includeRollback: false));
+            foreach (var step in steps)
+                DeepPurge.Core.Diagnostics.Log.Info($"Teardown{(dryRun ? " preview" : "")}: {step.Outcome} {step.Item}: {step.Detail}");
+
+            txtTeardownStatus.Text = steps.Count == 0
+                ? "Nothing to remove. DeepPurge has nothing on this PC outside its own folder."
+                : string.Join(Environment.NewLine, steps.Select(step => step.Outcome switch
+                {
+                    TeardownOutcome.WouldRemove => $"Would remove {step.Item}.",
+                    TeardownOutcome.Removed => $"Removed {step.Item}.",
+                    TeardownOutcome.Kept => $"Kept {step.Item}: {step.Detail}",
+                    _ => $"Couldn't remove {step.Item}: {step.Detail}",
+                }));
+
+            var failed = steps.Count(step => step.Outcome == TeardownOutcome.Failed);
+            if (failed > 0)
+                ShowToast($"{failed} item(s) couldn't be removed. Details are in the card and the log.", isError: true);
+            else if (dryRun)
+                ShowToast(steps.Count == 0 ? "Nothing to remove" : $"Preview: {steps.Count(s => s.Outcome == TeardownOutcome.WouldRemove)} item(s) would be removed");
+            else
+                ShowToast(steps.Count == 0 ? "Nothing to remove" : $"Removed {steps.Count(s => s.Outcome == TeardownOutcome.Removed)} item(s)");
+        }
+        catch (Exception ex)
+        {
+            DeepPurge.Core.Diagnostics.Log.Error("Teardown failed", ex);
+            ShowToast($"Removal failed: {ex.Message}", isError: true);
+        }
+    }
+
     private void OpenLicenseNotices_Click(object sender, RoutedEventArgs e)
     {
         // The release zip puts the notices beside the exes; a development

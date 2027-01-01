@@ -175,6 +175,7 @@ The interface is organized around the work you are trying to do:
 - **System Restore Points**, **Deletion Recovery panel**, and **Registry Backups panel** show the recovery evidence available for each operation.
 - **Scheduled cleaning** uses constrained Task Scheduler actions and a protected CLI copy.
 - **Portable mode** redirects settings, logs, backups, and snapshots into `./Data/`.
+- **Remove from this PC** (About page, or `deeppurgecli teardown`) takes off the scheduled jobs, the context menu entry and the ProgramData stores that deleting the download leaves behind. `--dry-run` lists them first. Backups for changes you can still undo stay unless you add `--include-rollback`.
 - **Update checker** reads GitHub Releases without installing anything.
 - **Tray icon** keeps schedule status and a background dry-run preview close at hand.
 

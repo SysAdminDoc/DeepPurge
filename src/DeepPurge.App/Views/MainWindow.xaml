@@ -2465,6 +2465,24 @@
                                 </Border>
 
                                 <Border Background="{DynamicResource Surface0Brush}" BorderBrush="{DynamicResource Surface1Brush}"
+                                        BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,20">
+                                    <StackPanel>
+                                        <TextBlock Text="Remove from this PC" FontSize="15" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Deleting DeepPurge's folder leaves its scheduled jobs, the Explorer menu entry and its ProgramData stores behind. This removes them. Backups for changes you can still undo stay; run deeppurgecli teardown --include-rollback to remove those too. Your settings and logs aren't touched."
+                                                   FontSize="12" Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="txtTeardownStatus" FontSize="12"
+                                                   Foreground="{DynamicResource Subtext0Brush}" Margin="0,0,0,12" TextWrapping="Wrap"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="Preview removal" Click="PreviewTeardown_Click"
+                                                    Style="{DynamicResource GhostButton}" Padding="24,10" Margin="0,0,10,0"/>
+                                            <Button Content="Remove DeepPurge's system changes" Click="RunTeardown_Click"
+                                                    Style="{DynamicResource GhostButton}" Padding="24,10"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{DynamicResource Surface0Brush}" BorderBrush="{DynamicResource Surface1Brush}"
                                         BorderThickness="1" CornerRadius="12" Padding="18">
                                     <StackPanel>
                                         <TextBlock Text="Licenses" FontSize="15" FontWeight="SemiBold"

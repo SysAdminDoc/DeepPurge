@@ -361,11 +361,7 @@ public sealed class ScheduleManager
     {
         try
         {
-            return _backend.List()
-                .Select(Describe)
-                .OrderByDescending(job => job.IsLegacyWrapper)
-                .ThenBy(job => job.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            return ListJobsOrThrow();
         }
         catch (Exception ex)
         {
@@ -373,6 +369,17 @@ public sealed class ScheduleManager
             return new List<ScheduledJobInfo>();
         }
     }
+
+    /// <summary>
+    /// <see cref="ListJobs"/> without the empty list on failure, for callers
+    /// that must tell "no jobs" from "couldn't read them".
+    /// </summary>
+    internal List<ScheduledJobInfo> ListJobsOrThrow()
+        => _backend.List()
+            .Select(Describe)
+            .OrderByDescending(job => job.IsLegacyWrapper)
+            .ThenBy(job => job.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     /// <summary>
     /// Replaces legacy cmd/batch actions without reading or executing their

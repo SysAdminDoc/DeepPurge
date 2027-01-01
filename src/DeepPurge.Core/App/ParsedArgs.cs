@@ -32,7 +32,7 @@ public sealed class ParsedArgs
     /// <summary>Boolean flags. Add new ones here with the command that reads them.</summary>
     internal static readonly HashSet<string> KnownFlags = new(StringComparer.OrdinalIgnoreCase)
     {
-        "all", "check-only", "clear", "delete", "dirs", "dry-run", "enable", "force", "json",
+        "all", "check-only", "clear", "delete", "dirs", "dry-run", "enable", "force", "include-rollback", "json",
         "legacy", "list", "old", "permanent", "preview", "recycle", "registry-only", "remnants",
         "secure", "silent", "uninstall",
     };
