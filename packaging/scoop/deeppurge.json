@@ -1,19 +1,13 @@
 {
   "$schema": "https://raw.githubusercontent.com/ScoopInstaller/Scoop/master/schema.json",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Safety-first Windows uninstaller and cleanup toolkit with a portable GUI and CLI.",
   "homepage": "https://github.com/SysAdminDoc/DeepPurge",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": [
-        "https://github.com/SysAdminDoc/DeepPurge/releases/download/v0.9.3/DeepPurge.exe#/DeepPurge.exe",
-        "https://github.com/SysAdminDoc/DeepPurge/releases/download/v0.9.3/DeepPurgeCli.exe#/DeepPurgeCli.exe"
-      ],
-      "hash": [
-        "E04570C7500674CFDA912C46EC177B319C7B08640F524D7B90614C6AA7B4FB09",
-        "EBFFFDD990D0575D4FD4B1FE7E9D0C48ADE19E42C624B41248CE756F671335E2"
-      ]
+      "url": "https://github.com/SysAdminDoc/DeepPurge/releases/download/v0.9.4/DeepPurge-v0.9.4-win-x64.zip",
+      "hash": "331505497B46F06CD833FEED599B245A3CF2A06D36B947E37CA1BD5E6DCD0F42"
     }
   },
   "bin": [
@@ -36,10 +30,7 @@
   "autoupdate": {
     "architecture": {
       "64bit": {
-        "url": [
-          "https://github.com/SysAdminDoc/DeepPurge/releases/download/v$version/DeepPurge.exe#/DeepPurge.exe",
-          "https://github.com/SysAdminDoc/DeepPurge/releases/download/v$version/DeepPurgeCli.exe#/DeepPurgeCli.exe"
-        ]
+        "url": "https://github.com/SysAdminDoc/DeepPurge/releases/download/v$version/DeepPurge-v$version-win-x64.zip"
       }
     },
     "hash": {

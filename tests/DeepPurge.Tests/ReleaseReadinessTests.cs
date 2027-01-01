@@ -5,8 +5,7 @@ namespace DeepPurge.Tests;
 
 public class ReleaseReadinessTests
 {
-    private const string GuiHash = "E04570C7500674CFDA912C46EC177B319C7B08640F524D7B90614C6AA7B4FB09";
-    private const string CliHash = "EBFFFDD990D0575D4FD4B1FE7E9D0C48ADE19E42C624B41248CE756F671335E2";
+    private const string ZipHash = "331505497B46F06CD833FEED599B245A3CF2A06D36B947E37CA1BD5E6DCD0F42";
 
     [Fact]
     public void Build_script_exposes_release_readiness_validation()
@@ -59,10 +58,10 @@ public class ReleaseReadinessTests
 
         using var doc = JsonDocument.Parse(scoop);
         var rootElement = doc.RootElement;
-        Assert.Equal("0.9.3", rootElement.GetProperty("version").GetString());
+        Assert.Equal("0.9.4", rootElement.GetProperty("version").GetString());
         var x64 = rootElement.GetProperty("architecture").GetProperty("64bit");
-        Assert.Equal(GuiHash, x64.GetProperty("hash")[0].GetString());
-        Assert.Equal(CliHash, x64.GetProperty("hash")[1].GetString());
+        Assert.Equal("https://github.com/SysAdminDoc/DeepPurge/releases/download/v0.9.4/DeepPurge-v0.9.4-win-x64.zip", x64.GetProperty("url").GetString());
+        Assert.Equal(ZipHash, x64.GetProperty("hash").GetString());
         Assert.Equal(
             "https://github.com/SysAdminDoc/DeepPurge/releases/download/v$version/SHA256SUMS.txt",
             rootElement.GetProperty("autoupdate").GetProperty("hash").GetProperty("url").GetString());

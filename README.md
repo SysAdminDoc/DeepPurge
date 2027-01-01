@@ -2,9 +2,9 @@
   <img src="docs/assets/brand/deeppurge-mark-256.png" width="124" alt="DeepPurge shield and recovery mark">
 </p>
 
-# DeepPurge v0.9.3
+# DeepPurge v0.9.4
 
-![Version](https://img.shields.io/badge/version-v0.9.3-19cbea) ![License](https://img.shields.io/badge/license-MIT-45dfa2) ![Platform](https://img.shields.io/badge/platform-Windows%2011%20%7C%2010%20LTSC-0b1739) ![Architecture](https://img.shields.io/badge/architecture-x64-6ea8fe) ![Interface](https://img.shields.io/badge/interfaces-GUI%20%7C%20CLI-8b5cf6)
+![Version](https://img.shields.io/badge/version-v0.9.4-19cbea) ![License](https://img.shields.io/badge/license-MIT-45dfa2) ![Platform](https://img.shields.io/badge/platform-Windows%2011%20%7C%2010%20LTSC-0b1739) ![Architecture](https://img.shields.io/badge/architecture-x64-6ea8fe) ![Interface](https://img.shields.io/badge/interfaces-GUI%20%7C%20CLI-8b5cf6)
 
 <p align="center">
   <a href="https://ko-fi.com/X8K126YVER">
@@ -20,7 +20,7 @@
 
 DeepPurge is a safety-first Windows uninstaller and cleanup toolkit. It inventories software, traces leftovers, scores system hygiene, and records recovery evidence before guarded changes. Everything runs locally.
 
-[Download the portable GUI](https://github.com/SysAdminDoc/DeepPurge/releases/latest/download/DeepPurge.exe) · [Download the CLI](https://github.com/SysAdminDoc/DeepPurge/releases/latest/download/DeepPurgeCli.exe) · [View the latest release](https://github.com/SysAdminDoc/DeepPurge/releases/latest)
+[Download DeepPurge (zip)](https://github.com/SysAdminDoc/DeepPurge/releases/download/v0.9.4/DeepPurge-v0.9.4-win-x64.zip) · [View the latest release](https://github.com/SysAdminDoc/DeepPurge/releases/latest)
 
 ![DeepPurge product overview](docs/assets/deeppurge-hero.png)
 
@@ -64,25 +64,26 @@ The GUI uses a `requireAdministrator` manifest because it presents system-wide i
 
 DeepPurge runs on 64-bit Windows 11, and on the Windows 10 LTSC and IoT editions that .NET 10 supports (21H2, 1809 and 1607). Other Windows 10 editions, 22H2 Home and Pro included, may work but aren't supported. There's no ARM64 build.
 
-It's portable. Download the two release files you need:
+It's portable. Download the zip and unzip everything in it into one folder:
 
 | File | Purpose |
 |---|---|
-| [`DeepPurge.exe`](https://github.com/SysAdminDoc/DeepPurge/releases/latest/download/DeepPurge.exe) | WPF desktop app. Run as administrator. |
-| [`DeepPurgeCli.exe`](https://github.com/SysAdminDoc/DeepPurge/releases/latest/download/DeepPurgeCli.exe) | Scriptable command line. Runs as the current user by default. |
-| [`SHA256SUMS.txt`](https://github.com/SysAdminDoc/DeepPurge/releases/latest/download/SHA256SUMS.txt) | Published SHA256 values for both executables. |
+| [`DeepPurge-v0.9.4-win-x64.zip`](https://github.com/SysAdminDoc/DeepPurge/releases/download/v0.9.4/DeepPurge-v0.9.4-win-x64.zip) | `DeepPurge.exe` (the WPF desktop app, run it as administrator), `DeepPurgeCli.exe` (the scriptable command line, which runs as the current user by default), their native DLLs and the third-party notices. |
+| [`SHA256SUMS.txt`](https://github.com/SysAdminDoc/DeepPurge/releases/download/v0.9.4/SHA256SUMS.txt) | Published SHA256 values for the zip and for every file inside it. |
+
+Keep the DLLs next to the two exes. Each exe checks them against the hashes it was built with and won't start if one is missing or changed. The release files aren't code-signed yet, so Windows SmartScreen may warn the first time you run them. Check the hashes below before you click through.
 
 DeepPurge is only published on this repository's [GitHub Releases](https://github.com/SysAdminDoc/DeepPurge/releases) page. No other website or domain belongs to the project, so treat a copy from anywhere else as untrusted. Lookalike download sites for cleanup tools have been handing out malware.
 
 To check a download, put it in the same folder as `SHA256SUMS.txt` and run this in PowerShell. It prints `True` when the file matches the published hash:
 
 ```powershell
-$file = 'DeepPurge.exe'
+$file = 'DeepPurge-v0.9.4-win-x64.zip'
 $expected = (Select-String -Path .\SHA256SUMS.txt -SimpleMatch "  $file").Line.Split(' ')[0]
 (Get-FileHash ".\$file" -Algorithm SHA256).Hash -eq $expected
 ```
 
-Set `$file` to `DeepPurgeCli.exe` to check the CLI.
+After unzipping, set `$file` to `DeepPurge.exe`, `DeepPurgeCli.exe` or any DLL to check that file too.
 
 To keep all state beside the binaries, create an empty `DeepPurge.portable` file in the same folder before launch.
 
