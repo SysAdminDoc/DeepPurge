@@ -98,6 +98,39 @@ public class RegistryDeletionTests : IDisposable
     }
 
     [Fact]
+    public void SnapshotKeyTree_keeps_a_copy_after_the_uninstaller_removes_its_key()
+    {
+        var subKey = $@"{TestRoot}\uninstall_{Guid.NewGuid():N}";
+        var fullPath = $@"HKCU\{subKey}";
+        using (var key = Registry.CurrentUser.CreateSubKey(subKey))
+        {
+            Assert.NotNull(key);
+            key.SetValue("DisplayName", "Fake App");
+        }
+
+        try
+        {
+            var result = RegistryDeletion.SnapshotKeyTree(fullPath, "uninstall-entry-snapshot", _backupStore);
+            Assert.Equal(RegistryDeletionStatus.Snapshotted, result.Status);
+            Assert.True(KeyExists(subKey));
+
+            // The fake uninstaller removes its own key.
+            Registry.CurrentUser.DeleteSubKeyTree(subKey);
+
+            AssertBackupExists(result);
+            // String values are stored as hex(1); the entry itself must be there.
+            Assert.Contains("\"DisplayName\"=hex(1):", File.ReadAllText(result.BackupPath!));
+            var restore = DeletionManifest.RestoreFromManifest(DateTime.UtcNow.Date);
+            Assert.Contains(restore.Details, d => d.Contains("Saved before the uninstaller ran") && d.Contains(subKey));
+            Assert.False(KeyExists(subKey));
+        }
+        finally
+        {
+            TryDeleteTestKey(subKey);
+        }
+    }
+
+    [Fact]
     public void DeleteKeyTree_backs_up_deletes_and_records_hkcu_key()
     {
         var subKey = $@"{TestRoot}\key_{Guid.NewGuid():N}";

@@ -22,7 +22,7 @@ public static class Log
     {
         try
         {
-            var path = Path.Combine(App.DataPaths.Logs, "deeppurge.log");
+            var path = App.DataPaths.InDataFolder(App.DataPaths.Logs, "deeppurge.log");
             lock (_lock)
             {
                 if (File.Exists(path) && new FileInfo(path).Length > MaxBytes)

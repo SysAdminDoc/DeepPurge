@@ -60,7 +60,7 @@ public static class CookieDomainCleaner
 
             if (!dryRun)
             {
-                backupPath = Path.Combine(DataPaths.Backups, Path.GetFileName(dbPath) + ".bak");
+                backupPath = DataPaths.InDataFolder(DataPaths.Backups, Path.GetFileName(dbPath) + ".bak");
                 File.Copy(dbPath, backupPath, overwrite: true);
             }
 

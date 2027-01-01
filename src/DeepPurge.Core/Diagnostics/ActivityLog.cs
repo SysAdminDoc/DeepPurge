@@ -14,7 +14,7 @@ public record ActivityEntry(
 public static class ActivityLog
 {
     private static readonly object _lock = new();
-    private static string FilePath => Path.Combine(DataPaths.Logs, "activity.jsonl");
+    private static string FilePath => DataPaths.InDataFolder(DataPaths.Logs, "activity.jsonl");
     private const int MaxEntries = 500;
 
     public static void Record(string operation, string summary, long bytesFreed = 0, int itemCount = 0, bool dryRun = false)

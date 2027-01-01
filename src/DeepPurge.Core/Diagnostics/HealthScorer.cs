@@ -36,7 +36,7 @@ public record HealthHistoryEntry(DateTime TimestampUtc, int OverallScore, string
 public static class HealthHistory
 {
     private static readonly object _lock = new();
-    private static string FilePath => Path.Combine(DataPaths.Logs, "health-history.jsonl");
+    private static string FilePath => DataPaths.InDataFolder(DataPaths.Logs, "health-history.jsonl");
     private const int MaxEntries = 90;
 
     public static void Record(HealthReport report)

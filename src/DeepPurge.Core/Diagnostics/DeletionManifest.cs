@@ -46,7 +46,7 @@ public static class DeletionManifest
 
     public static string CurrentManifestPath =>
         ManifestPathOverride.Value ??
-        System.IO.Path.Combine(DataPaths.Logs, $"deletions-{DateTime.UtcNow:yyyy-MM-dd}.jsonl");
+        DataPaths.InDataFolder(DataPaths.Logs, $"deletions-{DateTime.UtcNow:yyyy-MM-dd}.jsonl");
 
     internal static IDisposable UseManifestPathForTests(string path)
     {
@@ -157,6 +157,14 @@ public static class DeletionManifest
 
         foreach (var entry in entries)
         {
+            if (entry.Outcome.Equals("Snapshot", StringComparison.OrdinalIgnoreCase))
+            {
+                // A copy taken before an uninstaller ran. Putting it back would
+                // list a program that's gone, so it's reported, not restored.
+                details.Add($"Saved before the uninstaller ran (kept, not restored): {entry.Path}");
+                continue;
+            }
+
             if (entry.Type == "restore-point")
             {
                 // Not a deletion: which System Restore point covered an uninstall.

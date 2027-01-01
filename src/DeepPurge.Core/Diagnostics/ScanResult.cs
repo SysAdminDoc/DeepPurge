@@ -117,7 +117,7 @@ public sealed record ScanDiagnosticEntry(
 public static class ScanDiagnosticsLedger
 {
     private static readonly object Sync = new();
-    private static string FilePath => Path.Combine(DataPaths.Logs, "scan-diagnostics-" + DateTime.UtcNow.ToString("yyyy-MM-dd") + ".jsonl");
+    private static string FilePath => DataPaths.InDataFolder(DataPaths.Logs, "scan-diagnostics-" + DateTime.UtcNow.ToString("yyyy-MM-dd") + ".jsonl");
 
     internal static string UsePathForTests(string path)
     {

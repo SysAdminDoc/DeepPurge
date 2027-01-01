@@ -31,6 +31,40 @@ public class DataPathsTests
     }
 
     [Fact]
+    public void A_junction_planted_in_the_data_folder_is_refused()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "datapaths-tests", Guid.NewGuid().ToString("N"));
+        var target = Path.Combine(root, "elsewhere");
+        var backups = Path.Combine(root, "Backups");
+        Directory.CreateDirectory(target);
+        try
+        {
+            using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                       "cmd.exe", $"/d /c mklink /J \"{backups}\" \"{target}\"")
+                   { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!)
+            {
+                mklink.WaitForExit();
+                Assert.Equal(0, mklink.ExitCode);
+            }
+
+            var file = Path.Combine(backups, "Cookies.bak");
+            Assert.Throws<UnauthorizedAccessException>(() => DataPaths.ThrowIfLinked(file, root));
+            Assert.Throws<UnauthorizedAccessException>(() => DataPaths.ThrowIfLinked(backups, root));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(target));
+
+            // A plain folder beside it is fine.
+            var logs = Path.Combine(root, "Logs");
+            Directory.CreateDirectory(logs);
+            DataPaths.ThrowIfLinked(Path.Combine(logs, "activity.jsonl"), root);
+        }
+        finally
+        {
+            if (Directory.Exists(backups)) Directory.Delete(backups);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Settings_and_theme_files_are_paths_under_Config()
     {
         Assert.StartsWith(DataPaths.Config, DataPaths.ThemeFile);

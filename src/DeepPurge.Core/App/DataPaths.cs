@@ -65,8 +65,22 @@ public static class DataPaths
     public static string Cleaners  => Ensure(Path.Combine(Root, "Cleaners"));
     public static string Config    => Ensure(Path.Combine(Root, "Config"));
 
-    public static string ThemeFile    => Path.Combine(Config, "theme.txt");
-    public static string SettingsFile => Path.Combine(Config, "settings.json");
+    public static string ThemeFile    => InDataFolder(Config, "theme.txt");
+    public static string SettingsFile => InDataFolder(Config, "settings.json");
+
+    /// <summary>
+    /// A file path inside one of the data folders, refused when the file or
+    /// any folder between it and <see cref="Root"/> is a link or junction.
+    /// The elevated GUI writes here, and the desktop user owns this folder,
+    /// so a planted junction would otherwise turn each write into an
+    /// elevated write anywhere.
+    /// </summary>
+    public static string InDataFolder(string folder, string fileName)
+    {
+        var path = Path.Combine(folder, fileName);
+        ThrowIfLinked(path, Root);
+        return path;
+    }
 
     /// <summary>Create the portable marker next to the running exe.</summary>
     /// <exception cref="IOException">
@@ -150,7 +164,39 @@ public static class DataPaths
 
     private static string Ensure(string path)
     {
+        // Checked before and after creating, so CreateDirectory never walks a planted link.
+        ThrowIfLinked(path, Root);
         try { Directory.CreateDirectory(path); } catch { /* init-time fallback — Log may not be available yet */ }
+        ThrowIfLinked(path, Root);
         return path;
+    }
+
+    /// <summary>
+    /// Throws when <paramref name="path"/> or any folder from it up to and
+    /// including <paramref name="root"/> is a reparse point. Parts that don't
+    /// exist yet are skipped.
+    /// </summary>
+    internal static void ThrowIfLinked(string path, string root)
+    {
+        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
+        var current = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
+        var inside = current.Equals(fullRoot, StringComparison.OrdinalIgnoreCase) ||
+                     current.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        while (true)
+        {
+            if (IsReparsePoint(current))
+                throw new UnauthorizedAccessException(
+                    $"{current} is a link or junction inside DeepPurge's data folder, so DeepPurge won't write through it.");
+            if (!inside || current.Equals(fullRoot, StringComparison.OrdinalIgnoreCase)) return;
+            var parent = Path.GetDirectoryName(current);
+            if (parent is null) return;
+            current = parent;
+        }
+    }
+
+    private static bool IsReparsePoint(string path)
+    {
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }
     }
 }

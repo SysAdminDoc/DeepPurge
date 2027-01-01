@@ -21,7 +21,6 @@ public class UninstallEngine
 
     private readonly RegistryLeftoverScanner _registryScanner = new();
     private readonly FileLeftoverScanner _fileScanner = new();
-    private readonly BackupManager _backupManager = new();
 
     private static readonly HashSet<int> UninstallerSuccessCodes = new() { 0, 1641, 3010 };
     public static TimeSpan UninstallerTimeout { get; set; } = TimeSpan.FromMinutes(30);
@@ -106,7 +105,11 @@ public class UninstallEngine
                 StatusChanged?.Invoke(pendingPoint.Summary);
             }
 
-            _backupManager.BackupRegistryKey(program.RegistryPath);
+            // The admin-owned store keeps the Uninstall key from before the
+            // uninstaller ran; the per-user data folder never holds it.
+            var snapshot = RegistryDeletion.SnapshotKeyTree(program.RegistryPath, "uninstall-entry-snapshot");
+            if (snapshot.Status != RegistryDeletionStatus.Snapshotted)
+                StatusChanged?.Invoke($"Couldn't save the Uninstall entry first ({snapshot.Status}{(snapshot.ErrorMessage is { } why ? $": {why}" : "")}).");
             ProgressChanged?.Invoke(15);
 
             var nativePackageUninstaller = TryBuildNativePackageUninstaller(

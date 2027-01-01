@@ -17,6 +17,8 @@ public enum RegistryDeletionStatus
     BackupFailed,
     ManifestFailed,
     Failed,
+    /// <summary>Captured into the protected backup store; nothing was deleted.</summary>
+    Snapshotted,
 }
 
 public readonly record struct RegistryPathParts(
@@ -45,6 +47,53 @@ public readonly record struct RegistryDeletionResult(
 /// </summary>
 public static class RegistryDeletion
 {
+    /// <summary>
+    /// Saves a key tree into the administrator-owned backup store without
+    /// deleting anything, and records it in the deletion manifest. Used for
+    /// an Uninstall key before its uninstaller runs, since the uninstaller
+    /// usually removes the key before the leftover step sees it.
+    /// </summary>
+    public static RegistryDeletionResult SnapshotKeyTree(string registryPath, string operation)
+        => SnapshotKeyTree(registryPath, operation, RegistryBackupStore.Production);
+
+    internal static RegistryDeletionResult SnapshotKeyTree(
+        string registryPath,
+        string operation,
+        RegistryBackupStore backupStore)
+    {
+        if (!TryParseKeyPath(registryPath, out var target))
+            return Result(RegistryDeletionStatus.SkippedMalformedPath, registryPath);
+
+        try
+        {
+            var openStatus = RegistryNative.TryOpenForKeyDeletion(target, out var chain);
+            if (openStatus != RegistryOpenStatus.Opened)
+                return Result(MapOpenStatus(openStatus), target.CanonicalPath);
+
+            using (chain)
+            {
+                var snapshot = RegistryNative.CaptureTree(target, chain!.Target);
+                var artifact = backupStore.Create(snapshot);
+                if (artifact == null ||
+                    backupStore.RequiresTrustedAcl && !artifact.BackupAclTrusted)
+                    return Result(RegistryDeletionStatus.BackupFailed, target.CanonicalPath);
+
+                if (!DeletionManifest.RecordRegistryTransaction(target.CanonicalPath, operation, artifact, "Snapshot"))
+                    Log.Warn($"Saved {target.CanonicalPath}, but the deletion manifest didn't record it.");
+                return Result(
+                    RegistryDeletionStatus.Snapshotted,
+                    target.CanonicalPath,
+                    artifact.BackupPath,
+                    operationId: artifact.OperationId,
+                    backupSha256: artifact.BackupSha256);
+            }
+        }
+        catch (Exception ex)
+        {
+            return Result(RegistryDeletionStatus.Failed, target.CanonicalPath, errorMessage: ex.Message);
+        }
+    }
+
     public static RegistryDeletionResult DeleteKeyTree(
         string registryPath,
         string operation,
