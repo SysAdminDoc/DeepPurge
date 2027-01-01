@@ -1088,7 +1088,7 @@ if ($app) {{
         {
             var path = a.Positional.Count > 1 ? a.Positional[1] : null;
             if (string.IsNullOrWhiteSpace(path))
-                return Fail("usage: deeppurgecli cleaners approve <file.cleaner.json>");
+                return Fail("usage: deeppurgecli cleaners approve <file.cleaner.json|file.signatures.json>");
             try
             {
                 var sha = CleanerApprovals.Production.Approve(path);
@@ -1156,7 +1156,7 @@ if ($app) {{
                 return 0;
 
             default:
-                return Fail("usage: deeppurgecli cleaners [list|preview|run [--dry-run]|validate <file.cleaner.json>|approve <file.cleaner.json>|schema [--export file.json]]");
+                return Fail("usage: deeppurgecli cleaners [list|preview|run [--dry-run]|validate <file.cleaner.json>|approve <file.cleaner.json|file.signatures.json>|schema [--export file.json]]");
         }
     }
 

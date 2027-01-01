@@ -43,6 +43,9 @@ public sealed class CleanerApprovals
     /// </summary>
     public string Approve(string filePath)
     {
+        if (filePath.EndsWith(".signatures.json", StringComparison.OrdinalIgnoreCase))
+            return ApproveSignatures(filePath);
+
         var report = CleanerDefinitionRunner.ValidateFile(filePath);
         if (!report.IsValid)
             throw new InvalidOperationException(
@@ -58,5 +61,28 @@ public sealed class CleanerApprovals
             .ToList();
         _store.Write(approvals);
         return report.ContentSha256;
+    }
+
+    /// <summary>
+    /// Approves a leftover signature file (<c>*.signatures.json</c>) as it is
+    /// right now, so its matches count as leftover evidence.
+    /// </summary>
+    private string ApproveSignatures(string filePath)
+    {
+        var bytes = File.ReadAllBytes(filePath);
+        if (Data.LeftoverSignatureDb.Parse(bytes, out var reason) is null)
+            throw new InvalidOperationException($"{Path.GetFileName(filePath)} can't be approved: {reason}.");
+        if (_requireElevation && !UserIdentity.IsProcessElevated)
+            throw new InvalidOperationException("Approving a signature file needs an elevated DeepPurge.");
+
+        var full = Path.GetFullPath(filePath);
+        var sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        var approvals = (_store.Read() ?? new())
+            .Where(a => !a.Path.Equals(full, StringComparison.OrdinalIgnoreCase))
+            .Append(new CleanerApproval(full, sha256, DateTime.UtcNow))
+            .OrderBy(a => a.Path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        _store.Write(approvals);
+        return sha256;
     }
 }
