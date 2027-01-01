@@ -94,6 +94,58 @@ public sealed class Winapp2RunnerTests
     }
 
     [Fact]
+    public async Task Wildcard_folders_detect_and_clean_each_match_but_never_through_a_junction()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dp-w2-" + Guid.NewGuid().ToString("N"));
+        var outside = Path.Combine(Path.GetTempPath(), "dp-w2-out-" + Guid.NewGuid().ToString("N"));
+        var vendor = Path.Combine(root, "Vendor");
+        var link = Path.Combine(vendor, "App3");
+        try
+        {
+            foreach (var app in new[] { "App1", "App2" })
+            {
+                Directory.CreateDirectory(Path.Combine(vendor, app));
+                File.WriteAllText(Path.Combine(vendor, app, "a.log"), "x");
+                File.WriteAllText(Path.Combine(vendor, app, "a.keep.log"), "x");
+            }
+            Directory.CreateDirectory(Path.Combine(vendor, "Other"));
+            File.WriteAllText(Path.Combine(vendor, "Other", "a.log"), "x");
+            Directory.CreateDirectory(outside);
+            File.WriteAllText(Path.Combine(outside, "a.log"), "x");
+            SafetyGuardDeletionTests.CreateJunction(link, outside);
+
+            var detect = new Winapp2Entry { Section = "Detect" };
+            detect.DetectFile.Add($@"{vendor}\App*");
+            Assert.True(detect.IsApplicable());
+            var absent = new Winapp2Entry { Section = "Absent" };
+            absent.DetectFile.Add($@"{vendor}\Nope*");
+            Assert.False(absent.IsApplicable());
+
+            var entry = new Winapp2Entry { Section = "Fixture" };
+            entry.FileKeys.Add($@"{vendor}\App*|*.log");
+            entry.ExcludeKeys.Add($@"FILE|{Path.Combine(vendor, "App2")}\|a.keep.log");
+
+            var summary = await new Winapp2Runner().RunAsync(
+                new[] { entry }, new DeleteOptions(DryRun: true), ct: TestContext.Current.CancellationToken);
+
+            var previewed = summary.Results.Where(r => r.IsPreview).Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            Assert.Contains(Path.Combine(vendor, "App1", "a.log"), previewed);
+            Assert.Contains(Path.Combine(vendor, "App1", "a.keep.log"), previewed);
+            Assert.Contains(Path.Combine(vendor, "App2", "a.log"), previewed);
+            Assert.DoesNotContain(Path.Combine(vendor, "App2", "a.keep.log"), previewed);
+            Assert.DoesNotContain(Path.Combine(vendor, "Other", "a.log"), previewed);
+            Assert.DoesNotContain(previewed, p => p.StartsWith(link, StringComparison.OrdinalIgnoreCase) ||
+                                                  p.StartsWith(outside, StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            SafetyGuardDeletionTests.RemoveJunction(link);
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            if (Directory.Exists(outside)) Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Windows_logs_rule_never_touches_StartupInfo()
     {
         var entries = Winapp2Parser.Parse(new StringReader(UpstreamFixture));

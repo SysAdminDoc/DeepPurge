@@ -268,7 +268,7 @@ public class SafetyGuardDeletionTests : IDisposable
         Assert.Contains(txtOnly, f => f.EndsWith("a.txt"));
     }
 
-    private static void CreateJunction(string junctionPath, string targetPath)
+    internal static void CreateJunction(string junctionPath, string targetPath)
     {
         var commandInterpreter = Environment.GetEnvironmentVariable("ComSpec")
             ?? Path.Combine(
@@ -293,7 +293,7 @@ public class SafetyGuardDeletionTests : IDisposable
             $"mklink failed: {process.StandardError.ReadToEnd()}");
     }
 
-    private static void RemoveJunction(string junctionPath)
+    internal static void RemoveJunction(string junctionPath)
     {
         try
         {

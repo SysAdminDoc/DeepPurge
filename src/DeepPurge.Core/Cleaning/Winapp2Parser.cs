@@ -43,7 +43,7 @@ public class Winapp2Entry
         foreach (var f in DetectFile)
         {
             if (!Winapp2Paths.TryExpand(f, out var expanded, out _)) return false;
-            if (!File.Exists(expanded) && !Directory.Exists(expanded)) return false;
+            if (Winapp2Paths.MatchWildcardPath(expanded, lastMayBeFile: true, limit: 1).Count == 0) return false;
         }
         return true;
     }
@@ -317,14 +317,30 @@ public class Winapp2Runner
             return results;
         }
 
-        var dir = key.Directory;
-        if (!Directory.Exists(dir))
+        // A "*" in a folder part ("%LocalAppData%\Packages\Microsoft.Windows*")
+        // names every matching folder; each one is checked on its own.
+        var dirs = Winapp2Paths.MatchWildcardPath(key.Directory, lastMayBeFile: false);
+        if (dirs.Count == 0)
         {
             results.Add(DeletionExecutor.Skipped(
-                new DeletionRequest(dir, IsDirectory: true, Operation: "winapp2-file-key"),
+                new DeletionRequest(key.Directory, IsDirectory: true, Operation: "winapp2-file-key"),
                 "Missing."));
             return results;
         }
+
+        foreach (var dir in dirs)
+            results.AddRange(RunFileKeyIn(dir, key, exclusions, opt, ct));
+        return results;
+    }
+
+    private static List<DeletionResult> RunFileKeyIn(
+        string dir,
+        Winapp2FileKey key,
+        IReadOnlyList<Winapp2Exclusion> exclusions,
+        DeleteOptions opt,
+        CancellationToken ct)
+    {
+        var results = new List<DeletionResult>();
         if (!SafetyGuard.IsPathSafeToDelete(dir))
         {
             results.Add(DeletionExecutor.Skipped(
@@ -537,6 +553,68 @@ internal static class Winapp2Paths
     private static string ResolveLocalLowAppData() => UserContext.Current.LocalLowAppData;
 
     private static string ResolveDocuments() => UserContext.Current.Documents;
+
+    private static readonly char[] Wildcards = { '*', '?' };
+
+    /// <summary>
+    /// The existing folders (and, with <paramref name="lastMayBeFile"/>, files)
+    /// an expanded winapp2 path names when its parts hold <c>*</c> or <c>?</c>.
+    /// Each part is matched against one folder level, like Windows' own
+    /// patterns. From the first wildcard part on, reparse points are never
+    /// followed, so a junction can't lead a match somewhere else.
+    /// </summary>
+    public static List<string> MatchWildcardPath(string path, bool lastMayBeFile, int limit = 256)
+    {
+        if (path.IndexOfAny(Wildcards) < 0)
+            return Directory.Exists(path) || (lastMayBeFile && File.Exists(path))
+                ? new List<string> { path }
+                : new List<string>();
+
+        var root = Path.GetPathRoot(path);
+        if (string.IsNullOrEmpty(root) || root.IndexOfAny(Wildcards) >= 0) return new List<string>();
+        var parts = path[root.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+
+        var current = new List<string> { root };
+        var pastWildcard = false;
+        for (int i = 0; i < parts.Length && current.Count > 0; i++)
+        {
+            var part = parts[i];
+            var last = i == parts.Length - 1;
+            var wild = part.IndexOfAny(Wildcards) >= 0;
+            pastWildcard |= wild;
+            var pattern = wild ? GlobToRegex(part) : null;
+            var next = new List<string>();
+
+            foreach (var folder in current)
+            {
+                IEnumerable<string> candidates;
+                try
+                {
+                    candidates = pattern is null
+                        ? new[] { Path.Combine(folder, part) }
+                        : Directory.EnumerateDirectories(folder)
+                            .Concat(last && lastMayBeFile ? Directory.EnumerateFiles(folder) : Enumerable.Empty<string>())
+                            .Where(entry => pattern.IsMatch(Path.GetFileName(entry)));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                foreach (var candidate in candidates)
+                {
+                    var isFolder = Directory.Exists(candidate);
+                    if (!isFolder && !(last && lastMayBeFile && File.Exists(candidate))) continue;
+                    if (pastWildcard && SafetyGuard.IsReparsePoint(candidate)) continue;
+                    next.Add(candidate);
+                    if (next.Count >= limit) break;
+                }
+                if (next.Count >= limit) break;
+            }
+            current = next;
+        }
+        return current;
+    }
 
 
     /// <summary>Converts a winapp2 file or folder pattern to an anchored, case-insensitive regex.</summary>

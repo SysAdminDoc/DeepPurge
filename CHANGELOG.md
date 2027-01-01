@@ -13,6 +13,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- - winapp2 rules with a `*` in a folder name now work. `DetectFile=%LocalAppData%\Google\Chrome*` and FileKeys under folders like `%LocalAppData%\Packages\Microsoft.Windows*` used to look for a folder literally named with the asterisk, so the rule showed as not applicable and its files were skipped as missing. Each matching folder is now checked and cleaned on its own, with the same protections and the rule's exclusions, and a junction never leads a match somewhere else.
 - - The installed-programs scan now reads winget's whole package list. Output past 64 KB was cut off without warning, and winget pads every row to about 230 characters, so on a PC with a few hundred packages the last ones never got their winget details (on the test PC, 53 of 334).
 - - winget is now asked for its package list in English on winget 1.30.320 and later, so the list reads correctly on Windows set to another language. When winget fails, times out, prints nothing or prints headers DeepPurge can't read, the scan now says winget is unavailable instead of quietly showing no winget packages.
 - - CSV exports no longer let a program name, publisher or path run as a spreadsheet formula. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return now gets a leading apostrophe, so Excel and LibreOffice show it as text. Anything that can write an Uninstall registry entry controls those fields.
