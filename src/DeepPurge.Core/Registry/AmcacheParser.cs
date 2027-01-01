@@ -15,8 +15,14 @@ public static class AmcacheParser
     }
 
     public static List<AmcacheEntry> FindRemnants(ISet<string> installedNames)
+        => FilterRemnants(Parse(), installedNames);
+
+    /// <summary>
+    /// A remnant is an entry whose program is no longer installed under any
+    /// name that contains it, while its install path still exists on disk.
+    /// </summary>
+    internal static List<AmcacheEntry> FilterRemnants(IEnumerable<AmcacheEntry> all, ISet<string> installedNames)
     {
-        var all = Parse();
         return all.Where(e =>
             !string.IsNullOrEmpty(e.InstallPath) &&
             !string.IsNullOrEmpty(e.Name) &&
