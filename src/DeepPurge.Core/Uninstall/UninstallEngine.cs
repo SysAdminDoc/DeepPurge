@@ -141,14 +141,10 @@ public class UninstallEngine
                 StatusChanged?.Invoke($"Running {program.DisplayName} uninstaller...");
                 ProgressChanged?.Invoke(20);
 
-                // Prefer the curated silent-switch DB over the raw scanner
-                // heuristic — it handles more installer families correctly.
-                var uninstallCmd = silent
-                    ? SilentSwitchDatabase.ResolveSilentCommand(program)
-                    : program.UninstallString;
-
-                if (string.IsNullOrWhiteSpace(uninstallCmd))
-                    uninstallCmd = program.UninstallString;
+                var (uninstallCmd, runSilent) = ChooseUninstallCommand(program, silent);
+                if (silent && !runSilent && !string.IsNullOrWhiteSpace(uninstallCmd))
+                    StatusChanged?.Invoke(
+                        $"No silent switch is known for {program.DisplayName}; its uninstaller will open for you to finish.");
 
                 if (string.IsNullOrWhiteSpace(uninstallCmd))
                 {
@@ -178,7 +174,7 @@ public class UninstallEngine
                     if (!string.IsNullOrWhiteSpace(nativeError))
                         StatusChanged?.Invoke($"Package-manager uninstall skipped: {nativeError}");
 
-                    var (exitCode, output, error) = await RunUninstallerAsync(program, uninstallCmd, silent, ct);
+                    var (exitCode, output, error) = await RunUninstallerAsync(program, uninstallCmd, runSilent, ct);
                     result.ExitCode = exitCode;
                     result.Output = output;
                     result.ErrorOutput = error;
@@ -928,19 +924,28 @@ public class UninstallEngine
 
         if (program.HasUninstaller)
         {
-            var uninstallCmd = silent
-                ? SilentSwitchDatabase.ResolveSilentCommand(program)
-                : program.UninstallString;
-
-            if (string.IsNullOrWhiteSpace(uninstallCmd))
-                uninstallCmd = program.UninstallString;
-
-            return string.IsNullOrWhiteSpace(uninstallCmd)
-                ? "Dry-run: no uninstall command registered."
+            var (uninstallCmd, runsSilent) = ChooseUninstallCommand(program, silent);
+            if (string.IsNullOrWhiteSpace(uninstallCmd)) return "Dry-run: no uninstall command registered.";
+            return silent && !runsSilent
+                ? $"Dry-run: no silent switch is known, so the registered uninstaller would open for you to finish: {uninstallCmd}"
                 : $"Dry-run: would run registered uninstaller: {uninstallCmd}";
         }
 
         return "Dry-run: no uninstall command registered.";
+    }
+
+    /// <summary>
+    /// The command to run and whether it runs silently. When silent was asked
+    /// for but no silent form is known, the registered uninstaller runs once,
+    /// visibly, rather than with a guessed switch.
+    /// </summary>
+    internal static (string Command, bool Silent) ChooseUninstallCommand(InstalledProgram program, bool silent)
+    {
+        if (silent &&
+            SilentSwitchDatabase.TryResolveSilentCommand(program, out var quiet) &&
+            !string.IsNullOrWhiteSpace(quiet))
+            return (quiet, true);
+        return (program.UninstallString ?? "", false);
     }
 
     /// <summary>
@@ -955,7 +960,7 @@ public class UninstallEngine
     ///
     /// Handles:
     ///   - Quoted paths: `"C:\foo\unins.exe" /S`
-    ///   - MsiExec special-case (/I→/X rewrite happens in GetSilentUninstallCommand)
+    ///   - MsiExec, bare or by full path (/I→/X rewrite happens in SilentSwitchDatabase)
     ///   - Unquoted absolute paths with spaces: split at an existing executable
     ///
     /// Relative paths and shell command lines are rejected. The elevated
@@ -979,15 +984,12 @@ public class UninstallEngine
         }
 
         // MSI special case — always route through msiexec.exe so we can trust the path.
-        if (trimmed.StartsWith("MsiExec", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Contains("msiexec.exe", StringComparison.OrdinalIgnoreCase))
+        if (MsiCommandLine.TryParse(trimmed, out var msi))
         {
-            var args = System.Text.RegularExpressions.Regex.Replace(
-                trimmed, @"(?i)msiexec(\.exe)?\s*", "", System.Text.RegularExpressions.RegexOptions.None).Trim();
             return Tune(new ProcessStartInfo
             {
                 FileName = WindowsExecutableResolver.ResolveSystemHelper("msiexec.exe"),
-                Arguments = args,
+                Arguments = msi.Arguments,
             });
         }
 

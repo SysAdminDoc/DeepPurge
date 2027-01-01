@@ -261,7 +261,7 @@ public static class InstalledProgramScanner
     {
         var uninstall = program.UninstallString.ToLowerInvariant();
 
-        if (program.IsWindowsInstaller || uninstall.Contains("msiexec"))
+        if (program.IsWindowsInstaller || DeepPurge.Core.Uninstall.MsiCommandLine.TryParse(program.UninstallString, out _))
             return "MSI";
         if (uninstall.Contains("unins000") || uninstall.Contains("unins001"))
             return "InnoSetup";
@@ -275,29 +275,6 @@ public static class InstalledProgramScanner
             return "WiX";
 
         return "Unknown";
-    }
-
-    /// <summary>
-    /// Attempts to determine a silent uninstall command
-    /// </summary>
-    public static string GetSilentUninstallCommand(InstalledProgram program)
-    {
-        if (!string.IsNullOrEmpty(program.QuietUninstallString))
-            return program.QuietUninstallString;
-
-        var uninstall = program.UninstallString;
-        var type = DetectInstallerType(program);
-
-        return type switch
-        {
-            "MSI" => uninstall.Contains("/I") 
-                ? uninstall.Replace("/I", "/X") + " /qn /norestart"
-                : uninstall + " /qn /norestart",
-            "InnoSetup" => uninstall + " /VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
-            "NSIS" => uninstall + " /S",
-            "InstallShield" => uninstall + " -s",
-            _ => ""
-        };
     }
 
     public static void ComputeActualSizes(IList<InstalledProgram> programs)
