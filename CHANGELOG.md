@@ -13,6 +13,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- - Firefox add-ons are now read from the profile's installed add-on database (`extensions.json`) instead of the add-ons manager's metadata cache (`addons.json`). Sideloaded, policy-installed and unlisted add-ons, which the cache can miss, now show up for review. Firefox's own hidden built-ins stay out of the list, like in about:addons.
 - - A driver removal or restore that Windows finishes only after a restart (pnputil exit code 3010) is now reported as done, with a note to restart, instead of as a failure. Its rollback record is now correct too, so a driver removed that way can still be restored.
 - - Removing context menu entries, disabling a service, and deleting a scheduled task, autorun or browser extension no longer freeze the window while they run. The busy indicator now always clears when a large-file delete ends, even after an error. The empty-folder and large-file toasts now report what actually happened (deleted, skipped and failed counts, and "would delete" in Preview) instead of saying every selected folder was deleted.
 - - Editing a scheduled cleaning job no longer deletes it when Windows stores the new version wrong. DeepPurge used to remove the rejected registration and leave nothing behind. It now puts the job's previous settings back and says so in the error.

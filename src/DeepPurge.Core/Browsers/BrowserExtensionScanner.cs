@@ -293,35 +293,52 @@ public static class BrowserExtensionScanner
         catch (Exception ex) { Log.Warn($"Enumerating Firefox profile directories: {ex.Message}"); }
     }
 
+    /// <summary>
+    /// The profile's installed add-ons, from <c>extensions.json</c> (Firefox's
+    /// XPI database). <c>addons.json</c> is only the AddOns Manager's
+    /// metadata cache: sideloaded, policy-installed and unlisted add-ons can
+    /// be missing from it, so it only fills in details the database lacks.
+    /// </summary>
     internal static IReadOnlyList<BrowserExtension> ScanFirefoxProfile(string profileDir)
     {
         var extensions = new List<BrowserExtension>();
-        var addonsFile = Path.Combine(profileDir, "addons.json");
-        if (!File.Exists(addonsFile)) return extensions;
+        var databaseFile = Path.Combine(profileDir, "extensions.json");
+        if (!File.Exists(databaseFile)) return extensions;
 
         try
         {
-            var json = File.ReadAllText(addonsFile);
-            using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("addons", out var addons) ||
+            using var database = JsonDocument.Parse(File.ReadAllText(databaseFile));
+            using var cache = TryParseJson(Path.Combine(profileDir, "addons.json"));
+            var cached = IndexAddons(cache);
+            if (!database.RootElement.TryGetProperty("addons", out var addons) ||
                 addons.ValueKind != JsonValueKind.Array)
                 return extensions;
 
             foreach (var addon in addons.EnumerateArray())
             {
                 var id = GetJsonString(addon, "id") ?? "";
-                var name = GetJsonString(addon, "name") ?? id;
                 var type = GetJsonString(addon, "type") ?? "";
 
-                // Only include actual extensions, not themes or plugins.
+                // Only include actual extensions, not themes, dictionaries or language packs.
                 if (!type.Equals("extension", StringComparison.OrdinalIgnoreCase))
                     continue;
+                // Like about:addons: skip Firefox's own hidden add-ons (only privileged
+                // add-ons can be hidden) and copies shadowed by another install location.
+                if (GetJsonBool(addon, "hidden") ||
+                    addon.TryGetProperty("visible", out var visible) && visible.ValueKind == JsonValueKind.False)
+                    continue;
 
+                cached.TryGetValue(id, out var meta);
+                var locale = addon.TryGetProperty("defaultLocale", out var l) && l.ValueKind == JsonValueKind.Object
+                    ? l
+                    : default;
                 var location = GetJsonString(addon, "location") ?? "";
                 var isSystem =
                     GetJsonBool(addon, "isSystem") ||
                     GetJsonBool(addon, "isBuiltin") ||
-                    GetJsonBool(addon, "temporarilyInstalled");
+                    GetJsonBool(addon, "temporarilyInstalled") ||
+                    (meta.ValueKind == JsonValueKind.Object &&
+                     (GetJsonBool(meta, "isSystem") || GetJsonBool(meta, "isBuiltin")));
                 var resolution = ResolveFirefoxPackage(
                     profileDir,
                     id,
@@ -331,9 +348,9 @@ public static class BrowserExtensionScanner
                 var ffExt = new BrowserExtension
                 {
                     Id = id,
-                    Name = name,
-                    Version = GetJsonString(addon, "version") ?? "",
-                    Description = GetJsonString(addon, "description") ?? "",
+                    Name = FirstString(locale, meta, "name") ?? id,
+                    Version = GetJsonString(addon, "version") ?? FirstString(default, meta, "version") ?? "",
+                    Description = FirstString(locale, meta, "description") ?? "",
                     Browser = "Mozilla Firefox",
                     ProfileName = Path.GetFileName(profileDir),
                     ProfilePath = profileDir,
@@ -363,10 +380,45 @@ public static class BrowserExtensionScanner
         }
         catch (Exception ex)
         {
-            Log.Warn($"Parsing Firefox addons.json in {profileDir}: {ex.Message}");
+            Log.Warn($"Parsing Firefox extensions.json in {profileDir}: {ex.Message}");
         }
 
         return extensions;
+    }
+
+    private static JsonDocument? TryParseJson(string file)
+    {
+        try { return File.Exists(file) ? JsonDocument.Parse(File.ReadAllText(file)) : null; }
+        catch (Exception ex)
+        {
+            Log.Warn($"Ignoring unreadable Firefox metadata cache {file}: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static Dictionary<string, JsonElement> IndexAddons(JsonDocument? document)
+    {
+        var index = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        if (document is null ||
+            !document.RootElement.TryGetProperty("addons", out var addons) ||
+            addons.ValueKind != JsonValueKind.Array)
+            return index;
+        foreach (var addon in addons.EnumerateArray())
+        {
+            if (GetJsonString(addon, "id") is { Length: > 0 } id) index.TryAdd(id, addon);
+        }
+        return index;
+    }
+
+    private static string? FirstString(JsonElement first, JsonElement second, string property)
+    {
+        foreach (var element in new[] { first, second })
+        {
+            if (element.ValueKind == JsonValueKind.Object &&
+                GetJsonString(element, property) is { Length: > 0 } value)
+                return value;
+        }
+        return null;
     }
 
     public static bool RemoveExtension(BrowserExtension ext)

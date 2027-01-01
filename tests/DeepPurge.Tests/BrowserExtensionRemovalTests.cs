@@ -108,6 +108,32 @@ public sealed class BrowserExtensionRemovalTests : IDisposable
     }
 
     [Fact]
+    public void A_sideloaded_add_on_missing_from_the_metadata_cache_is_listed()
+    {
+        var profile = CreateProfile();
+        const string id = "sideloaded@example.test";
+        File.WriteAllText(Path.Combine(profile, "extensions", id + ".xpi"), "sideloaded fixture");
+        WriteAddon(profile, id);
+        // Firefox's own hidden built-in sits in the same database and stays out of the list.
+        var database = File.ReadAllText(Path.Combine(profile, "extensions.json"));
+        File.WriteAllText(
+            Path.Combine(profile, "extensions.json"),
+            database.Replace(
+                "\"addons\":[",
+                "\"addons\":[{\"id\":\"formautofill@mozilla.org\",\"type\":\"extension\",\"hidden\":true,\"location\":\"app-builtin-addons\"},"));
+        // The AddOns Manager cache only knows an add-on that is no longer installed.
+        File.WriteAllText(
+            Path.Combine(profile, "addons.json"),
+            """{"schema":6,"addons":[{"id":"uninstalled@example.test","name":"Gone","type":"extension"}]}""");
+
+        var extension = Assert.Single(BrowserExtensionScanner.ScanFirefoxProfile(profile));
+
+        Assert.Equal(id, extension.Id);
+        Assert.Equal("Fixture extension", extension.Name);
+        Assert.True(extension.IsRemovable, extension.RemovalReason);
+    }
+
+    [Fact]
     public void Stored_Package_Path_Drift_Aborts_Removal()
     {
         var profile = CreateProfile();
@@ -149,28 +175,30 @@ public sealed class BrowserExtensionRemovalTests : IDisposable
         return profile;
     }
 
+    /// <summary>Writes the add-on the way Firefox's XPI database (extensions.json) records it.</summary>
     private static void WriteAddon(
         string profile,
         string id,
         bool isSystem = false,
-        string location = "")
+        string location = "app-profile")
     {
         var addon = new Dictionary<string, object?>
         {
             ["id"] = id,
-            ["name"] = "Fixture extension",
             ["type"] = "extension",
             ["version"] = "1.0.0",
+            ["defaultLocale"] = new Dictionary<string, object?> { ["name"] = "Fixture extension" },
             ["active"] = true,
-            ["isSystem"] = isSystem,
-            ["location"] = location,
+            ["location"] = isSystem ? "app-system-addons" : location,
+            ["path"] = Path.Combine(profile, "extensions", id + ".xpi"),
         };
         var payload = JsonSerializer.Serialize(
             new Dictionary<string, object?>
             {
+                ["schemaVersion"] = 36,
                 ["addons"] = new[] { addon },
             });
-        File.WriteAllText(Path.Combine(profile, "addons.json"), payload);
+        File.WriteAllText(Path.Combine(profile, "extensions.json"), payload);
     }
 
     private static void AssertProfileSentinels(string profile)
