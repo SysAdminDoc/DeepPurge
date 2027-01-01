@@ -1475,6 +1475,16 @@ public partial class MainWindow : Window
         return DeepPurge.Core.Models.ScanMode.Moderate;
     }
 
+    private void OpenLicenseNotices_Click(object sender, RoutedEventArgs e)
+    {
+        // The release zip puts the notices beside the exes; a development
+        // build has none, so it gets the repo copy.
+        var local = Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt");
+        TryStart("explorer.exe", File.Exists(local)
+            ? $"\"{local}\""
+            : "\"https://github.com/SysAdminDoc/DeepPurge/blob/main/THIRD-PARTY-NOTICES.txt\"");
+    }
+
     private static void TryStart(string fileName, string? args = null)
     {
         try

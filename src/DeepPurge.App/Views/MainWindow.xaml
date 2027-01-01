@@ -2422,7 +2422,7 @@
                                 </Border>
 
                                 <Border Background="{DynamicResource Surface0Brush}" BorderBrush="{DynamicResource Surface1Brush}"
-                                        BorderThickness="1" CornerRadius="12" Padding="18">
+                                        BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,20">
                                     <StackPanel>
                                         <TextBlock Text="Updates" FontSize="15" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
@@ -2434,7 +2434,7 @@
                                 </Border>
 
                                 <Border Background="{DynamicResource Surface0Brush}" BorderBrush="{DynamicResource Surface1Brush}"
-                                        BorderThickness="1" CornerRadius="12" Padding="18">
+                                        BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,20">
                                     <StackPanel>
                                         <TextBlock Text="Support Bundle" FontSize="15" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
@@ -2444,6 +2444,19 @@
                                                    Foreground="{DynamicResource Subtext0Brush}" Margin="0,0,0,12" TextWrapping="Wrap"/>
                                         <Button Content="Export support bundle" Command="{Binding ExportSupportBundleCommand}"
                                                 Style="{DynamicResource AccentButton}" HorizontalAlignment="Left" Padding="24,10"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{DynamicResource Surface0Brush}" BorderBrush="{DynamicResource Surface1Brush}"
+                                        BorderThickness="1" CornerRadius="12" Padding="18">
+                                    <StackPanel>
+                                        <TextBlock Text="Licenses" FontSize="15" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                                        <TextBlock Text="DeepPurge is MIT licensed. It ships the .NET runtime, SQLite and a few open-source packages, each under its own license."
+                                                   FontSize="12" Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,12" TextWrapping="Wrap"/>
+                                        <Button Content="Third-party notices" Click="OpenLicenseNotices_Click"
+                                                Style="{DynamicResource GhostButton}" HorizontalAlignment="Left" Padding="24,10"
+                                                AutomationProperties.HelpText="Opens THIRD-PARTY-NOTICES.txt from the DeepPurge folder, or the copy on GitHub when it isn't there."/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

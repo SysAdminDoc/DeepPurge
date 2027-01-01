@@ -967,6 +967,78 @@ function Publish-WithNativeManifest {
     return @{ Dir = $finalDir; Natives = $natives }
 }
 
+# The committed notices name every package the two exes ship. The copy in the
+# release also carries the notice files bundled in those exact packages and in
+# the runtime packs, so it always matches what shipped. A lockfile package the
+# committed file doesn't name stops the build.
+function Write-ThirdPartyNotices {
+    $sourcePath = Join-Path $ProjectRoot "THIRD-PARTY-NOTICES.txt"
+    if (-not (Test-Path -LiteralPath $sourcePath)) { throw "THIRD-PARTY-NOTICES.txt is missing from the repo root." }
+    $notices = [IO.File]::ReadAllText($sourcePath)
+    $missing = [System.Collections.Generic.List[string]]::new()
+    $sources = [System.Collections.Generic.List[object]]::new()
+    foreach ($project in @($AppProject, $CliProject)) {
+        $projectDir = Split-Path -Parent $project
+        $lock = Get-Content -Raw -LiteralPath (Join-Path $projectDir "packages.lock.json") | ConvertFrom-Json
+        $assets = Get-Content -Raw -LiteralPath (Join-Path $projectDir "obj\project.assets.json") | ConvertFrom-Json
+        $packagesRoot = $assets.project.restore.packagesPath
+        foreach ($framework in $lock.dependencies.PSObject.Properties) {
+            foreach ($dep in $framework.Value.PSObject.Properties) {
+                if ($dep.Value.type -eq "Project" -or -not $dep.Value.resolved) { continue }
+                $label = "$($dep.Name) $($dep.Value.resolved)"
+                if ($notices -notmatch "(?m)^$([regex]::Escape($label)) \|") { $missing.Add($label) }
+                $sources.Add(@{ Label = $label; Dir = Join-Path $packagesRoot "$($dep.Name.ToLowerInvariant())\$($dep.Value.resolved)"; Required = $false })
+            }
+        }
+        $downloads = @($assets.project.frameworks.PSObject.Properties | ForEach-Object { $_.Value.downloadDependencies })
+        foreach ($pack in @("Microsoft.NETCore.App.Runtime.win-x64", "Microsoft.WindowsDesktop.App.Runtime.win-x64")) {
+            $dependency = $downloads | Where-Object { $_.name -eq $pack } | Select-Object -First 1
+            if (-not $dependency) { continue }
+            $packVersion = (($dependency.version -replace '[\[\]\s]', '') -split ',')[0]
+            $sources.Add(@{
+                Label = "$pack $packVersion"
+                Dir = Join-Path $packagesRoot "$($pack.ToLowerInvariant())\$packVersion"
+                Required = $pack -like "Microsoft.NETCore.App.*"
+            })
+        }
+    }
+    if ($missing.Count -gt 0) {
+        throw "THIRD-PARTY-NOTICES.txt doesn't list: $(($missing | Sort-Object -Unique) -join ', ')"
+    }
+
+    # Many packages ship the same runtime notices file; print each text once.
+    $bundled = [ordered]@{}
+    foreach ($source in $sources) {
+        $files = @()
+        if (Test-Path -LiteralPath $source.Dir) {
+            $files = @(Get-ChildItem -LiteralPath $source.Dir -File |
+                Where-Object { $_.Name -match '^(THIRD-PARTY-NOTICES|ThirdPartyNotices)\.txt$' })
+        }
+        if ($files.Count -eq 0 -and $source.Required) {
+            throw "$($source.Label) has no THIRD-PARTY-NOTICES.TXT in $($source.Dir)"
+        }
+        foreach ($file in $files) {
+            $hash = Get-FileSha256Hex $file.FullName
+            if (-not $bundled.Contains($hash)) {
+                $bundled[$hash] = @{ Labels = [System.Collections.Generic.List[string]]::new(); Text = [IO.File]::ReadAllText($file.FullName) }
+            }
+            if (-not $bundled[$hash].Labels.Contains($source.Label)) { $bundled[$hash].Labels.Add($source.Label) }
+        }
+    }
+
+    $builder = [System.Text.StringBuilder]::new($notices.TrimEnd())
+    foreach ($entry in $bundled.Values) {
+        $heading = "Notices carried by $($entry.Labels -join ', ')"
+        [void]$builder.Append("`n`n`n$heading`n$('=' * [Math]::Min(80, $heading.Length))`n`n")
+        [void]$builder.Append(($entry.Text -replace "`r`n", "`n").TrimEnd())
+    }
+    [void]$builder.Append("`n")
+    $outPath = Join-Path $BuildDir "THIRD-PARTY-NOTICES.txt"
+    [IO.File]::WriteAllText($outPath, $builder.ToString(), [System.Text.UTF8Encoding]::new($false))
+    Write-Host "  [OK] THIRD-PARTY-NOTICES.txt covers every shipped package ($($bundled.Count) bundled notice file(s) appended)" -ForegroundColor Green
+    return $outPath
+}
+
 function Invoke-OptionalSigning {
     param([Parameter(Mandatory=$true)][string]$Path)
     if (-not $Sign) { return }
@@ -1015,9 +1087,18 @@ foreach ($stage in @($cliStage, $guiStage)) {
 }
 Remove-Item $StageDir -Recurse -Force
 
+try { $noticesPath = Write-ThirdPartyNotices }
+catch {
+    Write-Host "  [ERROR] $_" -ForegroundColor Red
+    Read-Host "  Press Enter to exit"
+    exit 1
+}
+
 $releaseVersion = Get-CsprojVersion $AppProject "src/DeepPurge.App/DeepPurge.App.csproj:Version"
 $zipPath = Join-Path $BuildDir "DeepPurge-v$releaseVersion-win-x64.zip"
-$payload = @(Get-ChildItem $BuildDir -File | Where-Object { $_.Extension -in ".exe", ".dll" } | Sort-Object Name)
+$payload = @(Get-ChildItem $BuildDir -File |
+    Where-Object { $_.Extension -in ".exe", ".dll" -or $_.FullName -eq $noticesPath } |
+    Sort-Object Name)
 Compress-Archive -Path $payload.FullName -DestinationPath $zipPath -CompressionLevel Optimal -Force
 
 # ── Verify Output ──────────────────────────────────────────────

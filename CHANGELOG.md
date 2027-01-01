@@ -6,6 +6,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Changed
 
+- Releases now include THIRD-PARTY-NOTICES.txt with the license of every package the two exes carry (the .NET runtime, SQLite and the SQLitePCLRaw and Community Toolkit packages), plus the notices those packages bring for code they include. About has a button that opens it.
 - DeepPurge now builds with the .NET 10.0.405 SDK, so both executables bundle runtime 10.0.16 instead of 10.0.10. That brings in every security fix Microsoft has shipped for .NET 10 since October 2026, the WPF and System.Text.Json ones included.
 - The bundled SQLite engine is now 3.55.0 (it was 3.53.4), which brings the fixes for six CVEs in crafted database files. Browser cookie databases are now opened with SQLite's hardening for files from somewhere else (defensive mode on, untrusted schema off, cell size checks on, no memory mapping). A damaged database is reported and left untouched instead of being edited.
 

@@ -206,4 +206,4 @@ dotnet build tools\DeepPurge.Capture\DeepPurge.Capture.csproj -c Release -r win-
 - [Security policy](SECURITY.md)
 - [Changelog](CHANGELOG.md)
 
-DeepPurge is released under the [MIT License](LICENSE).
+DeepPurge is released under the [MIT License](LICENSE). The .NET runtime, SQLite and the other packages it ships keep their own licenses, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The release zip carries a copy beside the exes.
