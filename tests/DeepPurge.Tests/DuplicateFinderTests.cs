@@ -51,6 +51,52 @@ public class DuplicateFinderTests : IDisposable
     }
 
     [Fact]
+    public async Task Cloud_only_files_are_never_read_and_are_listed()
+    {
+        var payload = new byte[12 * 1024];
+        new Random(91).NextBytes(payload);
+        var a = Write("a.bin", payload);
+        var b = Write("b.bin", payload);
+        var cloud = Path.GetFullPath(Write("OneDrive/c.bin", payload));
+        const FileAttributes recallOnDataAccess = (FileAttributes)0x00400000;
+        var finder = new DuplicateFinder(path =>
+            path.Equals(cloud, StringComparison.OrdinalIgnoreCase)
+                ? FileAttributes.Archive | recallOnDataAccess
+                : File.GetAttributes(path));
+
+        var group = Assert.Single(await finder.FindAsync(new[] { _root }, minBytes: 0));
+
+        Assert.Equal(new[] { a, b }.Order(), group.Paths.Order());
+        Assert.Equal(new[] { cloud }, finder.CloudOnlySkipped);
+    }
+
+    [Fact]
+    public async Task A_copy_that_went_cloud_only_after_the_scan_is_refused_not_downloaded()
+    {
+        var payload = new byte[12 * 1024];
+        new Random(92).NextBytes(payload);
+        var keeper = Write("a.bin", payload);
+        var victim = Write("b.bin", payload);
+        var freedUpSpace = false;
+        var finder = new DuplicateFinder(path =>
+            freedUpSpace && path.Equals(victim, StringComparison.OrdinalIgnoreCase)
+                ? FileAttributes.Offline
+                : File.GetAttributes(path));
+        var group = Assert.Single(await finder.FindAsync(new[] { _root }, minBytes: 0));
+        group.KeeperPath = keeper;
+
+        freedUpSpace = true;
+        var summary = finder.DeleteDuplicatesDetailed(
+            new[] { group },
+            new DeleteOptions(UseRecycleBin: false),
+            new DuplicateKeeperPolicy());
+
+        Assert.Equal(0, summary.ItemsDeleted);
+        Assert.Contains(summary.SkippedReasons, r => r.Contains("only in the cloud"));
+        Assert.True(File.Exists(victim));
+    }
+
+    [Fact]
     public async Task Same_size_different_content_is_not_a_duplicate()
     {
         // Identical size, different content — head hash must separate them.

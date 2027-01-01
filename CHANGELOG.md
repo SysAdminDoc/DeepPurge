@@ -17,6 +17,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- Duplicate scans no longer download OneDrive and other cloud-only files. Files whose data isn't on the disk are left unread and listed as not checked (the CLI prints them, the app puts the count in the summary and the paths in the log), and a copy that went cloud-only after the scan is refused at delete time instead of being pulled down to check it.
 - Install traces are now kept in an administrator-only folder under ProgramData, and only those can drive a replay. A trace in your profile folder (where any program you run can edit it, older traces included) is shown for review only; trace the install again to replay it.
 - Removing MuiCache leftovers and other per-user class entries works again. They were always skipped as a registry link, so the rows stayed after every cleanup.
 - Restoring a deleted file type or shell entry that belonged to one user no longer brings it back for every user. Keys under HKEY_CLASSES_ROOT are now backed up and removed from the hive they really live in (the user's own classes or the machine's), and each backup restores to that same place.

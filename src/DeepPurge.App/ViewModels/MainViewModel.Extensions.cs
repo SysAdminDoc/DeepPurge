@@ -151,11 +151,17 @@ public partial class MainViewModel
             var roots = new[] { Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) };
             var finder = new DuplicateFinder();
             var groups = await finder.FindAsync(roots, progress: new Progress<string>(s => StatusText = s));
+            var cloudOnly = finder.CloudOnlySkipped;
+            foreach (var path in cloudOnly.Take(200))
+                Log.Info($"Duplicate scan: not checked (cloud-only): {path}");
             _dispatcher.Invoke(() =>
             {
                 DuplicateGroups.Clear();
                 foreach (var g in groups) DuplicateGroups.Add(g);
-                DuplicateSummary = $"{groups.Count} groups, {FormatSize(groups.Sum(g => g.WastedBytes))} reclaimable";
+                DuplicateSummary = $"{groups.Count} groups, {FormatSize(groups.Sum(g => g.WastedBytes))} reclaimable" +
+                                   (cloudOnly.Count > 0
+                                       ? $"; {cloudOnly.Count} cloud-only file(s) not checked, so nothing was downloaded (listed in the log)"
+                                       : "");
                 StatusText = DuplicateSummary;
             });
         }

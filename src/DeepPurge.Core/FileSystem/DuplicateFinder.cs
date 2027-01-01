@@ -142,6 +142,42 @@ public class DuplicateFinder
     private static string CachePath => Path.Combine(DataPaths.Root, "hash-cache.json");
     private ConcurrentDictionary<string, HashCacheEntry> _cache = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS, FILE_ATTRIBUTE_RECALL_ON_OPEN and
+    /// OFFLINE: the file's data isn't on this disk (a OneDrive or other cloud
+    /// placeholder), so reading it would download it. Windows hides the reparse
+    /// attribute on these placeholders from ordinary apps, so only these show.
+    /// </summary>
+    private const FileAttributes CloudOnlyAttributes =
+        (FileAttributes)0x00400000 | (FileAttributes)0x00040000 | FileAttributes.Offline;
+
+    private readonly Func<string, FileAttributes> _readAttributes;
+    private readonly ConcurrentDictionary<string, byte> _cloudOnly = new(StringComparer.OrdinalIgnoreCase);
+
+    public DuplicateFinder()
+        : this(File.GetAttributes)
+    {
+    }
+
+    internal DuplicateFinder(Func<string, FileAttributes> readAttributes)
+    {
+        _readAttributes = readAttributes;
+    }
+
+    /// <summary>Files the last scan left unread because their data is only in the cloud.</summary>
+    public IReadOnlyList<string> CloudOnlySkipped
+        => _cloudOnly.Keys.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+
+    private bool SkipIfCloudOnly(string path)
+    {
+        FileAttributes attributes;
+        try { attributes = _readAttributes(path); }
+        catch { return false; }
+        if ((attributes & CloudOnlyAttributes) == 0) return false;
+        _cloudOnly.TryAdd(path, 0);
+        return true;
+    }
+
     public async Task<List<DuplicateGroup>> FindAsync(
         IEnumerable<string> roots,
         long minBytes = MinFileBytes,
@@ -149,6 +185,7 @@ public class DuplicateFinder
         CancellationToken ct = default)
     {
         LoadCache();
+        _cloudOnly.Clear();
         var bySize = await Task.Run(() => GroupBySize(roots, minBytes, progress, ct), ct);
         progress?.Report($"Stage 1: {bySize.Count} size-collision groups");
 
@@ -437,7 +474,7 @@ public class DuplicateFinder
             .First();
     }
 
-    private static bool TryCaptureGroup(
+    private bool TryCaptureGroup(
         IReadOnlyList<string> paths,
         DuplicateGroup group,
         out Dictionary<string, DuplicateFileIdentity> identities,
@@ -497,7 +534,7 @@ public class DuplicateFinder
         return identities;
     }
 
-    private static bool TryValidateGroup(
+    private bool TryValidateGroup(
         IEnumerable<string> paths,
         IReadOnlyDictionary<string, DuplicateFileIdentity> expected,
         out string reason)
@@ -519,7 +556,7 @@ public class DuplicateFinder
         return true;
     }
 
-    private static bool TryReadFullIdentity(
+    private bool TryReadFullIdentity(
         string path,
         out DuplicateFileIdentity identity,
         out string reason)
@@ -536,6 +573,11 @@ public class DuplicateFinder
             if (SafetyGuard.IsReparsePoint(path))
             {
                 reason = "Duplicate candidate became a reparse point.";
+                return false;
+            }
+            if (SkipIfCloudOnly(path))
+            {
+                reason = "Duplicate candidate is only in the cloud now; checking it would download it.";
                 return false;
             }
 
@@ -668,6 +710,7 @@ public class DuplicateFinder
 
     private async Task<ulong?> HashHeadAsync(string path, CancellationToken ct)
     {
+        if (SkipIfCloudOnly(path)) return null;
         if (TryGetCachedHead(path, out var cached)) return cached;
         byte[]? rented = null;
         try
@@ -700,6 +743,7 @@ public class DuplicateFinder
 
     private async Task<ulong?> HashFullAsync(string path, CancellationToken ct)
     {
+        if (SkipIfCloudOnly(path)) return null;
         if (TryGetCachedFull(path, out var cached)) return cached;
         const int BufferBytes = 256 * 1024;
         byte[]? rented = null;
@@ -776,6 +820,7 @@ public class DuplicateFinder
         CancellationToken ct = default)
     {
         LoadCache();
+        _cloudOnly.Clear();
         var dirs = new List<(string Path, long Size, int FileCount, string Fingerprint)>();
 
         int scanned = 0;
@@ -824,6 +869,7 @@ public class DuplicateFinder
             foreach (var file in SafeEnumerate(dir, ct))
             {
                 ct.ThrowIfCancellationRequested();
+                if (SkipIfCloudOnly(file)) return null;
                 var relativePath = Path.GetRelativePath(dir, file);
                 long size;
                 try { size = new FileInfo(file).Length; }

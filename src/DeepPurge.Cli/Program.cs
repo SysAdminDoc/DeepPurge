@@ -724,6 +724,7 @@ public static class Program
                 foreach (var p in g.Paths) Console.WriteLine($"  {p}");
             }
             Console.WriteLine($"# {dirGroups.Count} duplicate directory groups, {FormatBytes(dirGroups.Sum(g => g.WastedBytes))} reclaimable");
+            PrintCloudOnly(finder);
             return 0;
         }
 
@@ -772,7 +773,16 @@ public static class Program
             foreach (var p in g.Paths) Console.WriteLine($"  {p}");
         }
         Console.WriteLine($"# {groups.Count} duplicate groups, {FormatBytes(groups.Sum(g => g.WastedBytes))} reclaimable");
+        PrintCloudOnly(finder);
         return 0;
+    }
+
+    private static void PrintCloudOnly(DuplicateFinder finder)
+    {
+        var cloudOnly = finder.CloudOnlySkipped;
+        if (cloudOnly.Count == 0) return;
+        Console.WriteLine($"# {cloudOnly.Count} cloud-only file(s) not checked, so nothing was downloaded:");
+        foreach (var path in cloudOnly) Console.WriteLine($"  not checked (cloud-only): {path}");
     }
 
     private static async Task<int> CmdSnapshotAsync(ParsedArgs a, CancellationToken ct)
