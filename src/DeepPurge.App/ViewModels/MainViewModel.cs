@@ -645,10 +645,14 @@ public partial class MainViewModel : ObservableObject
         finally { IsBusy = false; }
     }
 
-    public async Task DeleteEmptyFoldersAsync(IEnumerable<EmptyFolderInfo> selected)
+    /// <summary>
+    /// Deletes the selected empty folders off the UI thread and drops the
+    /// confirmed ones from the list. The caller reports the summary.
+    /// </summary>
+    public async Task<DeleteSummary> DeleteEmptyFoldersAsync(IEnumerable<EmptyFolderInfo> selected)
     {
         var list = selected.ToList();
-        IsBusy = true; StatusText = "Deleting empty folders...";
+        IsBusy = true; StatusText = $"Deleting {list.Count} empty folders...";
         try
         {
             var options = new DeleteOptions(
@@ -660,15 +664,22 @@ public partial class MainViewModel : ObservableObject
                 options,
                 progress: null,
                 ct: default));
-            for (var i = 0; i < list.Count && i < summary.Results.Count; i++)
+            var confirmed = new HashSet<EmptyFolderInfo>(
+                list.Where((_, i) => i < summary.Results.Count && summary.Results[i].IsConfirmed));
+            // Each Remove searches the list and updates the grid, so when most
+            // of the list went, a reset plus re-adding the rest is cheaper.
+            if (confirmed.Count > EmptyFolders.Count / 2)
             {
-                if (summary.Results[i].IsConfirmed)
-                    EmptyFolders.Remove(list[i]);
+                var keep = EmptyFolders.Where(f => !confirmed.Contains(f)).ToList();
+                EmptyFolders.Clear();
+                foreach (var folder in keep) EmptyFolders.Add(folder);
+            }
+            else
+            {
+                foreach (var folder in confirmed) EmptyFolders.Remove(folder);
             }
             EmptyFoldersBadge = EmptyFolders.Count > 0 ? EmptyFolders.Count.ToString() : "";
-            StatusText = $"{(options.DryRun ? "Would delete" : "Deleted")} " +
-                         $"{summary.ItemsDeleted} empty folders" +
-                         (summary.ItemsSkipped > 0 ? $" ({summary.ItemsSkipped} skipped)" : "");
+            return summary;
         }
         finally { IsBusy = false; }
     }

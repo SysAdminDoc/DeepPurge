@@ -285,6 +285,37 @@ public partial class MainWindow : Window
         return false;
     }
 
+    /// <summary>
+    /// Toasts a deletion batch from what the executor reports, not from what
+    /// was selected: deleted (or, in Preview, would delete), skipped, failed.
+    /// </summary>
+    private void ReportDeletions(DeleteSummary summary, string noun)
+    {
+        var done = summary.DryRun ? summary.ItemsPreviewed : summary.ItemsConfirmed;
+        var failed = summary.ItemsFailed + summary.ItemsCancelled;
+        var skipped = summary.ItemsSkipped - failed;
+        var notes = new List<string>();
+        if (skipped > 0) notes.Add($"{skipped} skipped");
+        if (failed > 0) notes.Add($"{failed} failed");
+        var tail = notes.Count > 0 ? $" ({string.Join(", ", notes)})" : "";
+        _vm.StatusText = summary.DryRun
+            ? $"Preview: would delete {done} {noun}{tail}. Nothing was changed."
+            : $"Deleted {done} {noun}{tail}";
+        ShowToast(_vm.StatusText, isError: failed > 0 && done == 0, isWarning: notes.Count > 0);
+    }
+
+    /// <summary>
+    /// Runs blocking work (registry, SCM, Task Scheduler, file system) off
+    /// the UI thread, with IsBusy held until it ends however it ends.
+    /// </summary>
+    private async Task<T> RunBusyAsync<T>(string status, Func<T> work)
+    {
+        _vm.IsBusy = true;
+        _vm.StatusText = status;
+        try { return await Task.Run(work); }
+        finally { _vm.IsBusy = false; }
+    }
+
     /// <summary>Stops an action Preview can't simulate, and says so.</summary>
     private bool BlockedByPreview(string action)
     {
@@ -1075,8 +1106,8 @@ public partial class MainWindow : Window
             .ToList();
         if (selected.Count == 0) { WarnStatus("Select at least one empty folder to delete."); return; }
 
-        await _vm.DeleteEmptyFoldersAsync(selected);
-        ShowToast($"Deleted {selected.Count} empty folders");
+        try { ReportDeletions(await _vm.DeleteEmptyFoldersAsync(selected), "empty folders"); }
+        catch (Exception ex) { ShowToast($"Empty folder delete error: {ex.Message}", isError: true); }
     }
 
     private async void ScanDisk_Click(object sender, RoutedEventArgs e) => await _vm.ScanDiskAsync();
@@ -1085,39 +1116,44 @@ public partial class MainWindow : Window
     {
         var selected = _vm.LargeFiles.Where(f => f.IsSelected).ToList();
         if (selected.Count == 0) { WarnStatus("Select at least one large file to delete."); return; }
-        _vm.IsBusy = true;
-        _vm.StatusText = $"Deleting {selected.Count} files...";
         var options = new DeleteOptions(
             DryRun: _vm.DryRunEnabled,
             SecureDelete: _vm.SecureDeleteEnabled,
             UseRecycleBin: !_vm.SecureDeleteEnabled);
-        var batch = await Task.Run(() => new DeletionExecutor().Execute(
-            selected.Select(f => new DeletionRequest(
-                f.Path,
-                ExpectedSizeBytes: f.SizeBytes,
-                Operation: "large-file-clean")),
-            options));
-        for (var i = 0; i < selected.Count && i < batch.Results.Count; i++)
+        try
         {
-            if (batch.Results[i].IsConfirmed)
-                _vm.LargeFiles.Remove(selected[i]);
+            var batch = await RunBusyAsync($"Deleting {selected.Count} files...", () => new DeletionExecutor().Execute(
+                selected.Select(f => new DeletionRequest(
+                    f.Path,
+                    ExpectedSizeBytes: f.SizeBytes,
+                    Operation: "large-file-clean")),
+                options));
+            for (var i = 0; i < selected.Count && i < batch.Results.Count; i++)
+            {
+                if (batch.Results[i].IsConfirmed)
+                    _vm.LargeFiles.Remove(selected[i]);
+            }
+            ReportDeletions(batch.Summary, "files");
         }
-        _vm.IsBusy = false;
-        var verb = options.DryRun ? "Would delete" : "Deleted";
-        ShowToast($"{verb} {batch.Summary.ItemsDeleted} files" +
-                  (batch.Summary.ItemsSkipped > 0
-                      ? $" ({batch.Summary.ItemsSkipped} skipped)"
-                      : ""));
+        catch (Exception ex) { ShowToast($"Large file delete error: {ex.Message}", isError: true); }
     }
 
     private async void ScanContextMenu_Click(object sender, RoutedEventArgs e) => await _vm.ScanContextMenuAsync();
 
-    private void RemoveContextMenu_Click(object sender, RoutedEventArgs e)
+    private async void RemoveContextMenu_Click(object sender, RoutedEventArgs e)
     {
         var selected = _vm.ContextMenuEntries.Where(c => c.IsSelected).ToList();
         if (selected.Count == 0) { WarnStatus("Select at least one context menu entry to remove."); return; }
-        var results = ContextMenuCleaner.RemoveOrphanedEntriesDetailed(selected, dryRun: _vm.DryRunEnabled);
-        if (_vm.DryRunEnabled)
+        var preview = _vm.DryRunEnabled;
+        IReadOnlyList<AdministrativeMutationResult> results;
+        try
+        {
+            results = await RunBusyAsync(
+                $"Removing {selected.Count} context menu entr{(selected.Count == 1 ? "y" : "ies")}...",
+                () => ContextMenuCleaner.RemoveOrphanedEntriesDetailed(selected, dryRun: preview));
+        }
+        catch (Exception ex) { ShowToast($"Context menu removal error: {ex.Message}", isError: true); return; }
+        if (preview)
         {
             var would = results.Count(result => result.Outcome == AdministrativeMutationOutcome.Preview);
             _vm.StatusText = $"Preview: would remove {would} of {selected.Count} context menu entr{(selected.Count == 1 ? "y" : "ies")}. Nothing was changed.";
@@ -1135,19 +1171,36 @@ public partial class MainWindow : Window
         }
         var removed = results.Count(result => result.Succeeded);
         var notChanged = results.Count(result => !result.Succeeded);
-        ShowToast($"Removed {removed} context menu entr{(removed == 1 ? "y" : "ies")}" +
-                  (notChanged > 0 ? $"; {notChanged} not changed" : ""),
-                  isWarning: notChanged > 0);
+        _vm.StatusText = $"Removed {removed} context menu entr{(removed == 1 ? "y" : "ies")}" +
+                         (notChanged > 0 ? $"; {notChanged} not changed" : "");
+        ShowToast(_vm.StatusText, isError: removed == 0 && notChanged > 0, isWarning: notChanged > 0);
+    }
+
+    /// <summary>
+    /// Runs one administrative change off the UI thread and toasts it.
+    /// True only when something changed.
+    /// </summary>
+    private async Task<bool> ChangeAsync(
+        string status, Func<AdministrativeMutationResult> change, string done, string wouldDo, string notDone)
+    {
+        try { return ReportChange(await RunBusyAsync(status, change), done, wouldDo, notDone); }
+        catch (Exception ex)
+        {
+            ShowToast($"{notDone}: {ex.Message}", isError: true);
+            return false;
+        }
     }
 
     private async void ScanServices_Click(object sender, RoutedEventArgs e) => await _vm.ScanServicesAsync();
 
-    private void DisableService_Click(object sender, RoutedEventArgs e)
+    private async void DisableService_Click(object sender, RoutedEventArgs e)
     {
         if (dgServices.SelectedItem is not ServiceEntry svc)
         { WarnStatus("Select a service first."); return; }
-        var result = ServiceScanner.DisableServiceDetailed(svc, dryRun: _vm.DryRunEnabled);
-        if (ReportChange(result, $"Disabled {svc.DisplayName}", $"disable {svc.DisplayName}", $"Failed to disable {svc.DisplayName}"))
+        var preview = _vm.DryRunEnabled;
+        if (await ChangeAsync($"Disabling {svc.DisplayName}...",
+                () => ServiceScanner.DisableServiceDetailed(svc, dryRun: preview),
+                $"Disabled {svc.DisplayName}", $"disable {svc.DisplayName}", $"Failed to disable {svc.DisplayName}"))
             dgServices.Items.Refresh();
     }
 
@@ -1168,12 +1221,14 @@ public partial class MainWindow : Window
 
     private async void ScanTasks_Click(object sender, RoutedEventArgs e) => await _vm.ScanTasksAsync();
 
-    private void DeleteTask_Click(object sender, RoutedEventArgs e)
+    private async void DeleteTask_Click(object sender, RoutedEventArgs e)
     {
         if (dgTasks.SelectedItem is not ScheduledTaskInfo task)
         { WarnStatus("Select a scheduled task first."); return; }
-        var result = ScheduledTaskScanner.DeleteTaskDetailed(task, dryRun: _vm.DryRunEnabled);
-        if (ReportChange(result, $"Deleted {task.Name}", $"delete the {task.Name} task", $"Task deletion was not completed for {task.Name}"))
+        var preview = _vm.DryRunEnabled;
+        if (await ChangeAsync($"Deleting the {task.Name} task...",
+                () => ScheduledTaskScanner.DeleteTaskDetailed(task, dryRun: preview),
+                $"Deleted {task.Name}", $"delete the {task.Name} task", $"Task deletion was not completed for {task.Name}"))
             _vm.ScheduledTasks.Remove(task);
     }
 
@@ -1198,12 +1253,14 @@ public partial class MainWindow : Window
         finally { _vm.IsBusy = false; }
     }
 
-    private void DeleteAutorun_Click(object sender, RoutedEventArgs e)
+    private async void DeleteAutorun_Click(object sender, RoutedEventArgs e)
     {
         if (dgAutorun.SelectedItem is not AutorunEntry entry)
         { WarnStatus("Select an autorun entry first."); return; }
-        var result = AutorunScanner.DeleteAutorunDetailed(entry, dryRun: _vm.DryRunEnabled);
-        if (ReportChange(result, $"Deleted {entry.Name}", $"delete the {entry.Name} autorun", $"Autorun deletion was not completed for {entry.Name}"))
+        var preview = _vm.DryRunEnabled;
+        if (await ChangeAsync($"Deleting the {entry.Name} autorun...",
+                () => AutorunScanner.DeleteAutorunDetailed(entry, dryRun: preview),
+                $"Deleted {entry.Name}", $"delete the {entry.Name} autorun", $"Autorun deletion was not completed for {entry.Name}"))
             _vm.Autoruns.Remove(entry);
     }
 
@@ -1233,7 +1290,7 @@ public partial class MainWindow : Window
         finally { _vm.IsBusy = false; }
     }
 
-    private void RemoveBrowserExt_Click(object sender, RoutedEventArgs e)
+    private async void RemoveBrowserExt_Click(object sender, RoutedEventArgs e)
     {
         if (dgBrowserExt.SelectedItem is not BrowserExtension ext)
         { WarnStatus("Select a browser extension first."); return; }
@@ -1248,10 +1305,25 @@ public partial class MainWindow : Window
         }
 
         var preview = _vm.DryRunEnabled;
-        var ok = BrowserExtensionScanner.TryRemoveExtension(ext, out var reason, dryRun: preview);
+        bool ok;
+        string reason;
+        try
+        {
+            (ok, reason) = await RunBusyAsync($"Removing {ext.Name}...", () =>
+            {
+                var removed = BrowserExtensionScanner.TryRemoveExtension(ext, out var why, dryRun: preview);
+                return (removed, why);
+            });
+        }
+        catch (Exception ex) { ShowToast($"Failed to remove {ext.Name}: {ex.Message}", isError: true); return; }
         if (ok && preview) { _vm.StatusText = reason; ShowToast(reason); }
-        else if (ok) { _vm.BrowserExtensions.Remove(ext); ShowToast($"Removed {ext.Name}. Restart {ext.Browser}."); }
-        else ShowToast(reason, isError: true);
+        else if (ok)
+        {
+            _vm.BrowserExtensions.Remove(ext);
+            _vm.StatusText = $"Removed {ext.Name}. Restart {ext.Browser}.";
+            ShowToast(_vm.StatusText);
+        }
+        else { _vm.StatusText = reason; ShowToast(reason, isError: true); }
     }
 
     // =============================================================
