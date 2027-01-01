@@ -118,16 +118,11 @@ public static class ServiceScanner
                         var displayName = svc.GetValue("DisplayName")?.ToString() ?? name;
                         var description = svc.GetValue("Description")?.ToString() ?? "";
                         var startTypeRaw = svc.GetValue("Start")?.ToString() ?? "";
-
-                        var startTypeDisplay = startTypeRaw switch
-                        {
-                            "0" => "Boot",
-                            "1" => "System",
-                            "2" => "Automatic",
-                            "3" => "Manual",
-                            "4" => "Disabled",
-                            _ => startTypeRaw,
-                        };
+                        var startTypeDisplay = int.TryParse(startTypeRaw, out var startValue)
+                            ? new ServiceStartConfig(
+                                startValue,
+                                svc.GetValue("DelayedAutostart") is { } delayed && Convert.ToInt32(delayed) != 0).Display
+                            : startTypeRaw;
 
                         var status = running.TryGetValue(name, out var sc) ? sc.Status.ToString() : "Stopped";
                         var isOrphaned = IsOrphanedService(imagePath);
@@ -302,76 +297,154 @@ public static class ServiceScanner
     public static bool DisableService(ServiceEntry entry)
         => DisableServiceDetailed(entry).Succeeded;
 
+    /// <summary>
+    /// Sets the service to Disabled after recording its current start type
+    /// (Delayed Start included), so <see cref="EnableServiceDetailed"/> can
+    /// put that back.
+    /// </summary>
     public static AdministrativeMutationResult DisableServiceDetailed(
         ServiceEntry entry,
         bool dryRun = false)
-        => ConfigureServiceStartDetailed(entry, 4, "service-disable", dryRun);
+        => DisableServiceDetailed(entry, dryRun, RegistryServiceStartAccess.Instance, ServiceStartHistory.Production);
 
     public static bool EnableService(ServiceEntry entry)
         => EnableServiceDetailed(entry).Succeeded;
 
+    /// <summary>
+    /// Puts a disabled service back to the start type it had before DeepPurge
+    /// disabled it. A service DeepPurge has no record for (disabled by
+    /// something else) goes to Automatic.
+    /// </summary>
     public static AdministrativeMutationResult EnableServiceDetailed(
         ServiceEntry entry,
         bool dryRun = false)
-        => ConfigureServiceStartDetailed(entry, 2, "service-enable", dryRun);
+        => EnableServiceDetailed(entry, dryRun, RegistryServiceStartAccess.Instance, ServiceStartHistory.Production);
 
-    private static AdministrativeMutationResult ConfigureServiceStartDetailed(
+    internal static AdministrativeMutationResult DisableServiceDetailed(
         ServiceEntry entry,
-        int desiredStart,
-        string operation,
-        bool dryRun)
+        bool dryRun,
+        IServiceStartAccess access,
+        ServiceStartHistory history)
     {
-        var target = entry.Name;
+        const string operation = "service-disable";
         var validation = ValidateService(entry, operation);
         if (validation != null) return validation;
-
-        if (!TryReadStartValue(entry.Name, out var beforeStart, out var beforeError))
+        if (!access.TryRead(entry.Name, out var before, out var error))
             return AdministrativeMutationPolicy.Unsupported(
                 operation,
-                target,
-                $"The service start value could not be captured for rollback: {beforeError}");
+                entry.Name,
+                $"The service start value could not be captured for rollback: {error}");
+        if (before.Start == 4)
+            return AdministrativeMutationPolicy.Skipped(operation, entry.Name, Describe(before), "The service is already disabled.");
 
-        var before = JsonSerializer.Serialize(new { Start = beforeStart, StartType = StartDisplay(beforeStart) });
-        var rollback = $"sc.exe config '{EscapeSc(entry.Name)}' start= {ScStartToken(beforeStart)}";
-        if (dryRun)
-            return AdministrativeMutationPolicy.Preview(
-                operation,
-                target,
-                before,
-                JsonSerializer.Serialize(new { Start = desiredStart, StartType = StartDisplay(desiredStart) }),
-                rollback);
-
-        var result = RunScResult(new[]
+        if (!dryRun)
         {
-            "config",
-            entry.Name,
-            "start=",
-            ScStartToken(desiredStart),
-        });
+            try { history.Record(entry.Name, before); }
+            catch (Exception ex)
+            {
+                return AdministrativeMutationPolicy.Failed(
+                    operation,
+                    entry.Name,
+                    Describe(before),
+                    $"The previous start type couldn't be recorded, so the service was left as it is: {ex.Message}");
+            }
+        }
+
+        return ApplyServiceStart(entry, operation, before, ServiceStartConfig.Disabled, dryRun, access);
+    }
+
+    internal static AdministrativeMutationResult EnableServiceDetailed(
+        ServiceEntry entry,
+        bool dryRun,
+        IServiceStartAccess access,
+        ServiceStartHistory history)
+    {
+        const string operation = "service-enable";
+        var validation = ValidateService(entry, operation);
+        if (validation != null) return validation;
+        if (!access.TryRead(entry.Name, out var before, out var error))
+            return AdministrativeMutationPolicy.Unsupported(
+                operation,
+                entry.Name,
+                $"The service start value could not be captured for rollback: {error}");
+        if (before.Start != 4)
+            return AdministrativeMutationPolicy.Skipped(operation, entry.Name, Describe(before), "The service isn't disabled.");
+
+        var desired = history.TryGet(entry.Name, out var prior) ? prior : ServiceStartConfig.Automatic;
+        var result = ApplyServiceStart(entry, operation, before, desired, dryRun, access);
+        if (result.Outcome == AdministrativeMutationOutcome.Changed)
+        {
+            try { history.Forget(entry.Name); }
+            catch (Exception ex) { Log.Warn($"The start type record for {entry.Name} couldn't be cleared: {ex.Message}"); }
+        }
+        return result;
+    }
+
+    private static AdministrativeMutationResult ApplyServiceStart(
+        ServiceEntry entry,
+        string operation,
+        ServiceStartConfig before,
+        ServiceStartConfig desired,
+        bool dryRun,
+        IServiceStartAccess access)
+    {
+        var target = entry.Name;
+        var beforeJson = Describe(before);
+        var rollback = $"sc.exe config '{EscapeSc(entry.Name)}' start= {before.ScToken}";
+        if (dryRun)
+            return AdministrativeMutationPolicy.Preview(operation, target, beforeJson, Describe(desired), rollback);
+
+        var result = access.Apply(entry.Name, desired);
         if (!result.Success)
+            return AdministrativeMutationPolicy.Failed(operation, target, beforeJson, result.CombinedOutput, rollback);
+
+        if (!access.TryRead(entry.Name, out var after, out var afterError) || !after.Matches(desired))
             return AdministrativeMutationPolicy.Failed(
                 operation,
                 target,
-                before,
-                result.CombinedOutput,
+                beforeJson,
+                $"The service start value was not verified as {desired.Display}: {afterError}",
                 rollback);
 
-        if (!TryReadStartValue(entry.Name, out var afterStart, out var afterError) || afterStart != desiredStart)
-            return AdministrativeMutationPolicy.Failed(
-                operation,
-                target,
-                before,
-                $"The service start value was not verified as {StartDisplay(desiredStart)}: {afterError}",
-                rollback);
-
-        entry.StartType = StartDisplay(desiredStart);
+        entry.StartType = after.Display;
         SystemRefreshNotifier.NotifyShellChanged();
-        return AdministrativeMutationPolicy.Changed(
-            operation,
-            target,
-            before,
-            JsonSerializer.Serialize(new { Start = afterStart, StartType = StartDisplay(afterStart) }),
-            rollback);
+        return AdministrativeMutationPolicy.Changed(operation, target, beforeJson, Describe(after), rollback);
+    }
+
+    private static string Describe(ServiceStartConfig config)
+        => JsonSerializer.Serialize(new { config.Start, config.DelayedAutostart, StartType = config.Display });
+
+    private sealed class RegistryServiceStartAccess : IServiceStartAccess
+    {
+        internal static readonly RegistryServiceStartAccess Instance = new();
+
+        public bool TryRead(string serviceName, out ServiceStartConfig config, out string error)
+        {
+            config = default;
+            error = "";
+            try
+            {
+                using var key = global::Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    $@"SYSTEM\CurrentControlSet\Services\{serviceName}");
+                if (key?.GetValue("Start") is not { } startValue)
+                {
+                    error = "The service registry value is missing.";
+                    return false;
+                }
+                var start = Convert.ToInt32(startValue);
+                var delayed = key.GetValue("DelayedAutostart") is { } d && Convert.ToInt32(d) != 0;
+                config = new ServiceStartConfig(start, delayed);
+                return start is >= 0 and <= 4;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        public ExternalProcessResult Apply(string serviceName, ServiceStartConfig config)
+            => RunScResult(new[] { "config", serviceName, "start=", config.ScToken });
     }
 
     public static bool DeleteService(ServiceEntry entry)
@@ -439,49 +512,6 @@ public static class ServiceScanner
                 "Protected Windows service.");
         return null;
     }
-
-    private static bool TryReadStartValue(string serviceName, out int start, out string error)
-    {
-        start = 0;
-        error = "";
-        try
-        {
-            using var key = global::Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
-                $@"SYSTEM\CurrentControlSet\Services\{serviceName}");
-            if (key?.GetValue("Start") is null)
-            {
-                error = "The service registry value is missing.";
-                return false;
-            }
-            start = Convert.ToInt32(key.GetValue("Start"));
-            return start is >= 0 and <= 4;
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-            return false;
-        }
-    }
-
-    private static string StartDisplay(int start) => start switch
-    {
-        0 => "Boot",
-        1 => "System",
-        2 => "Automatic",
-        3 => "Manual",
-        4 => "Disabled",
-        _ => start.ToString(),
-    };
-
-    private static string ScStartToken(int start) => start switch
-    {
-        0 => "boot",
-        1 => "system",
-        2 => "auto",
-        3 => "demand",
-        4 => "disabled",
-        _ => "demand",
-    };
 
     private static string EscapeSc(string value) =>
         value.Replace("\r", "").Replace("\n", "").Replace("'", "''");

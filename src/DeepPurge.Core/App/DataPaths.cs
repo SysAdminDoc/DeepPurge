@@ -61,6 +61,14 @@ public static class DataPaths
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         "DeepPurge",
         "CleanerApprovals");
+    /// <summary>
+    /// Administrator-owned record of each service's start type before
+    /// DeepPurge disabled it, read back when the service is enabled again.
+    /// </summary>
+    public static string ServiceStartHistory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "DeepPurge",
+        "ServiceStartHistory");
     public static string Snapshots => Ensure(Path.Combine(Root, "Snapshots"));
     public static string Cleaners  => Ensure(Path.Combine(Root, "Cleaners"));
     public static string Config    => Ensure(Path.Combine(Root, "Config"));
