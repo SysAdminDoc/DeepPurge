@@ -17,6 +17,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- Junk cleaning and leftover scans follow package caches moved with `npm_config_cache`, `PIP_CACHE_DIR`, `NUGET_HTTP_CACHE_PATH`, `NUGET_PLUGINS_CACHE_PATH`, `CARGO_HOME` or `RUSTUP_HOME`, as Microsoft's Dev Drive guidance suggests. The variables are read from your own account even when DeepPurge runs as another admin. npm's current cache folder under LocalAppData is now counted too.
 - The crash dialog names the folder its crash log actually went to, or says no log could be written. The startup error always pointed at `%TEMP%\DeepPurge\Logs`, even when the log was in the normal log folder.
 - Rebuild Font Cache reports a failure when a FontCache service won't stop or start again, or when none of the cache files could be removed, and the log says which. It used to report success every time.
 - `duplicates --dirs` reads files over 1 MB to the end before it calls two folders identical. Folders whose big files matched only in their first megabyte were reported as 100% matches, and the space they'd free was counted too.

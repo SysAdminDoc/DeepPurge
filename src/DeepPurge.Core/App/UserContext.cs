@@ -17,6 +17,7 @@ namespace DeepPurge.Core.App;
 public sealed class UserContext
 {
     private const string ShellFoldersKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders";
+    private const string MachineEnvironmentKey = @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
 
     private static readonly AsyncLocal<UserContext?> _override = new();
     private static readonly Lazy<UserContext> _desktopUser = new(CreateDesktopUser);
@@ -94,6 +95,33 @@ public sealed class UserContext
             }
             catch (Exception ex) { Log.Warn($"Desktop user's TEMP unreadable: {ex.Message}"); }
             return Path.Combine(LocalAppData, "Temp");
+        }
+    }
+
+    /// <summary>
+    /// A folder variable as this user's programs see it: their own
+    /// Environment key first, then the machine's, expanded against their
+    /// profile. Null when it's unset or doesn't expand to a full path.
+    /// </summary>
+    public string? EnvironmentFolder(string name)
+    {
+        try
+        {
+            using var env = OpenHiveKey("Environment");
+            if (env?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string raw &&
+                !string.IsNullOrWhiteSpace(raw))
+                return Expand(raw.Trim().Trim('"'));
+
+            using var machine = global::Microsoft.Win32.Registry.LocalMachine.OpenSubKey(MachineEnvironmentKey);
+            return machine?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string value &&
+                   !string.IsNullOrWhiteSpace(value)
+                ? Expand(value.Trim().Trim('"'))
+                : null;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Environment variable {name} unreadable: {ex.Message}");
+            return null;
         }
     }
 

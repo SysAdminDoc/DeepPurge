@@ -142,7 +142,7 @@ The interface is organized around the work you are trying to do:
 
 ### Cleanup and system care
 
-- **Junk Cleaner**, **Evidence Remover**, **Empty Folders**, and **Disk Analyzer** cover common storage and privacy work.
+- **Junk Cleaner**, **Evidence Remover**, **Empty Folders**, and **Disk Analyzer** cover common storage and privacy work. Package caches you've moved to a Dev Drive with `npm_config_cache`, `PIP_CACHE_DIR`, `NUGET_HTTP_CACHE_PATH` or `NUGET_PLUGINS_CACHE_PATH` are found where they live. Outside your AppData folders they're report only.
 - **Orphaned MSI/MSP report** checks installer payloads against registered products. It only reports them, since removing the wrong one breaks repairs and uninstalls. The Junk Cleaner marks anything it can't delete (Windows.old, the Package Cache, the Delivery Optimization and font caches) as report only, and leaves it out of the space you can free.
 - **Dry-run / Preview mode** is available across destructive pipelines.
 - **Secure Delete** is an expert-only selected-file path. It doesn't claim to wipe volume free space.

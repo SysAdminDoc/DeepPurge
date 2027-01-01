@@ -714,7 +714,7 @@ public static class JunkFilesCleaner
     }
 
     // ─── APP CACHES ───
-    private static JunkCategory ScanAppCaches()
+    internal static JunkCategory ScanAppCaches()
     {
         var cat = new JunkCategory
         {
@@ -743,8 +743,14 @@ public static class JunkFilesCleaner
         foreach (var sub in cacheSubs)
             AddDirIfExists(cat, Path.Combine(local, "Microsoft", "Teams", sub));
 
-        AddDirIfExists(cat, Path.Combine(roaming, "npm-cache"));
-        AddDirIfExists(cat, Path.Combine(local, "pip", "cache"));
+        // npm 7 and later cache under LocalAppData, older npm under AppData.
+        foreach (var dir in RedirectedFolders.Resolve(
+                     "npm_config_cache",
+                     Path.Combine(local, "npm-cache"),
+                     Path.Combine(roaming, "npm-cache")))
+            AddDirIfExists(cat, dir);
+        foreach (var dir in RedirectedFolders.Resolve("PIP_CACHE_DIR", Path.Combine(local, "pip", "cache")))
+            AddDirIfExists(cat, dir);
         AddDirIfExists(cat, Path.Combine(local, "Adobe", "Acrobat", "DC", "Cache"));
         AddDirIfExists(cat, Path.Combine(roaming, "Zoom", "data"));
 
@@ -767,12 +773,14 @@ public static class JunkFilesCleaner
         return cat;
     }
 
-    private static JunkCategory ScanNuGetCache()
+    internal static JunkCategory ScanNuGetCache()
     {
         var cat = new JunkCategory { Name = "NuGet / Package Cache", Description = "NuGet HTTP cache" };
         var local = UserContext.Current.LocalAppData;
-        AddDirIfExists(cat, Path.Combine(local, "NuGet", "v3-cache"));
-        AddDirIfExists(cat, Path.Combine(local, "NuGet", "plugins-cache"));
+        foreach (var dir in RedirectedFolders.Resolve("NUGET_HTTP_CACHE_PATH", Path.Combine(local, "NuGet", "v3-cache")))
+            AddDirIfExists(cat, dir);
+        foreach (var dir in RedirectedFolders.Resolve("NUGET_PLUGINS_CACHE_PATH", Path.Combine(local, "NuGet", "plugins-cache")))
+            AddDirIfExists(cat, dir);
         return cat;
     }
 

@@ -4,6 +4,7 @@ using System.Text.Json;
 using DeepPurge.Core.App;
 using DeepPurge.Core.Cleaning;
 using DeepPurge.Core.Diagnostics;
+using DeepPurge.Core.FileSystem;
 
 namespace DeepPurge.Core.Data;
 
@@ -38,8 +39,8 @@ public static class LeftoverSignatureDb
 
         var match = new LeftoverMatch();
         foreach (var pattern in sig.Files)
+        foreach (var expanded in ExpandPattern(pattern))
         {
-            var expanded = UserContext.Current.ExpandVariables(pattern);
             if (expanded.Contains('*'))
             {
                 var dir = Path.GetDirectoryName(expanded);
@@ -54,7 +55,8 @@ public static class LeftoverSignatureDb
                     catch (Exception ex) { Log.Warn($"Signature glob '{glob}' in '{dir}': {ex.Message}"); }
                 }
             }
-            else if (Directory.Exists(expanded) || File.Exists(expanded))
+            else if ((Directory.Exists(expanded) || File.Exists(expanded)) &&
+                     !match.FilePaths.Contains(expanded, StringComparer.OrdinalIgnoreCase))
             {
                 match.FilePaths.Add(expanded);
             }
@@ -132,6 +134,27 @@ public static class LeftoverSignatureDb
         return words.ToArray();
     }
 
+    /// <summary>
+    /// Default folders a developer can move with an environment variable.
+    /// When the desktop user sets the variable, its folder stands in for
+    /// the default (see <see cref="RedirectedFolders"/>).
+    /// </summary>
+    private static readonly Dictionary<string, string> RedirectableFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [@"%AppData%\npm-cache"] = "npm_config_cache",
+        [@"%LocalAppData%\npm-cache"] = "npm_config_cache",
+        [@"%UserProfile%\.cargo"] = "CARGO_HOME",
+        [@"%UserProfile%\.rustup"] = "RUSTUP_HOME",
+    };
+
+    internal static IReadOnlyList<string> ExpandPattern(string pattern)
+    {
+        var expanded = UserContext.Current.ExpandVariables(pattern);
+        return RedirectableFolders.TryGetValue(pattern, out var variable)
+            ? RedirectedFolders.Resolve(variable, expanded)
+            : new[] { expanded };
+    }
+
     public record OrphanResult(string ProgramName, LeftoverMatch Match);
 
     public static List<OrphanResult> ScanForOrphans(ISet<string> installedNames)
@@ -145,8 +168,8 @@ public static class LeftoverSignatureDb
 
             var match = new LeftoverMatch();
             foreach (var pattern in sig.Files)
+            foreach (var expanded in ExpandPattern(pattern))
             {
-                var expanded = UserContext.Current.ExpandVariables(pattern);
                 if (expanded.Contains('*'))
                 {
                     var dir = Path.GetDirectoryName(expanded);
@@ -157,7 +180,8 @@ public static class LeftoverSignatureDb
                         catch { /* skip inaccessible */ }
                     }
                 }
-                else if (Directory.Exists(expanded) || File.Exists(expanded))
+                else if ((Directory.Exists(expanded) || File.Exists(expanded)) &&
+                         !match.FilePaths.Contains(expanded, StringComparer.OrdinalIgnoreCase))
                 {
                     match.FilePaths.Add(expanded);
                 }
