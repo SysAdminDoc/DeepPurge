@@ -199,4 +199,16 @@ public class SafetyGuardTests
     {
         Assert.False(SafetyGuard.SafeDeleteFile(@"C:\Users\test\..\..\..\Windows\System32\ntdll.dll"));
     }
+
+    [Theory]
+    [InlineData(@"HKCU\Software\Policies\Microsoft\Edge")]
+    [InlineData(@"HKU\S-1-5-21-1-2-3-1001\Software\Policies\Microsoft\Edge")]
+    [InlineData(@"HKEY_USERS\S-1-5-21-1-2-3-1001\Software\Policies")]
+    [InlineData(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google")]
+    public void Registry_protections_hold_however_the_hive_is_named(string path)
+    {
+        Assert.False(SafetyGuard.IsRegistryPathSafeToDelete(path));
+        Assert.True(SafetyGuard.IsRegistryPathSafeToDelete(
+            path.Replace("Policies", "Vendor", StringComparison.OrdinalIgnoreCase)));
+    }
 }

@@ -228,13 +228,47 @@ public static class SafetyGuard
         if (App.AppSettings.IsUnreadable) return false;
         if (IsCoreExecutableClass(regPath)) return false;
 
+        var normalized = NormalizeRegistryRoot(regPath);
         foreach (var protectedRoot in ProtectedRegistryRoots)
         {
-            if (regPath.StartsWith(protectedRoot, StringComparison.OrdinalIgnoreCase))
+            if (normalized.StartsWith(protectedRoot, StringComparison.OrdinalIgnoreCase))
                 return false;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Long hive names become short ones, and a user's hive under HKU
+    /// (<c>HKU\S-1-5-21-...\</c>, which is where RegistryDeletion sends HKCU
+    /// when elevated) becomes <c>HKCU\</c>, so the HKCU protections hold for
+    /// every way of naming the same key.
+    /// </summary>
+    private static string NormalizeRegistryRoot(string regPath)
+    {
+        var path = regPath.Trim();
+        foreach (var (longName, shortName) in new[]
+                 {
+                     (@"HKEY_LOCAL_MACHINE\", @"HKLM\"),
+                     (@"HKEY_CURRENT_USER\", @"HKCU\"),
+                     (@"HKEY_USERS\", @"HKU\"),
+                     (@"HKEY_CLASSES_ROOT\", @"HKCR\"),
+                 })
+        {
+            if (path.StartsWith(longName, StringComparison.OrdinalIgnoreCase))
+            {
+                path = shortName + path[longName.Length..];
+                break;
+            }
+        }
+
+        if (!path.StartsWith(@"HKU\", StringComparison.OrdinalIgnoreCase)) return path;
+        var end = path.IndexOf('\\', 4);
+        if (end < 0) return path;
+        var hive = path[4..end];
+        return hive.EndsWith("_Classes", StringComparison.OrdinalIgnoreCase)
+            ? path
+            : @"HKCU\" + path[(end + 1)..];
     }
 
     /// <summary>The program file types whose shell verbs launch every .exe, .bat, .cmd and .com.</summary>
