@@ -1694,8 +1694,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        var (found, blocked, removed, skipped, freed) = await _vm.ForcedUninstallByManifestAsync(name);
-        _vm.StatusText = _vm.SnapshotStatus;
+        var (found, blocked, removed, skipped, freed, previewed) = await _vm.ForcedUninstallByManifestAsync(name);
+        _vm.StatusText = previewed && !_vm.DryRunEnabled
+            ? $"{name}: replay preview ready. Click Replay Uninstall again to remove {removed} file(s)."
+            : _vm.SnapshotStatus;
         if (!found || blocked)
         {
             ShowToast(_vm.SnapshotStatus, isWarning: true);
@@ -1703,8 +1705,8 @@ public partial class MainWindow : Window
         }
 
         DeepPurge.Core.Diagnostics.ActivityLog.Record(
-            "replay-uninstall", $"{name}: {removed} removed, {skipped} skipped", freed, removed, dryRun: _vm.DryRunEnabled);
-        ShowToast(_vm.SnapshotStatus, isWarning: skipped > 0);
+            "replay-uninstall", $"{name}: {removed} removed, {skipped} skipped", freed, removed, dryRun: previewed);
+        ShowToast(_vm.StatusText, isWarning: skipped > 0);
     }
 
     protected override void OnClosing(CancelEventArgs e)

@@ -471,7 +471,7 @@ public partial class MainViewModel
     /// created, each one checked against SafetyGuard and its recorded identity.
     /// Only a trace from the administrator-owned store can be replayed.
     /// </summary>
-    public async Task<(bool Found, bool Blocked, int Removed, int Skipped, long Freed)> ForcedUninstallByManifestAsync(
+    public async Task<(bool Found, bool Blocked, int Removed, int Skipped, long Freed, bool Previewed)> ForcedUninstallByManifestAsync(
         string programName, CancellationToken ct = default)
     {
         var engine = new InstallSnapshotEngine();
@@ -479,17 +479,23 @@ public partial class MainViewModel
         if (manifest == null)
         {
             SnapshotStatus = $"No install trace recorded for '{programName}'. Trace its installer here first.";
-            return (false, false, 0, 0, 0);
+            return (false, false, 0, 0, 0, false);
         }
 
         if (!manifest.LoadedFromTrustedStore || !manifest.ReplayEligible)
         {
             SnapshotStatus = $"{programName}: replay blocked. {manifest.ReplayEligibilityReason}";
-            return (true, true, 0, manifest.Delta.AddedFiles.Count, 0);
+            return (true, true, 0, manifest.Delta.AddedFiles.Count, 0, false);
         }
 
+        // A trace counts every file that appeared in Program Files and
+        // ProgramData while the installer ran, whoever wrote it, so the first
+        // replay of a trace is always a preview that lists what would go.
+        var traceKey = $"{programName}|{manifest.TraceEndedUtc.Ticks}";
+        var previewFirst = !DryRunEnabled &&
+                           !string.Equals(_replayPreviewedTrace, traceKey, StringComparison.OrdinalIgnoreCase);
         var opt = new DeleteOptions(
-            DryRun: DryRunEnabled,
+            DryRun: DryRunEnabled || previewFirst,
             SecureDelete: SecureDeleteEnabled,
             UseRecycleBin: !SecureDeleteEnabled);
 
@@ -503,23 +509,40 @@ public partial class MainViewModel
         try
         {
             var result = await engine.ReplayRemoveAsync(manifest, opt, progress, ct);
+            _replayPreviewedTrace = previewFirst && !result.IsBlocked ? traceKey : null;
             _dispatcher.Invoke(() =>
             {
                 OperationProgressVisible = false;
                 SnapshotStatus = result.IsBlocked
                     ? $"{programName}: replay blocked. {result.BlockedReason}"
-                    : $"{programName}: {(opt.DryRun ? "would remove" : "removed")} " +
-                      $"{result.Removed} file(s), skipped {result.Skipped}, freed {FormatSize(result.Freed)}";
+                    : previewFirst
+                        ? $"{programName}: {result.Removed} file(s) would be removed ({FormatSize(result.Freed)}), " +
+                          $"{result.Skipped} skipped. Check the list, then click Replay Uninstall again to remove them." +
+                          DescribeReplayPaths(result.RemovedPaths)
+                        : $"{programName}: {(opt.DryRun ? "would remove" : "removed")} " +
+                          $"{result.Removed} file(s), skipped {result.Skipped}, freed {FormatSize(result.Freed)}";
             });
-            return (true, result.IsBlocked, result.Removed, result.Skipped, result.Freed);
+            return (true, result.IsBlocked, result.Removed, result.Skipped, result.Freed, opt.DryRun);
         }
         catch (Exception ex)
         {
             Log.Error("ForcedUninstallByManifestAsync", ex);
+            _replayPreviewedTrace = null;
             _dispatcher.Invoke(() => OperationProgressVisible = false);
             SnapshotStatus = $"Replay uninstall failed: {ex.Message}";
-            return (true, true, 0, 0, 0);
+            return (true, true, 0, 0, 0, false);
         }
+    }
+
+    private string? _replayPreviewedTrace;
+
+    private static string DescribeReplayPaths(IReadOnlyList<string>? paths)
+    {
+        if (paths is not { Count: > 0 }) return "";
+        const int shown = 12;
+        var list = string.Join(Environment.NewLine, paths.Take(shown).Select(p => "  " + p));
+        return Environment.NewLine + list +
+               (paths.Count > shown ? $"{Environment.NewLine}  and {paths.Count - shown} more" : "");
     }
 
     // ═══════════════════════════════════════════════════════

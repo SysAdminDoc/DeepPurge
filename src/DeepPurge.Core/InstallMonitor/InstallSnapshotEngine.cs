@@ -364,6 +364,7 @@ public class InstallSnapshotEngine
         long freed = 0;
         int total = delta.AddedFiles.Count, i = 0;
         var skippedReasons = new ConcurrentBag<string>();
+        var removedPaths = new List<string>();
         var executor = new DeletionExecutor();
 
         await Task.Run(() =>
@@ -415,6 +416,7 @@ public class InstallSnapshotEngine
                     {
                         freed += result.SizeBytes;
                         removed++;
+                        removedPaths.Add(f.Path);
                     }
                     else
                     {
@@ -436,7 +438,8 @@ public class InstallSnapshotEngine
             removed,
             skipped,
             freed,
-            skippedReasons.ToArray());
+            skippedReasons.ToArray(),
+            RemovedPaths: removedPaths);
     }
 
     // ═══════════════════════════════════════════════════════

@@ -2032,6 +2032,7 @@
                                            Margin="0,0,0,32" FontSize="13" LineHeight="21">
                                     Captures the full filesystem + registry state before and after an installer runs.
                                     Replay Uninstall later removes the files that install created, checking each one first.
+                                    Its first click on a trace lists what would be removed, and the next click removes it.
                                 </TextBlock>
 
                                 <TextBlock Text="PROGRAM NAME" FontSize="10" FontWeight="SemiBold"
@@ -2058,7 +2059,7 @@
                                             AutomationProperties.Name="Begin install trace capture"/>
                                     <Button Content="Replay Uninstall" Click="ReplayInstallTrace_Click"
                                             Margin="10,0,0,0" Padding="24,11" FontSize="13"
-                                            ToolTip="Remove the files this program's recorded install created. Follows the dry-run setting."
+                                            ToolTip="Remove the files this program's recorded install created. The first click lists them, the next one removes them. With dry run on, it only lists."
                                             AutomationProperties.Name="Uninstall by replaying the recorded install trace"/>
                                 </StackPanel>
 

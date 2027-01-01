@@ -146,6 +146,7 @@ public class InstallSnapshotDiffTests
 
             Assert.Equal(1, result.Removed);
             Assert.Equal(0, result.Skipped);
+            Assert.Equal(new[] { file }, result.RemovedPaths);
             Assert.False(File.Exists(file));
         }
         finally { TryDeleteDir(root); }

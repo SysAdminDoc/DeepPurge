@@ -151,7 +151,8 @@ public sealed record InstallReplayResult(
     int Skipped,
     long Freed,
     IReadOnlyList<string> SkippedReasons,
-    string? BlockedReason = null)
+    string? BlockedReason = null,
+    IReadOnlyList<string>? RemovedPaths = null)
 {
     [JsonIgnore]
     public bool IsBlocked => !string.IsNullOrWhiteSpace(BlockedReason);
