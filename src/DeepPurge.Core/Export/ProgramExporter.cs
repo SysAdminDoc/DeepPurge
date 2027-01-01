@@ -80,6 +80,6 @@ public static class ProgramExporter
         return filePath;
     }
 
-    private static string Esc(string s) => s.Replace("\"", "\"\"");
+    private static string Esc(string s) => CsvCell.Escape(s);
     private static string H(string s) => System.Net.WebUtility.HtmlEncode(s);
 }

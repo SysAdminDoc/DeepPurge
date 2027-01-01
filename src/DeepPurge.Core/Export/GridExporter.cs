@@ -117,7 +117,7 @@ public static class GridExporter
         return filePath;
     }
 
-    private static string Esc(string s) => (s ?? "").Replace("\"", "\"\"");
+    private static string Esc(string s) => CsvCell.Escape(s);
 }
 
 public enum ExportFormat { Csv, Json }
