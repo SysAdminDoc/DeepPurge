@@ -256,7 +256,7 @@ public static class DeletionManifest
                 }
                 else if (dryRun)
                 {
-                    if (RecycleBinRestorer.IsInRecycleBin(entry.Path))
+                    if (RecycleBinRestorer.IsInRecycleBin(entry.Path, entry.TimestampUtc))
                     {
                         recoverable++;
                         details.Add($"[dry-run] Would restore from the Recycle Bin: {entry.Path}");
@@ -269,7 +269,7 @@ public static class DeletionManifest
                 }
                 else
                 {
-                    switch (RecycleBinRestorer.TryRestore(entry.Path, out var reason))
+                    switch (RecycleBinRestorer.TryRestore(entry.Path, entry.TimestampUtc, out var reason))
                     {
                         case RecycleRestoreOutcome.Restored:
                             filesRestored++;

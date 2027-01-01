@@ -52,4 +52,38 @@ public class RecycleBinRestorerTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public void A_recorded_delete_gets_back_the_copy_it_recycled_not_a_newer_one()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "recycle-tests", Guid.NewGuid().ToString("N"));
+        var bin = Path.Combine(root, "bin");
+        var original = Path.Combine(root, "home", "notes.txt");
+        Directory.CreateDirectory(bin);
+        var monday = DateTime.UtcNow.AddDays(-1);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(bin, "$IMON001.txt"), InfoV2(original, 6, monday.AddSeconds(2)));
+            File.WriteAllText(Path.Combine(bin, "$RMON001.txt"), "monday");
+            File.WriteAllBytes(Path.Combine(bin, "$ITUE002.txt"), InfoV2(original, 7, DateTime.UtcNow));
+            File.WriteAllText(Path.Combine(bin, "$RTUE002.txt"), "tuesday");
+
+            // The manifest kept Monday's time, stored without a kind.
+            var recorded = DateTime.SpecifyKind(monday, DateTimeKind.Unspecified);
+            Assert.Equal(RecycleRestoreOutcome.Restored, RecycleBinRestorer.TryRestore(original, bin, out _, recorded));
+            Assert.Equal("monday", File.ReadAllText(original));
+            Assert.True(File.Exists(Path.Combine(bin, "$RTUE002.txt")));
+
+            // A delete nothing in the bin matches restores nothing, even though a copy of the path is there.
+            File.Delete(original);
+            Assert.Equal(RecycleRestoreOutcome.NotFound,
+                RecycleBinRestorer.TryRestore(original, bin, out var reason, monday.AddHours(-3)));
+            Assert.Contains("that delete", reason);
+            Assert.False(File.Exists(original));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

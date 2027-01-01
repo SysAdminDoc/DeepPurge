@@ -18,16 +18,29 @@ public static class RecycleBinRestorer
         : "the Recycle Bin of DeepPurge's administrator account (Deletion Recovery puts them back)";
 
     /// <summary>
-    /// Restores the most recently recycled item whose original path is
-    /// <paramref name="originalPath"/>. Refuses when something already
-    /// exists there or the destination folder runs through a reparse point.
+    /// How far a Recycle Bin record's deletion time may sit from the time
+    /// Deletion Recovery recorded for that delete. Records are written right
+    /// after each recycle, so a real match is seconds apart.
     /// </summary>
-    public static RecycleRestoreOutcome TryRestore(string originalPath, out string reason)
-        => TryRestore(originalPath, BinFolderFor(originalPath), out reason);
+    internal static readonly TimeSpan DeletionTimeTolerance = TimeSpan.FromMinutes(10);
 
-    /// <summary>True when a recycled item with this original path is still in the bin.</summary>
-    public static bool IsInRecycleBin(string originalPath)
-        => BinFolderFor(originalPath) is { } bin && Directory.Exists(bin) && FindNewest(bin, originalPath) is not null;
+    /// <summary>
+    /// Restores a recycled item whose original path is <paramref name="originalPath"/>.
+    /// With <paramref name="deletedUtc"/> it takes only the copy recycled at that
+    /// time (the closest within <see cref="DeletionTimeTolerance"/>), so a newer
+    /// copy of the same path never comes back in its place; without it, the
+    /// newest copy. Refuses when something already exists there or the
+    /// destination folder runs through a reparse point.
+    /// </summary>
+    public static RecycleRestoreOutcome TryRestore(string originalPath, DateTime? deletedUtc, out string reason)
+        => TryRestore(originalPath, BinFolderFor(originalPath), out reason, deletedUtc);
+
+    /// <summary>
+    /// True when a recycled item with this original path is still in the bin
+    /// (recycled at <paramref name="deletedUtc"/>, when given).
+    /// </summary>
+    public static bool IsInRecycleBin(string originalPath, DateTime? deletedUtc = null)
+        => BinFolderFor(originalPath) is { } bin && Directory.Exists(bin) && FindItem(bin, originalPath, deletedUtc) is not null;
 
     internal static string? BinFolderFor(string originalPath)
     {
@@ -37,7 +50,11 @@ public static class RecycleBinRestorer
         return Path.Combine(root, "$Recycle.Bin", sid);
     }
 
-    internal static RecycleRestoreOutcome TryRestore(string originalPath, string? binFolder, out string reason)
+    internal static RecycleRestoreOutcome TryRestore(
+        string originalPath,
+        string? binFolder,
+        out string reason,
+        DateTime? deletedUtc = null)
     {
         reason = "";
         if (string.IsNullOrWhiteSpace(originalPath) || !Path.IsPathFullyQualified(originalPath))
@@ -45,10 +62,12 @@ public static class RecycleBinRestorer
             reason = "The recorded path isn't a full path.";
             return RecycleRestoreOutcome.NotFound;
         }
-        var item = binFolder is not null && Directory.Exists(binFolder) ? FindNewest(binFolder, originalPath) : null;
+        var item = binFolder is not null && Directory.Exists(binFolder) ? FindItem(binFolder, originalPath, deletedUtc) : null;
         if (item is null)
         {
-            reason = "It isn't in the Recycle Bin anymore.";
+            reason = deletedUtc is null
+                ? "It isn't in the Recycle Bin anymore."
+                : "The copy recycled by that delete isn't in the Recycle Bin anymore.";
             return RecycleRestoreOutcome.NotFound;
         }
         if (File.Exists(originalPath) || Directory.Exists(originalPath))
@@ -88,9 +107,12 @@ public static class RecycleBinRestorer
         }
     }
 
-    private static (string InfoPath, string DataPath)? FindNewest(string binFolder, string originalPath)
+    private static (string InfoPath, string DataPath)? FindItem(string binFolder, string originalPath, DateTime? deletedUtc)
     {
         (string InfoPath, string DataPath, DateTime Deleted)? best = null;
+        // Manifest times are written as UTC; an Unspecified kind is UTC too, never local.
+        DateTime? target = deletedUtc is not { } t ? null
+            : t.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : t.ToUniversalTime();
         foreach (var info in Directory.EnumerateFiles(binFolder, "$I*"))
         {
             byte[] bytes;
@@ -109,8 +131,17 @@ public static class RecycleBinRestorer
             var name = Path.GetFileName(info);
             var data = Path.Combine(binFolder, "$R" + name[2..]);
             if (!File.Exists(data) && !Directory.Exists(data)) continue;
-            if (best is null || parsed.DeletedUtc > best.Value.Deleted)
+            if (target is { } wanted)
+            {
+                var gap = (parsed.DeletedUtc - wanted).Duration();
+                if (gap > DeletionTimeTolerance) continue;
+                if (best is null || gap < (best.Value.Deleted - wanted).Duration())
+                    best = (info, data, parsed.DeletedUtc);
+            }
+            else if (best is null || parsed.DeletedUtc > best.Value.Deleted)
+            {
                 best = (info, data, parsed.DeletedUtc);
+            }
         }
         return best is { } b ? (b.InfoPath, b.DataPath) : null;
     }
