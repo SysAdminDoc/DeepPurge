@@ -7,6 +7,7 @@ All notable changes to DeepPurge will be documented in this file.
 ### Fixed
 
 - `deeppurgecli --help` describes `schedule migrate` correctly. It said every older job becomes a dry run, but jobs that already ran a protected copy keep their schedule and options.
+- Deleting a file or folder whose name ends in a space or a period is refused instead of removing the wrong item. Windows path handling drops that trailing character, so deleting `report ` could have removed a different file named `report` in the same folder.
 
 ## [v0.9.4]: Safer elevated runs, recoverable cleanup and a zip download (2027-01-01)
 

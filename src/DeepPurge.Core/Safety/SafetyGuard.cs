@@ -205,7 +205,24 @@ public static class SafetyGuard
     {
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
             throw new ArgumentException("A fully-qualified filesystem path is required.", nameof(path));
+        if (HasNameWindowsWouldTrim(path))
+            throw new ArgumentException(
+                "A name ending in a space or period is changed by Windows path normalization, so it would point at a different file.",
+                nameof(path));
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+    }
+
+    // GetFullPath drops trailing spaces and periods from every name, so an enumerated
+    // "foo " would resolve to its twin "foo". Extended-length paths are used as written.
+    private static bool HasNameWindowsWouldTrim(string path)
+    {
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) return false;
+        foreach (var segment in path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            if (segment.Length == 0 || segment == "." || segment == "..") continue;
+            if (segment[^1] is ' ' or '.') return true;
+        }
+        return false;
     }
 
     internal static bool IsSamePathOrDescendant(string path, string root)

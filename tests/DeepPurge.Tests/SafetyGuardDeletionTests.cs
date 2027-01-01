@@ -77,6 +77,26 @@ public class SafetyGuardDeletionTests : IDisposable
     }
 
     [Fact]
+    public void SafeDeleteFile_Refuses_A_Trailing_Space_Twin_And_Keeps_The_Real_File()
+    {
+        var real = Path.Combine(_testRoot, "foo");
+        var twin = real + " ";
+        File.WriteAllText(real, "keep");
+        File.WriteAllText(@"\\?\" + twin, "twin");
+        try
+        {
+            Assert.Contains(twin, Directory.EnumerateFiles(_testRoot));
+            Assert.False(SafetyGuard.SafeDeleteFile(twin));
+            Assert.Equal("keep", File.ReadAllText(real));
+            Assert.False(SafetyGuard.IsPathSafeToDelete(Path.Combine(_testRoot, "bar.")));
+        }
+        finally
+        {
+            File.Delete(@"\\?\" + twin);
+        }
+    }
+
+    [Fact]
     public void SafeDeleteDirectory_Rejects_Protected_Path()
     {
         Assert.False(SafetyGuard.SafeDeleteDirectory(@"C:\Windows"));
