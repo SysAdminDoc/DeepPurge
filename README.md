@@ -131,6 +131,7 @@ The interface is organized around the work you are trying to do:
 ### Removal and discovery
 
 - **Installed Programs** scans machine and user uninstall records, including 32-bit and 64-bit entries.
+- **Export** saves the program list as HTML, CSV, JSON or a CycloneDX 1.6 inventory that asset and vulnerability tools can read. `deeppurgecli export --format cyclonedx` prints the inventory, and `deeppurgecli export inventory.cdx.json` saves it. It lists each program's name, version, publisher and package ID, and leaves install paths and uninstall commands out.
 - **Bulk Uninstall** applies reviewed native or package-manager routes in sequence.
 - **winget integration** enriches installed rows and uses exact package identifiers. Scoop and Chocolatey sources are supported too.
 - **Explicit removal capability and trust** distinguishes native uninstallers, package managers, portable folders, game launchers, and unsupported actions.

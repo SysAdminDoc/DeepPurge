@@ -1502,21 +1502,18 @@ public partial class MainWindow : Window
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Export Installed Programs",
-            Filter = "HTML Report (*.html)|*.html|CSV (*.csv)|*.csv|JSON (*.json)|*.json",
+            Filter = "HTML Report (*.html)|*.html|CSV (*.csv)|*.csv|JSON (*.json)|*.json|CycloneDX 1.6 inventory (*.cdx.json)|*.cdx.json",
             FileName = $"DeepPurge_Export_{DateTime.Now:yyyyMMdd}",
         };
         if (dlg.ShowDialog() != true) return;
 
         try
         {
-            var ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
             var programs = _vm.Programs.ToList();
-            switch (ext)
-            {
-                case ".csv":  ProgramExporter.ExportToCsv(programs, dlg.FileName); break;
-                case ".json": ProgramExporter.ExportToJson(programs, dlg.FileName); break;
-                default:      ProgramExporter.ExportToHtml(programs, dlg.FileName); break;
-            }
+            var format = dlg.FilterIndex == 4
+                ? ProgramExportFormat.CycloneDx
+                : ProgramExporter.FormatFromPath(dlg.FileName);
+            ProgramExporter.Export(programs, dlg.FileName, format);
             ShowToast($"Exported {programs.Count} programs");
             TryStart("explorer.exe", $"/select,\"{dlg.FileName}\"");
         }

@@ -20,6 +20,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="NJsonSchema" Version="11.6.2" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
     <PackageReference Include="Verify.XunitV3" Version="31.20.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
@@ -27,6 +28,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DeepPurge.Core\DeepPurge.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Schemas\**\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

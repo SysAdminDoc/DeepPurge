@@ -88,6 +88,7 @@ public static class Program
                 "version"         => CmdVersion(),
                 "portable"        => CmdPortable(args),
                 "list"            => await CmdListAsync(args, cts.Token),
+                "export"          => await CmdExportAsync(args, cts.Token),
                 "clean"           => await CmdCleanAsync(args, cts.Token),
                 "health"          => await CmdHealthAsync(args, cts.Token),
                 "slim"            => await CmdSlimAsync(args, cts.Token),
@@ -131,7 +132,7 @@ public static class Program
     // because the user's exclusions and cookie whitelist live there.
     private static readonly HashSet<string> SettingsIndependentCommands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "version", "portable", "list", "health", "startup-impact", "check-update",
+        "version", "portable", "list", "export", "health", "startup-impact", "check-update",
         "detection-script", "doctor", "settings", "restore", "support-bundle", "verify-checksum",
     };
 
@@ -175,13 +176,65 @@ public static class Program
         return 0;
     }
 
-    private static async Task<int> CmdListAsync(ParsedArgs a, CancellationToken ct)
+    private static async Task<List<InstalledProgram>> LoadProgramsAsync(ParsedArgs a, CancellationToken ct)
     {
         var items = await Task.Run(() => InstalledProgramScanner.GetAllInstalledPrograms(), ct);
         if (!a.HasFlag("registry-only"))
             await PackageManagerScanner.EnrichAsync(items, ct);
         PrefetchScanner.EnrichWithLastUsed(items);
-        var sorted = items.OrderBy(p => p.DisplayName).ToList();
+        return items.OrderBy(p => p.DisplayName).ToList();
+    }
+
+    private const string ExportUsage =
+        "usage: deeppurgecli export [<path>] [--format csv|html|json|cyclonedx] [--registry-only]";
+
+    private static async Task<int> CmdExportAsync(ParsedArgs a, CancellationToken ct)
+    {
+        var rawPath = a.Positional.ElementAtOrDefault(0);
+        var formatName = a.GetOption("format");
+        ProgramExportFormat format;
+        if (formatName == null)
+        {
+            if (rawPath == null) return Fail(ExportUsage);
+            format = ProgramExporter.FormatFromPath(rawPath);
+        }
+        else
+        {
+            switch (formatName.ToLowerInvariant())
+            {
+                case "csv": format = ProgramExportFormat.Csv; break;
+                case "html": format = ProgramExportFormat.Html; break;
+                case "json": format = ProgramExportFormat.Json; break;
+                case "cyclonedx" or "cdx": format = ProgramExportFormat.CycloneDx; break;
+                default: return Fail($"Unknown export format '{formatName}'. {ExportUsage}");
+            }
+        }
+
+        string? path = null;
+        if (rawPath != null)
+        {
+            path = ValidateExportPath(rawPath);
+            if (path == null) return 2;
+        }
+        else if (format != ProgramExportFormat.CycloneDx)
+        {
+            return Fail($"Give a file path. Only --format cyclonedx can go to standard output. {ExportUsage}");
+        }
+
+        var programs = await LoadProgramsAsync(a, ct);
+        if (path == null)
+        {
+            Console.WriteLine(ProgramExporter.BuildCycloneDx(programs, DateTimeOffset.UtcNow, Guid.NewGuid()));
+            return 0;
+        }
+        ProgramExporter.Export(programs, path, format);
+        Console.Error.WriteLine($"Exported {programs.Count} programs to {path}");
+        return 0;
+    }
+
+    private static async Task<int> CmdListAsync(ParsedArgs a, CancellationToken ct)
+    {
+        var sorted = await LoadProgramsAsync(a, ct);
 
         if (a.HasFlag("json"))
         {
@@ -1748,6 +1801,7 @@ if ($app) {{
         Console.WriteLine("  version                                  Show build + data paths");
         Console.WriteLine("  portable [--enable]                      Query or toggle portable mode");
         Console.WriteLine("  list [--registry-only]                    List installed programs (TSV)");
+        Console.WriteLine("  export [<path>] [--format csv|html|json|cyclonedx] [--registry-only]  Export installed programs; cyclonedx alone prints a CycloneDX 1.6 inventory");
         Console.WriteLine("  uninstall <name> [--silent] [--dry-run]  Uninstall a program or preview the native command");
         Console.WriteLine("  clean [junk|evidence ...] [--dry-run] [--secure] [--keep-cookies domain1,domain2]");
         Console.WriteLine("  clean dev [--path <root>] [--delete]       List project build folders; --delete removes them");

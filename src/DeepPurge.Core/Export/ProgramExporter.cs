@@ -1,7 +1,18 @@
+using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using DeepPurge.Core.Models;
 
 namespace DeepPurge.Core.Export;
+
+public enum ProgramExportFormat
+{
+    Html,
+    Csv,
+    Json,
+    CycloneDx,
+}
 
 public static class ProgramExporter
 {
@@ -79,6 +90,124 @@ public static class ProgramExporter
         File.WriteAllText(filePath, json, Encoding.UTF8);
         return filePath;
     }
+
+    /// <summary>
+    /// The format a file name asks for: <c>.cdx.json</c> or <c>bom.json</c>
+    /// is CycloneDX (the names the CycloneDX spec recommends), then .csv,
+    /// .json, and HTML for anything else.
+    /// </summary>
+    public static ProgramExportFormat FormatFromPath(string filePath)
+    {
+        var name = Path.GetFileName(filePath);
+        if (name.EndsWith(".cdx.json", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("bom.json", StringComparison.OrdinalIgnoreCase))
+            return ProgramExportFormat.CycloneDx;
+        return Path.GetExtension(name).ToLowerInvariant() switch
+        {
+            ".csv" => ProgramExportFormat.Csv,
+            ".json" => ProgramExportFormat.Json,
+            _ => ProgramExportFormat.Html,
+        };
+    }
+
+    public static string Export(IEnumerable<InstalledProgram> programs, string filePath, ProgramExportFormat format)
+        => format switch
+        {
+            ProgramExportFormat.Csv => ExportToCsv(programs, filePath),
+            ProgramExportFormat.Json => ExportToJson(programs, filePath),
+            ProgramExportFormat.CycloneDx => ExportToCycloneDx(programs, filePath),
+            _ => ExportToHtml(programs, filePath),
+        };
+
+    public static string ExportToCycloneDx(IEnumerable<InstalledProgram> programs, string filePath)
+    {
+        File.WriteAllText(
+            filePath,
+            BuildCycloneDx(programs, DateTimeOffset.UtcNow, Guid.NewGuid()),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        return filePath;
+    }
+
+    /// <summary>
+    /// A CycloneDX 1.6 JSON inventory with one application component per
+    /// program. None of the package managers DeepPurge reads (winget, Scoop,
+    /// Chocolatey) has a registered purl type, so their identity goes in
+    /// <c>deeppurge:</c> properties instead of a made-up purl. Paths and
+    /// uninstall commands stay out, since inventories get shared.
+    /// </summary>
+    public static string BuildCycloneDx(
+        IEnumerable<InstalledProgram> programs,
+        DateTimeOffset timestamp,
+        Guid serialNumber)
+    {
+        var components = new JsonArray();
+        var index = 0;
+        foreach (var p in programs
+                     .Where(p => !string.IsNullOrWhiteSpace(p.DisplayName))
+                     .OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase))
+        {
+            var component = new JsonObject
+            {
+                ["type"] = "application",
+                ["bom-ref"] = $"program-{++index}",
+                ["name"] = p.DisplayName.Trim(),
+            };
+            if (!string.IsNullOrWhiteSpace(p.DisplayVersion))
+                component["version"] = Truncate(p.DisplayVersion.Trim(), 1024);
+            if (!string.IsNullOrWhiteSpace(p.Publisher))
+                component["publisher"] = p.Publisher.Trim();
+
+            var properties = new JsonArray();
+            AddProperty(properties, "deeppurge:packageManager", p.PackageManager);
+            AddProperty(properties, "deeppurge:packageId", p.PackageId);
+            AddProperty(properties, "deeppurge:upgradeAvailable", p.UpgradeAvailable);
+            AddProperty(properties, "deeppurge:scope", p.Source switch
+            {
+                RegistrySource.HKLM_Uninstall => "machine",
+                RegistrySource.HKLM_WOW64_Uninstall => "machine-32-bit",
+                RegistrySource.HKCU_Uninstall => "user",
+                RegistrySource.Portable => "portable",
+                _ => "",
+            });
+            AddProperty(properties, "deeppurge:installDate", p.InstallDateDisplay);
+            if (properties.Count > 0) component["properties"] = properties;
+            components.Add(component);
+        }
+
+        var bom = new JsonObject
+        {
+            ["bomFormat"] = "CycloneDX",
+            ["specVersion"] = "1.6",
+            ["serialNumber"] = $"urn:uuid:{serialNumber:D}",
+            ["version"] = 1,
+            ["metadata"] = new JsonObject
+            {
+                ["timestamp"] = timestamp.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
+                ["tools"] = new JsonObject
+                {
+                    ["components"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["type"] = "application",
+                            ["name"] = "DeepPurge",
+                            ["version"] = typeof(ProgramExporter).Assembly.GetName().Version?.ToString(3) ?? "0.0.0",
+                        },
+                    },
+                },
+            },
+            ["components"] = components,
+        };
+        return bom.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    private static void AddProperty(JsonArray properties, string name, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            properties.Add(new JsonObject { ["name"] = name, ["value"] = value.Trim() });
+    }
+
+    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
 
     private static string Esc(string s) => CsvCell.Escape(s);
     private static string H(string s) => System.Net.WebUtility.HtmlEncode(s);
