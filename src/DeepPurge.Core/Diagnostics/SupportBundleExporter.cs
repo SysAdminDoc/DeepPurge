@@ -316,7 +316,9 @@ public static class SupportBundleExporter
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log.Warn($"SupportBundle: couldn't redact {Path.GetFileName(file)}, so it was left out: {ex.Message}");
-                File.Delete(file);
+                // If it can't be removed either, the export fails rather than ship it.
+                if (!HandleBoundFileOperations.DeleteFileWithinScope(file, dir, out var reason))
+                    throw new IOException($"{Path.GetFileName(file)} couldn't be redacted or removed: {reason}");
             }
         }
     }
