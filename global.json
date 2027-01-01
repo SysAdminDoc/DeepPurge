@@ -4,5 +4,8 @@
     "rollForward": "disable",
     "allowPrerelease": false,
     "errorMessage": "DeepPurge requires the .NET SDK 10.0.405. Install that exact SDK before restoring this repository."
+  },
+  "test": {
+    "runner": "Microsoft.Testing.Platform"
   }
 }

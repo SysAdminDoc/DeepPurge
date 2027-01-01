@@ -17,6 +17,6 @@
     ],
     "reporters": ["html", "progress", "cleartext"],
     "concurrency": 4,
-    "test-runner": "dotnet test"
+    "test-runner": "mtp"
   }
 }

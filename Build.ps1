@@ -345,7 +345,7 @@ function Invoke-DocumentationContractValidation {
         $docContents[$docPath] = Get-Content $docPath -Raw
     }
 
-    $testOutput = (& $script:DotNetExe test $TestsProject -c $Configuration --no-build --no-restore --list-tests --nologo --verbosity minimal 2>&1 | Out-String)
+    $testOutput = (& $script:DotNetExe test --project $TestsProject -c $Configuration --no-build --list-tests --verbosity minimal 2>&1 | Out-String)
     $testExitCode = $LASTEXITCODE
     if ($testExitCode -ne 0) {
         Add-ReleaseValidationFailure "documentation:test-count" "could not enumerate tests (exit $testExitCode)"
@@ -874,7 +874,7 @@ if ($runTests) {
     if (-not (Test-Path $testProject)) {
         Write-Host "  [!] Test project missing at $testProject - skipping." -ForegroundColor Yellow
     } else {
-        & $script:DotNetExe test $testProject -c $Configuration --nologo --no-restore --verbosity minimal
+        & $script:DotNetExe test --project $testProject -c $Configuration --no-restore --verbosity minimal
         if ($LASTEXITCODE -ne 0) {
             Write-Host "  [ERROR] Tests failed - refusing to publish." -ForegroundColor Red
             Read-Host "  Press Enter to exit"

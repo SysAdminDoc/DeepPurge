@@ -15,7 +15,7 @@
 ## Merge checklist
 
 - [ ] `dotnet build DeepPurge.sln -c Release` — 0 errors, 0 warnings
-- [ ] `dotnet test tests/DeepPurge.Tests/DeepPurge.Tests.csproj` — all tests pass
+- [ ] `dotnet test --project tests/DeepPurge.Tests/DeepPurge.Tests.csproj` — all tests pass
 - [ ] If parser / sanitiser / detector: added a test that locks in the new behaviour
 - [ ] CHANGELOG.md updated (under Unreleased or the next version heading)
 - [ ] Version bumped if user-visible (see CONTRIBUTING.md "Version bump")

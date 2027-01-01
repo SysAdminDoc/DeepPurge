@@ -134,7 +134,7 @@ The exact .NET SDK version comes from `global.json`. Locked restore is enabled f
 
 ```powershell
 dotnet build DeepPurge.sln -c Release -r win-x64
-dotnet test tests\DeepPurge.Tests\DeepPurge.Tests.csproj -c Release -r win-x64
+dotnet test --project tests\DeepPurge.Tests\DeepPurge.Tests.csproj -c Release -r win-x64
 ./Build.ps1 -AuditDependenciesOnly
 ./Build.ps1 -Sign
 ./Build.ps1 -ValidateReleaseOnly -ReleaseChecksumsPath build\SHA256SUMS.txt

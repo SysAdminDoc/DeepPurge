@@ -4,6 +4,7 @@ obj/
 build/
 publish/
 TestResults/
+StrykerOutput/
 *.binlog
 docs/assets/screenshots/capture-error.txt
 

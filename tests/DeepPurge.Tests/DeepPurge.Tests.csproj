@@ -15,15 +15,15 @@
     <Using Include="System.IO" />
     <Using Include="System.Collections.Generic" />
     <Using Include="System.Linq" />
+    <Using Include="Xunit" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="NJsonSchema" Version="11.6.2" />
-    <PackageReference Include="xunit.v3" Version="3.2.2" />
-    <PackageReference Include="Verify.XunitV3" Version="31.20.0" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 
   <ItemGroup>
@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <None Include="Schemas\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="*.verified.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
