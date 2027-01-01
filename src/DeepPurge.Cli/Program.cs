@@ -331,7 +331,16 @@ public static class Program
     {
         bool dryRun = a.HasFlag("dry-run");
         bool secure = a.HasFlag("secure");
-        int minAge = int.TryParse(a.GetOption("min-age"), out var ma) ? ma : 0;
+        int? minAgeOverride = null;
+        if (a.GetOption("min-age") is { } minAgeText)
+        {
+            if (!int.TryParse(minAgeText, out var parsedAge) || parsedAge < 0 || parsedAge > 36500)
+            {
+                Console.Error.WriteLine($"--min-age must be a whole number of days from 0 to 36500, not '{minAgeText}'.");
+                return 2;
+            }
+            minAgeOverride = parsedAge;
+        }
         var categories = a.Positional.Count > 0 ? a.Positional : new List<string> { "junk", "evidence" };
 
         var keepCookies = a.GetOption("keep-cookies");
@@ -341,7 +350,7 @@ public static class Program
             AppSettings.Current.CookieWhitelist = domains.ToList();
         }
 
-        var opt = new DeleteOptions(DryRun: dryRun, SecureDelete: secure, UseRecycleBin: !secure, MinAgeDays: minAge);
+        var opt = new DeleteOptions(DryRun: dryRun, SecureDelete: secure, UseRecycleBin: !secure, MinAgeDays: minAgeOverride ?? 0);
         long total = 0;
         int skippedTotal = 0;
         var results = new List<CleanCategoryResult>();
@@ -349,6 +358,8 @@ public static class Program
         {
             ct.ThrowIfCancellationRequested();
             Console.WriteLine($"[{cat}] scanning...");
+            // Without --min-age, junk and evidence keep the age limits saved in Settings.
+            var catOpt = opt with { MinAgeDays = minAgeOverride ?? DeleteOptions.SettingsAgeFor(cat) };
             DeleteSummary summary;
             switch (cat.ToLowerInvariant())
             {
@@ -356,14 +367,14 @@ public static class Program
                 {
                     var scan = await Task.Run(() => JunkFilesCleaner.ScanForJunk(), ct);
                     foreach (var c in scan) c.IsSelected = true;
-                    summary = await Task.Run(() => JunkFilesCleaner.DeleteJunkSafe(scan, opt, ProgressSink("junk"), ct), ct);
+                    summary = await Task.Run(() => JunkFilesCleaner.DeleteJunkSafe(scan, catOpt, ProgressSink("junk"), ct), ct);
                     break;
                 }
                 case "evidence":
                 {
                     var cats = await Task.Run(() => EvidenceRemover.ScanAllTraces(), ct);
                     foreach (var c in cats) c.IsSelected = true;
-                    summary = await Task.Run(() => EvidenceRemover.CleanTracesSafe(cats, opt, ProgressSink("evidence"), ct), ct);
+                    summary = await Task.Run(() => EvidenceRemover.CleanTracesSafe(cats, catOpt, ProgressSink("evidence"), ct), ct);
                     break;
                 }
                 case "dev":

@@ -576,7 +576,7 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            var options = CurrentDeleteOptions();
+            var options = CurrentDeleteOptions("junk");
             var ct = RenewCts();
             var summary = await Task.Run(() =>
                 JunkFilesCleaner.DeleteJunkSafe(list, options, progress, ct), ct);
@@ -617,7 +617,7 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            var options = CurrentDeleteOptions();
+            var options = CurrentDeleteOptions("evidence");
             var ct = RenewCts();
             var summary = await Task.Run(() =>
                 EvidenceRemover.CleanTracesSafe(list, options, progress, ct), ct);
@@ -1238,10 +1238,12 @@ public partial class MainViewModel : ObservableObject
     //  DELETE-OPTIONS plumbing
     // ═══════════════════════════════════════════════════════
 
-    public DeleteOptions CurrentDeleteOptions() => new(
+    /// <param name="category">"junk" or "evidence" applies that category's saved age limit.</param>
+    public DeleteOptions CurrentDeleteOptions(string? category = null) => new(
         DryRun: DryRunEnabled,
         SecureDelete: SecureDeleteEnabled,
-        UseRecycleBin: !SecureDeleteEnabled);
+        UseRecycleBin: !SecureDeleteEnabled,
+        MinAgeDays: category is null ? 0 : DeleteOptions.SettingsAgeFor(category));
 
     private void ShowOperationProgress(string initialText)
     {

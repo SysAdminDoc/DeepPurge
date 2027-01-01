@@ -11,6 +11,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- The junk and evidence age limits in Settings now apply. Before, only the CLI's `--min-age` did anything, so the GUI and scheduled cleans deleted brand-new files no matter what Settings said. `--min-age` still overrides the saved value for one run, and a value that isn't a whole number of days is rejected instead of being read as 0.
 - The context menu cleaner no longer lists Windows' own verbs for programs and batch files (the `"%1" %*` commands behind opening any .exe, .bat, .cmd or .com) as orphaned, and those keys can't be deleted anymore, since removing them stops every program from starting. Commands are now resolved the way Windows runs them, so unquoted paths with spaces, bare names like `notepad` and App Paths entries no longer show up as broken.
 - Deletion Recovery now puts recycled files and folders back itself, instead of telling you to go look in the Recycle Bin. That matters with Administrator Protection on, where DeepPurge recycles into its administrator account's bin, which you can't open from your desktop. A restore never overwrites something already at that path and won't write through a link or junction, and status text says which Recycle Bin the files went to.
 - The Restore Points tab lists your restore points again. It was asking Windows for a class that doesn't exist, so the list was always empty, and a failure to read it now shows in the status bar instead of passing as zero restore points.

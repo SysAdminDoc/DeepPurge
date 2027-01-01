@@ -23,6 +23,21 @@ public readonly record struct DeleteOptions(
 
     public static DeleteOptions Preview => new(DryRun: true);
 
+    /// <summary>
+    /// The saved age limit for a cleanup category: MinAgeDaysJunk for
+    /// "junk", MinAgeDaysEvidence for "evidence", none for anything else.
+    /// </summary>
+    public static int SettingsAgeFor(string category)
+        => SettingsAgeFor(category, App.AppSettings.Current);
+
+    internal static int SettingsAgeFor(string category, App.AppSettings settings)
+        => Math.Max(0, category.ToLowerInvariant() switch
+        {
+            "junk" => settings.MinAgeDaysJunk,
+            "evidence" => settings.MinAgeDaysEvidence,
+            _ => 0,
+        });
+
     public bool IsDestructive => !DryRun;
 }
 
