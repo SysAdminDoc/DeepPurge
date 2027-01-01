@@ -180,7 +180,7 @@ The repo pins the exact .NET SDK `10.0.302` in `global.json`. Roll-forward is di
 ./Build.ps1
 ```
 
-Release builds run all 459 tests, locked restore, and the project-level NuGet dependency audit before publishing self-contained x64 executables to `build\`. They also create `build\SHA256SUMS.txt`.
+Release builds run the whole test suite, locked restore, and the project-level NuGet dependency audit before publishing self-contained x64 executables to `build\`. They also create `build\SHA256SUMS.txt`.
 
 Useful release checks:
 

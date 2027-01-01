@@ -140,7 +140,9 @@ dotnet test tests\DeepPurge.Tests\DeepPurge.Tests.csproj -c Release -r win-x64
 ./Build.ps1 -ValidateReleaseOnly -ReleaseChecksumsPath build\SHA256SUMS.txt
 ```
 
-`Build.ps1 -Sign` publishes the self-contained GUI and CLI, signs them when a certificate is supplied, writes `SHA256SUMS.txt`, and can validate the Scoop manifest against the exact release assets. All 459 tests run before a normal Release publish.
+`Build.ps1 -Sign` publishes the self-contained GUI and CLI, signs them when a certificate is supplied, writes `SHA256SUMS.txt`, and can validate the Scoop manifest against the exact release assets. The whole test suite runs before a normal Release publish.
+
+`-ValidateReleaseOnly` also checks the runtime the executables bundle. It reads .NET's 10.0 `releases.json` (or the copy cached in `%LOCALAPPDATA%\DeepPurge.Build` when offline), prints the restored `Microsoft.NETCore.App` and `Microsoft.WindowsDesktop.App` runtime pack versions next to `latest-runtime`, and fails when either pack is older. The fix is a newer SDK in `global.json`.
 
 The repository does not use GitHub build workflows. Release files are built, tested, signed, and uploaded locally.
 

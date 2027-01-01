@@ -430,6 +430,60 @@ function Invoke-DocumentationContractValidation {
     return $true
 }
 
+function Invoke-RuntimePatchValidation {
+    # The executables are self-contained, so they ship whatever runtime pack
+    # the SDK restored. Fail the release when that pack is behind the latest
+    # .NET 10 servicing release.
+    Write-Host ""
+    Write-Host "  [*] Checking the bundled .NET runtime against the latest 10.0 patch..." -ForegroundColor Yellow
+
+    $releasesUrl = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json"
+    $cacheDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "DeepPurge.Build"
+    $cachePath = Join-Path $cacheDir "dotnet-10.0-releases.json"
+    $latest = $null
+    $source = $releasesUrl
+    try {
+        $content = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri $releasesUrl).Content
+        $latest = ($content | ConvertFrom-Json).'latest-runtime'
+        New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+        Set-Content -LiteralPath $cachePath -Value $content -Encoding UTF8
+    } catch {
+        if (Test-Path -LiteralPath $cachePath) {
+            $latest = (Get-Content -Raw -LiteralPath $cachePath | ConvertFrom-Json).'latest-runtime'
+            $source = "cached copy from $((Get-Item -LiteralPath $cachePath).LastWriteTime.ToString('yyyy-MM-dd')) ($_)"
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($latest)) {
+        Add-ReleaseValidationFailure ".NET runtime patch" "couldn't read $releasesUrl and there is no cached copy"
+        return
+    }
+
+    $packs = @("Microsoft.NETCore.App.Runtime.win-x64", "Microsoft.WindowsDesktop.App.Runtime.win-x64")
+    foreach ($project in @(@{ Name = "DeepPurge.App"; Path = $AppProject }, @{ Name = "DeepPurge.Cli"; Path = $CliProject })) {
+        $assetsPath = Join-Path (Join-Path (Split-Path -Parent $project.Path) "obj") "project.assets.json"
+        if (-not (Test-Path -LiteralPath $assetsPath)) {
+            Add-ReleaseValidationFailure "$($project.Name) runtime pack" "no project.assets.json; restore with --runtime win-x64 first"
+            continue
+        }
+        $assets = Get-Content -Raw -LiteralPath $assetsPath | ConvertFrom-Json
+        $downloads = @($assets.project.frameworks.PSObject.Properties | ForEach-Object { $_.Value.downloadDependencies })
+        $netCoreFound = $false
+        foreach ($pack in $packs) {
+            $dependency = $downloads | Where-Object { $_.name -eq $pack } | Select-Object -First 1
+            if (-not $dependency) { continue }
+            if ($pack -like "Microsoft.NETCore.App.*") { $netCoreFound = $true }
+            $version = (($dependency.version -replace '[\[\]\s]', '') -split ',')[0]
+            Write-Host "       $($project.Name): $pack $version, latest 10.0 runtime $latest ($source)" -ForegroundColor DarkGray
+            if ([version]$version -lt [version]$latest) {
+                Add-ReleaseValidationFailure "$($project.Name) runtime pack" "$pack is $version but the latest .NET 10 runtime is $latest; update the SDK in global.json"
+            }
+        }
+        if (-not $netCoreFound) {
+            Add-ReleaseValidationFailure "$($project.Name) runtime pack" "project.assets.json lists no Microsoft.NETCore.App runtime pack; restore with --runtime win-x64 first"
+        }
+    }
+}
+
 function Invoke-ReleaseReadinessValidation {
     $script:ReleaseValidationFailures = [System.Collections.Generic.List[string]]::new()
 
@@ -515,6 +569,7 @@ function Invoke-ReleaseReadinessValidation {
     if (-not (Invoke-DependencyAuditValidation)) {
         Add-ReleaseValidationFailure "NuGet dependency audit" "project-level dependency audit failed"
     }
+    Invoke-RuntimePatchValidation
     Invoke-DocumentationContractValidation | Out-Null
 
     if ($script:ReleaseValidationFailures.Count -gt 0) {

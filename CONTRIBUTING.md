@@ -59,8 +59,9 @@ Security-sensitive reports belong in a private GitHub Security Advisory. See [SE
 ## Merge checklist
 
 - [ ] `dotnet build DeepPurge.sln -c Release -r win-x64` completes with no errors and no new warnings.
-- [ ] All 459 tests pass locally.
+- [ ] The whole test suite passes locally.
 - [ ] `Build.ps1 -AuditDependenciesOnly` reports no vulnerable or unreadable dependency graph.
+- [ ] For a release, `Build.ps1 -ValidateReleaseOnly` shows the bundled runtime packs at the latest .NET 10 patch.
 - [ ] `Build.ps1 -Sign` produces and verifies both release executables when a signing certificate is available.
 - [ ] `DeepPurgeCli.exe doctor` has no unexpected failures on the test machine.
 - [ ] User-facing behavior is exercised through the GUI or CLI.
