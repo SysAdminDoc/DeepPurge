@@ -416,7 +416,7 @@ public sealed class ScheduleManager
                 : null;
             try
             {
-                var policy = ChooseMigrationPolicy(record);
+                var policy = ChooseMigrationPolicy(record, principalSid);
                 var (arguments, dataFolder) = WithDataFolder(policy.Arguments);
                 var xml = HardenLegacyTaskXml(
                     record.Xml,
@@ -565,10 +565,13 @@ public sealed class ScheduleManager
     /// A shell-wrapper job's real command lived in a user-writable file, so it
     /// becomes a disabled dry run. A job that already ran a flat store copy
     /// kept its options in a protected task, so those carry over unchanged
-    /// once they still pass argument validation.
+    /// once they still pass argument validation. A job another account
+    /// registered re-registers under this one, so it never keeps its options
+    /// or its enabled state: it becomes a disabled dry run too.
     /// </summary>
     private (string Arguments, bool Enabled, bool KeptOptions) ChooseMigrationPolicy(
-        TaskSchedulerTaskRecord record)
+        TaskSchedulerTaskRecord record,
+        string principalSid)
     {
         try
         {
@@ -576,7 +579,8 @@ public sealed class ScheduleManager
             var command = Path.GetFullPath(
                 Environment.ExpandEnvironmentVariables(
                     DescendantValue(root, "Command").Trim().Trim('"')));
-            if (ScheduledExecutableStore.IsFlatLegacyExecutable(command) &&
+            if (DescendantValue(root, "UserId").Equals(principalSid, StringComparison.OrdinalIgnoreCase) &&
+                ScheduledExecutableStore.IsFlatLegacyExecutable(command) &&
                 SafetyGuard.IsSamePathOrDescendant(command, _executables.Root) &&
                 IsTaskSecurityDescriptorTrusted(record.SecurityDescriptor, out _))
             {

@@ -615,7 +615,7 @@ public partial class MainViewModel
             var migrated = results.Count(result => result.Migrated);
             var failures = results.Count - migrated;
             StatusText = failures == 0
-                ? $"Migrated {migrated} legacy job(s) to protected disabled dry-run actions."
+                ? $"Migrated {migrated} legacy job(s). Any that couldn't keep their options are now disabled dry runs, so review them below."
                 : $"Migrated {migrated}; {failures} failed. Review schedule diagnostics.";
             return failures == 0;
         }

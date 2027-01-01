@@ -461,6 +461,31 @@ public sealed class ScheduleManagerTests : IDisposable
     }
 
     [Fact]
+    public void Migration_never_keeps_the_options_of_a_job_another_account_registered()
+    {
+        const string otherSid = "S-1-5-21-1000000000-2000000000-3000000000-1002";
+        CreateFakeExecutable("DeepPurgeCli.exe", "source payload");
+        var flat = Path.Combine(_tempRoot, "protected", "DeepPurgeCli-0123456789abcdef.exe");
+        var backend = new FakeTaskSchedulerBackend();
+        backend.Seed(new TaskSchedulerTaskRecord(
+            "TheirNightly",
+            ScheduleManager.BuildTaskXml(
+                new ScheduleJob("TheirNightly", ScheduleFrequency.Daily, DayOfWeek.Monday, 2, 30, "clean junk"),
+                flat,
+                otherSid),
+            ScheduleManager.BuildProtectedSecurityDescriptor(otherSid)));
+        var manager = CreateManager(backend);
+
+        var result = Assert.Single(manager.MigrateLegacyJobs(Path.Combine(_tempRoot, "DeepPurgeCli.exe")));
+
+        Assert.True(result.Migrated, result.Message);
+        Assert.Contains("dry-run", result.Message);
+        var after = Assert.Single(manager.ListJobs());
+        Assert.False(after.Enabled);
+        Assert.NotEqual("clean junk", after.Arguments);
+    }
+
+    [Fact]
     public void Portable_install_jobs_start_in_its_data_folder()
     {
         var source = CreateFakeExecutable("DeepPurgeCli.exe", "source payload");
