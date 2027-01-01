@@ -55,8 +55,13 @@ public static class FastDiskAnalyzer
         }
 
         // Happy path: NTFS + admin → one MFT sweep gives every file on the volume.
-        if (TryMftScan(drivePath, out var mftFolders, ct))
-            return AggregateTopLevel(drivePath, mftFolders);
+        // A sweep that places nothing under a top-level folder falls through
+        // to the directory walk rather than reporting an empty drive.
+        if (IsVolumeRoot(drivePath) && TryMftScan(drivePath, out var mftFolders, ct))
+        {
+            var topLevel = AggregateTopLevel(drivePath, mftFolders);
+            if (topLevel.Count > 0) return topLevel;
+        }
 
         // Fallback: fast directory walk (still uses the WizTree-style
         // FIND_FIRST_EX_LARGE_FETCH hint).
@@ -88,7 +93,7 @@ public static class FastDiskAnalyzer
 
         // MFT scan yields every file with a size already, so the "large files"
         // view is free — no second traversal needed.
-        if (TryMftFileList(drivePath, minSizeBytes, out var hits, ct))
+        if (IsVolumeRoot(drivePath) && TryMftFileList(drivePath, minSizeBytes, out var hits, ct) && hits.Count > 0)
         {
             return hits
                 .OrderByDescending(f => f.SizeBytes)
@@ -165,11 +170,12 @@ public static class FastDiskAnalyzer
                         Marshal.Copy(output + offset + record.FileNameOffset, nameBytes, 0, record.FileNameLength);
                         var name = System.Text.Encoding.Unicode.GetString(nameBytes);
 
-                        nodes[(ulong)record.FileReferenceNumber] = new MftNode(
+                        var node = new MftNode(
                             (ulong)record.FileReferenceNumber,
                             (ulong)record.ParentFileReferenceNumber,
                             name,
                             (record.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
+                        nodes[node.Frn] = node;
 
                         offset += record.RecordLength;
                     }
@@ -204,7 +210,8 @@ public static class FastDiskAnalyzer
         CancellationToken ct)
     {
         files = new();
-        if (!TryMftScan(drivePath, out var nodes, ct)) return false;
+        var volumeRoot = Path.GetPathRoot(Path.GetFullPath(drivePath));
+        if (string.IsNullOrEmpty(volumeRoot) || !TryMftScan(drivePath, out var nodes, ct)) return false;
 
         // Reconstruct paths on-demand; cheap because the dictionary is already hot.
         foreach (var node in nodes.Values)
@@ -212,7 +219,7 @@ public static class FastDiskAnalyzer
             if (node.IsDirectory) continue;
             if (node.SizeBytes < minSize) continue;
 
-            var fullPath = ResolvePath(nodes, node);
+            var fullPath = ResolvePath(nodes, node, volumeRoot);
             if (string.IsNullOrEmpty(fullPath)) continue;
 
             files.Add(new LargeFileInfo
@@ -254,10 +261,15 @@ public static class FastDiskAnalyzer
 
                 if (bytesReturned < NTFS_FILE_RECORD_OUTPUT_BUFFER_HEADER_SIZE) continue;
 
+                // When the requested record isn't in use, NTFS returns the
+                // nearest lower one that is, so its size belongs to another file.
+                if (((ulong)Marshal.ReadInt64(recordBuf) & FrnRecordMask) != node.Frn) continue;
+
                 // Skip the output-buffer header; the raw record follows.
                 var recordStart = recordBuf + NTFS_FILE_RECORD_OUTPUT_BUFFER_HEADER_SIZE;
-                if (ParseFileRecord(recordStart, (int)bytesReturned - NTFS_FILE_RECORD_OUTPUT_BUFFER_HEADER_SIZE,
-                        out var size, out var modified))
+                var recordLength = Math.Min(Marshal.ReadInt32(recordBuf, 8),
+                    (int)bytesReturned - NTFS_FILE_RECORD_OUTPUT_BUFFER_HEADER_SIZE);
+                if (ParseFileRecord(recordStart, recordLength, out var size, out var modified))
                 {
                     node.SizeBytes = size;
                     node.LastModified = modified;
@@ -345,7 +357,7 @@ public static class FastDiskAnalyzer
         return true;
     }
 
-    private static List<DiskFolderInfo> AggregateTopLevel(string drivePath, Dictionary<ulong, MftNode> nodes)
+    internal static List<DiskFolderInfo> AggregateTopLevel(string drivePath, Dictionary<ulong, MftNode> nodes)
     {
         // Map FRN → rolling size so each directory adds its file sizes to its
         // immediate ancestors. One linear pass instead of recursion.
@@ -358,13 +370,14 @@ public static class FastDiskAnalyzer
             if (node.SizeBytes <= 0) continue;
 
             var cursor = node.ParentFrn;
-            while (cursor != 0 && nodes.ContainsKey(cursor))
+            int depth = 0;
+            while (cursor != NtfsRootFrn && depth++ < MaxPathDepth && nodes.TryGetValue(cursor, out var folder))
             {
                 var prev = rollup.TryGetValue(cursor, out var e) ? e : (0L, 0);
                 rollup[cursor] = (prev.Item1 + node.SizeBytes, prev.Item2 + 1);
 
-                cursor = nodes[cursor].ParentFrn;
-                if (cursor == nodes[cursor].Frn) break; // root self-reference
+                if (folder.ParentFrn == folder.Frn) break; // orphaned self-reference
+                cursor = folder.ParentFrn;
             }
         }
 
@@ -375,7 +388,7 @@ public static class FastDiskAnalyzer
         foreach (var node in nodes.Values)
         {
             if (!node.IsDirectory) continue;
-            if (node.ParentFrn != NtfsRootFrn) continue;
+            if (node.Frn == NtfsRootFrn || node.ParentFrn != NtfsRootFrn) continue;
 
             var stats = rollup.TryGetValue(node.Frn, out var e) ? e : (0L, 0);
             if (stats.Item1 <= 0) continue;
@@ -400,23 +413,42 @@ public static class FastDiskAnalyzer
     }
 
     /// <summary>
-    /// Walk the FRN chain up to the volume root to reconstruct an absolute path.
+    /// Walk the FRN chain up to the volume root to reconstruct an absolute,
+    /// drive-qualified path. Empty when the chain never reaches the root (a
+    /// parent missing from the sweep, or a loop), since any path built from a
+    /// broken chain would name the wrong place.
     /// </summary>
-    private static string ResolvePath(Dictionary<ulong, MftNode> nodes, MftNode leaf)
+    internal static string ResolvePath(Dictionary<ulong, MftNode> nodes, MftNode leaf, string volumeRoot)
     {
         var parts = new Stack<string>();
         parts.Push(leaf.Name);
 
         var cursor = leaf.ParentFrn;
-        int guard = 0;
-        while (cursor != NtfsRootFrn && nodes.TryGetValue(cursor, out var parent) && guard++ < 256)
+        int depth = 0;
+        while (cursor != NtfsRootFrn)
         {
+            if (depth++ >= MaxPathDepth || !nodes.TryGetValue(cursor, out var parent) || parent.ParentFrn == parent.Frn)
+                return "";
             parts.Push(parent.Name);
-            if (parent.ParentFrn == parent.Frn) break;
             cursor = parent.ParentFrn;
         }
 
-        return string.Join('\\', parts);
+        return Path.Combine(volumeRoot, string.Join('\\', parts));
+    }
+
+    private static bool IsVolumeRoot(string drivePath)
+    {
+        try
+        {
+            var full = Path.GetFullPath(drivePath);
+            var root = Path.GetPathRoot(full);
+            return !string.IsNullOrEmpty(root) &&
+                   string.Equals(full.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
     }
 
     // ───── FindFirstFileExW fallback (still fast) ───────────────
@@ -636,7 +668,12 @@ public static class FastDiskAnalyzer
 
     // ───── internal types ───────────────────────────────────────
 
-    private sealed class MftNode
+    /// <summary>
+    /// One MFT entry, keyed by record number. NTFS file references carry a
+    /// 16-bit sequence number in their top bits, so both references are
+    /// masked down to the record number here; the root is then always 5.
+    /// </summary>
+    internal sealed class MftNode
     {
         public ulong Frn { get; }
         public ulong ParentFrn { get; }
@@ -647,7 +684,7 @@ public static class FastDiskAnalyzer
 
         public MftNode(ulong frn, ulong parent, string name, bool dir)
         {
-            Frn = frn; ParentFrn = parent; Name = name; IsDirectory = dir;
+            Frn = frn & FrnRecordMask; ParentFrn = parent & FrnRecordMask; Name = name; IsDirectory = dir;
         }
     }
 
@@ -655,10 +692,15 @@ public static class FastDiskAnalyzer
 
     private const uint FSCTL_ENUM_USN_DATA = 0x000900B3;
     private const uint FSCTL_GET_NTFS_FILE_RECORD = 0x00090068;
-    private const int NTFS_FILE_RECORD_OUTPUT_BUFFER_HEADER_SIZE = 16; // LARGE_INTEGER FRN + ULONG FileRecordLength
+    // NTFS_FILE_RECORD_OUTPUT_BUFFER: LARGE_INTEGER FileReferenceNumber,
+    // DWORD FileRecordLength, then the record bytes at offset 12 (no padding).
+    private const int NTFS_FILE_RECORD_OUTPUT_BUFFER_HEADER_SIZE = 12;
     private const int UsnBufferSize = 1024 * 1024;
-    private const int FileRecordBufferSize = 4096;
+    // Room for the header plus a 4 KB file record (large-FRS volumes).
+    private const int FileRecordBufferSize = NTFS_FILE_RECORD_OUTPUT_BUFFER_HEADER_SIZE + 4096;
     private const ulong NtfsRootFrn = 0x5;
+    private const ulong FrnRecordMask = 0x0000FFFFFFFFFFFF;
+    private const int MaxPathDepth = 2048;
 
     private const uint FILE_READ_DATA = 0x0001;
     private const uint FILE_READ_ATTRIBUTES = 0x0080;
