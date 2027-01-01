@@ -1646,6 +1646,28 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void ReplayInstallTrace_Click(object sender, RoutedEventArgs e)
+    {
+        var name = txtMonitorName.Text.Trim();
+        if (string.IsNullOrEmpty(name))
+        {
+            WarnStatus("Enter the program name you traced first.");
+            return;
+        }
+
+        var (found, blocked, removed, skipped, freed) = await _vm.ForcedUninstallByManifestAsync(name);
+        _vm.StatusText = _vm.SnapshotStatus;
+        if (!found || blocked)
+        {
+            ShowToast(_vm.SnapshotStatus, isWarning: true);
+            return;
+        }
+
+        DeepPurge.Core.Diagnostics.ActivityLog.Record(
+            "replay-uninstall", $"{name}: {removed} removed, {skipped} skipped", freed, removed, dryRun: _vm.DryRunEnabled);
+        ShowToast(_vm.SnapshotStatus, isWarning: skipped > 0);
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!_exitRequested && !IsCaptureSession)

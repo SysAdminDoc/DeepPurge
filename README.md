@@ -150,7 +150,7 @@ The interface is organized around the work you are trying to do:
 
 - **SFC / DISM / chkdsk**, **Font + Icon cache rebuild**, and **Per-app repair** expose Windows repair routes with live output.
 - **Before/after snapshot** records filesystem and registry state around an installer.
-- **Replay uninstall** accepts only authoritative manifests and revalidates file identity before removal.
+- **Replay uninstall** (Install Monitor) removes the files a traced install created. It only replays traces an elevated DeepPurge saved in its administrator-only ProgramData folder, and checks each file against what the trace recorded before removing it.
 - **Diagnostic journal evidence** adds USN and optional Sysmon context for review. It is not treated as deletion authority.
 - **winapp2.ini integration** downloads the file at the exact commit it checked (capped at 16 MB), records source, commit, hash and expanded targets, and keeps a last-known-good copy. Elevated runs only use a copy whose hash matches the record an elevated download left in ProgramData, so an edited file shows "modified locally" and gets replaced or refused.
 - **Validated custom JSON cleaners** are schema checked and unsafe definitions are quarantined. Run as administrator, only the bundled set and files you've approved with `deeppurgecli cleaners approve <file>` run, and editing an approved file needs a new approval. Your own leftover signature files (`*.signatures.json` in the Cleaners folder) follow the same rule: they count only once approved.

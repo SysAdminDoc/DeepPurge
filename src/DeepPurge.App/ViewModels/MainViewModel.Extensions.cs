@@ -459,27 +459,26 @@ public partial class MainViewModel
     }
 
     /// <summary>
-    /// Forced uninstall by manifest: looks up a previously-captured install
-    /// trace for <paramref name="programName"/> and replays its delete list
-    /// through SafetyGuard. This is the flagship "open-source Revo" feature
-    /// — it lets the uninstall pipeline fall back from heuristic leftover
-    /// matching to an exact per-app manifest when one is available.
+    /// Replay uninstall: loads the install trace recorded for
+    /// <paramref name="programName"/> and removes the files that install
+    /// created, each one checked against SafetyGuard and its recorded identity.
+    /// Only a trace from the administrator-owned store can be replayed.
     /// </summary>
-    public async Task<(bool Found, int Removed, int Skipped, long Freed)> ForcedUninstallByManifestAsync(
+    public async Task<(bool Found, bool Blocked, int Removed, int Skipped, long Freed)> ForcedUninstallByManifestAsync(
         string programName, CancellationToken ct = default)
     {
         var engine = new InstallSnapshotEngine();
-        var manifest = engine.LoadInstallManifest(programName);
+        var manifest = await Task.Run(() => engine.LoadInstallManifest(programName), ct);
         if (manifest == null)
         {
-            SnapshotStatus = $"No install manifest recorded for '{programName}'. Run 'snapshot trace' first.";
-            return (false, 0, 0, 0);
+            SnapshotStatus = $"No install trace recorded for '{programName}'. Trace its installer here first.";
+            return (false, false, 0, 0, 0);
         }
 
-        if (!manifest.ReplayEligible)
+        if (!manifest.LoadedFromTrustedStore || !manifest.ReplayEligible)
         {
-            SnapshotStatus = $"Manifest replay blocked: {manifest.ReplayEligibilityReason}";
-            return (true, 0, manifest.Delta.AddedFiles.Count, 0);
+            SnapshotStatus = $"{programName}: replay blocked. {manifest.ReplayEligibilityReason}";
+            return (true, true, 0, manifest.Delta.AddedFiles.Count, 0);
         }
 
         var opt = new DeleteOptions(
@@ -496,21 +495,23 @@ public partial class MainViewModel
 
         try
         {
-            var (removed, skipped, freed) = await engine.ReplayRemoveAsync(manifest, opt, progress, ct);
+            var result = await engine.ReplayRemoveAsync(manifest, opt, progress, ct);
             _dispatcher.Invoke(() =>
             {
                 OperationProgressVisible = false;
-                SnapshotStatus = $"{programName}: {(opt.DryRun ? "would remove" : "removed")} " +
-                                 $"{removed} file(s), skipped {skipped}, freed {FormatSize(freed)}";
+                SnapshotStatus = result.IsBlocked
+                    ? $"{programName}: replay blocked. {result.BlockedReason}"
+                    : $"{programName}: {(opt.DryRun ? "would remove" : "removed")} " +
+                      $"{result.Removed} file(s), skipped {result.Skipped}, freed {FormatSize(result.Freed)}";
             });
-            return (true, removed, skipped, freed);
+            return (true, result.IsBlocked, result.Removed, result.Skipped, result.Freed);
         }
         catch (Exception ex)
         {
             Log.Error("ForcedUninstallByManifestAsync", ex);
             _dispatcher.Invoke(() => OperationProgressVisible = false);
-            SnapshotStatus = $"Manifest replay failed: {ex.Message}";
-            return (true, 0, 0, 0);
+            SnapshotStatus = $"Replay uninstall failed: {ex.Message}";
+            return (true, true, 0, 0, 0);
         }
     }
 

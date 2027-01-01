@@ -200,6 +200,53 @@ public class InstallSnapshotDiffTests
         finally { TryDeleteDir(root); }
     }
 
+    [Fact]
+    public async Task Only_a_trace_from_the_trusted_store_can_be_replayed()
+    {
+        var root = NewTempDir();
+        try
+        {
+            var trustedRoot = Path.Combine(root, "trusted");
+            var userRoot = Path.Combine(root, "profile");
+            Directory.CreateDirectory(userRoot);
+            var engine = new InstallSnapshotEngine(trustedRoot, userRoot, requireTrustedAcl: false);
+            var options = new DeleteOptions(DryRun: false, UseRecycleBin: false);
+
+            var planted = Path.Combine(root, "planted.bin");
+            File.WriteAllText(planted, "someone else's file");
+            File.WriteAllText(
+                Path.Combine(userRoot, "PlantedApp.manifest.json"),
+                System.Text.Json.JsonSerializer.Serialize(new InstallManifest
+                {
+                    ProgramName = "PlantedApp",
+                    ReplayEligible = true,
+                    Delta = BuildDeltaFor(planted),
+                }));
+
+            var forged = engine.LoadInstallManifest("PlantedApp");
+            Assert.NotNull(forged);
+            Assert.False(forged.LoadedFromTrustedStore);
+            Assert.False(forged.ReplayEligible);
+            Assert.Contains("review only", forged.ReplayEligibilityReason);
+            var refused = await engine.ReplayRemoveAsync(forged, options, ct: TestContext.Current.CancellationToken);
+            Assert.True(refused.IsBlocked);
+            Assert.True(File.Exists(planted));
+
+            var traced = Path.Combine(root, "traced.bin");
+            File.WriteAllText(traced, "installed by the trace");
+            engine.SaveManifest("TracedApp", new InstallManifest { ReplayEligible = true, Delta = BuildDeltaFor(traced) });
+            Assert.True(File.Exists(Path.Combine(trustedRoot, "TracedApp.manifest.json")));
+
+            var trusted = engine.LoadInstallManifest("TracedApp");
+            Assert.NotNull(trusted);
+            Assert.True(trusted.LoadedFromTrustedStore);
+            var replayed = await engine.ReplayRemoveAsync(trusted, options, ct: TestContext.Current.CancellationToken);
+            Assert.Equal(1, replayed.Removed);
+            Assert.False(File.Exists(traced));
+        }
+        finally { TryDeleteDir(root); }
+    }
+
     private static InstallDelta BuildDeltaFor(string file)
     {
         var info = new FileInfo(file);

@@ -44,6 +44,34 @@ public class InstallSnapshotEngine
 
     public static string SnapshotDir => DataPaths.Snapshots;
 
+    private const long MaximumManifestBytes = 64L * 1024 * 1024;
+    private const string UserCopyReason =
+        "This trace is in your profile folder, where any program you run can change it, so it's shown for review only. " +
+        "Trace the install again with DeepPurge running as administrator to replay it.";
+
+    private readonly string _trustedRoot;
+    private readonly string? _userRoot;
+    private readonly bool _requireTrustedAcl;
+
+    public InstallSnapshotEngine()
+        : this(DataPaths.InstallTraces, userRoot: null, requireTrustedAcl: true)
+    {
+    }
+
+    /// <param name="trustedRoot">Administrator-owned folder whose traces may drive a replay.</param>
+    /// <param name="userRoot">Per-user folder for traces saved without elevation; null means <see cref="SnapshotDir"/>.</param>
+    internal InstallSnapshotEngine(string trustedRoot, string? userRoot, bool requireTrustedAcl)
+    {
+        _trustedRoot = trustedRoot;
+        _userRoot = userRoot;
+        _requireTrustedAcl = requireTrustedAcl;
+    }
+
+    private string UserRoot => _userRoot ?? SnapshotDir;
+
+    private ProtectedJsonFile<InstallManifest> TrustedManifest(string programName)
+        => new(_trustedRoot, ManifestFileName(programName), _requireTrustedAcl, MaximumManifestBytes);
+
     public async Task<InstallSnapshot> CaptureAsync(string programName, string installerPath, CancellationToken ct = default)
     {
         var snap = new InstallSnapshot
@@ -188,15 +216,26 @@ public class InstallSnapshotEngine
                 diagnostics: null));
     }
 
+    /// <summary>
+    /// An elevated DeepPurge saves the trace in the administrator-owned store,
+    /// the only place a replay reads from. Without elevation it goes to the
+    /// profile folder, where it can be reviewed but never replayed.
+    /// </summary>
     public void SaveManifest(string programName, InstallManifest manifest)
     {
-        var path = ManifestPath(programName);
         manifest.ProgramName = programName;
         manifest.SchemaVersion = InstallManifestSchema.Current;
+        if (!_requireTrustedAcl || UserIdentity.IsProcessElevated)
+        {
+            TrustedManifest(programName).Write(manifest);
+            return;
+        }
+
+        Log.Warn($"{programName}'s trace was saved in the profile folder because DeepPurge isn't running as administrator. It can be reviewed, not replayed.");
         var json = JsonSerializer.Serialize(
             manifest,
             new JsonSerializerOptions { WriteIndented = true });
-        AtomicWrite(path, json);
+        AtomicWrite(Path.Combine(UserRoot, ManifestFileName(programName)), json);
     }
 
     public InstallDelta? LoadManifest(string programName)
@@ -207,7 +246,29 @@ public class InstallSnapshotEngine
 
     public InstallManifest? LoadInstallManifest(string programName)
     {
-        var path = ManifestPath(programName);
+        var trusted = TrustedManifest(programName).Read();
+        if (trusted != null)
+        {
+            if (trusted.SchemaVersion != InstallManifestSchema.Current)
+            {
+                Log.Warn($"Install trace for '{programName}' has unsupported schema {trusted.SchemaVersion}.");
+                return null;
+            }
+            trusted.LoadedFromTrustedStore = true;
+            return trusted;
+        }
+
+        var userCopy = LoadUserManifest(Path.Combine(UserRoot, ManifestFileName(programName)), programName);
+        if (userCopy is { ReplayEligible: true })
+        {
+            userCopy.ReplayEligible = false;
+            userCopy.ReplayEligibilityReason = UserCopyReason;
+        }
+        return userCopy;
+    }
+
+    private static InstallManifest? LoadUserManifest(string path, string programName)
+    {
         if (!File.Exists(path)) return null;
 
         try
@@ -221,10 +282,7 @@ public class InstallSnapshotEngine
                     Log.Warn($"LoadManifest '{path}': unsupported schema version.");
                     return null;
                 }
-                var manifest = document.RootElement.Deserialize<InstallManifest>();
-                if (manifest == null) return null;
-                manifest.LoadedFromTrustedStore = true;
-                return manifest;
+                return document.RootElement.Deserialize<InstallManifest>();
             }
 
             // Legacy delta files are retained for inspection only. They lack
@@ -271,6 +329,12 @@ public class InstallSnapshotEngine
         IProgress<DeleteProgress>? progress = null,
         CancellationToken ct = default)
     {
+        if (!manifest.LoadedFromTrustedStore)
+        {
+            var reason = manifest.ReplayEligible ? UserCopyReason : manifest.ReplayEligibilityReason;
+            return new InstallReplayResult(0, manifest.Delta.AddedFiles.Count, 0, new[] { reason }, reason);
+        }
+
         if (!manifest.ReplayEligible)
         {
             return new InstallReplayResult(
@@ -749,8 +813,8 @@ public class InstallSnapshotEngine
         }
     }
 
-    private static string ManifestPath(string programName)
-        => Path.Combine(SnapshotDir, $"{SanitizeFilename(programName)}.manifest.json");
+    private static string ManifestFileName(string programName)
+        => $"{SanitizeFilename(programName)}.manifest.json";
 
     private static void SaveSnapshot(InstallSnapshot snap)
     {

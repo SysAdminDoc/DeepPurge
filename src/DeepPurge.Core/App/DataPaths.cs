@@ -62,6 +62,14 @@ public static class DataPaths
         "DeepPurge",
         "CleanerApprovals");
     /// <summary>
+    /// Administrator-owned install traces. Only a trace saved here by an
+    /// elevated DeepPurge can drive a replay uninstall.
+    /// </summary>
+    public static string InstallTraces => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "DeepPurge",
+        "InstallTraces");
+    /// <summary>
     /// Administrator-owned verbose Windows Installer logs from the MSI
     /// uninstalls DeepPurge runs elevated (the last 20 are kept).
     /// </summary>

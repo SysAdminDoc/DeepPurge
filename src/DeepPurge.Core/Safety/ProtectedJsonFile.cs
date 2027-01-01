@@ -13,17 +13,19 @@ namespace DeepPurge.Core.Safety;
 /// </summary>
 internal sealed class ProtectedJsonFile<T> where T : class
 {
-    private const long MaximumBytes = 1024 * 1024;
+    private const long DefaultMaximumBytes = 1024 * 1024;
 
     private readonly string _root;
     private readonly string _fileName;
     private readonly bool _requireTrustedAcl;
+    private readonly long _maximumBytes;
 
-    internal ProtectedJsonFile(string root, string fileName, bool requireTrustedAcl)
+    internal ProtectedJsonFile(string root, string fileName, bool requireTrustedAcl, long maximumBytes = DefaultMaximumBytes)
     {
         _root = Path.GetFullPath(root);
         _fileName = fileName;
         _requireTrustedAcl = requireTrustedAcl;
+        _maximumBytes = maximumBytes;
     }
 
     internal string Root => _root;
@@ -42,7 +44,7 @@ internal sealed class ProtectedJsonFile<T> where T : class
                 return null;
             }
             if (!HandleBoundFileOperations.TryReadFileWithinScope(
-                    file, _root, MaximumBytes, out var bytes, out _, out var readReason))
+                    file, _root, _maximumBytes, out var bytes, out _, out var readReason))
             {
                 Log.Warn($"{file} could not be read: {readReason}");
                 return null;

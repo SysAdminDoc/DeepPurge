@@ -2031,7 +2031,7 @@
                                 <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource SubtextBrush}"
                                            Margin="0,0,0,32" FontSize="13" LineHeight="21">
                                     Captures the full filesystem + registry state before and after an installer runs.
-                                    The resulting delta becomes a precise removal manifest for forced uninstall.
+                                    Replay Uninstall later removes the files that install created, checking each one first.
                                 </TextBlock>
 
                                 <TextBlock Text="PROGRAM NAME" FontSize="10" FontWeight="SemiBold"
@@ -2052,9 +2052,15 @@
                                 <TextBox x:Name="txtMonitorArgs" Margin="0,0,0,32"
                                          AutomationProperties.Name="Optional installer arguments"/>
 
-                                <Button Content="Start Trace" Style="{DynamicResource AccentButton}"
-                                        Click="StartInstallTrace_Click" HorizontalAlignment="Left" Padding="32,11" FontSize="13"
-                                        AutomationProperties.Name="Begin install trace capture"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Start Trace" Style="{DynamicResource AccentButton}"
+                                            Click="StartInstallTrace_Click" Padding="32,11" FontSize="13"
+                                            AutomationProperties.Name="Begin install trace capture"/>
+                                    <Button Content="Replay Uninstall" Click="ReplayInstallTrace_Click"
+                                            Margin="10,0,0,0" Padding="24,11" FontSize="13"
+                                            ToolTip="Remove the files this program's recorded install created. Follows the dry-run setting."
+                                            AutomationProperties.Name="Uninstall by replaying the recorded install trace"/>
+                                </StackPanel>
 
                                 <TextBlock Text="{Binding SnapshotStatus}" TextWrapping="Wrap" Margin="0,24,0,0"
                                            Foreground="{DynamicResource SubtextBrush}" FontSize="12.5"/>
