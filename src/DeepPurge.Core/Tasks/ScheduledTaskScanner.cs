@@ -130,8 +130,7 @@ public static class ScheduledTaskScanner
                 break;
             }
             if (string.IsNullOrEmpty(task.Action)) continue;
-            var exePath = ExtractPath(task.Action);
-            if (!string.IsNullOrEmpty(exePath) && !IsSystemPath(exePath) && !File.Exists(exePath))
+            if (IsOrphanedAction(task.Action))
                 task.IsOrphaned = true;
         }
 
@@ -401,18 +400,17 @@ public static class ScheduledTaskScanner
         return "";
     }
 
-    private static string ExtractPath(string action)
+    /// <summary>
+    /// A task is orphaned only when the program its action runs can't be
+    /// found. Unquoted paths with spaces are read the way CreateProcess reads
+    /// them, so "C:\Program Files\Vendor\tool.exe -x" isn't cut at "C:\Program".
+    /// </summary>
+    internal static bool IsOrphanedAction(string action, Func<string, bool>? fileExists = null)
     {
-        action = action.Trim();
-        if (action.StartsWith('"'))
-        {
-            var end = action.IndexOf('"', 1);
-            return end > 0 ? action[1..end] : action;
-        }
-        var space = action.IndexOf(' ');
-        var raw = space > 0 ? action[..space] : action;
-        try { return Environment.ExpandEnvironmentVariables(raw); }
-        catch { return raw; }
+        if (string.IsNullOrWhiteSpace(action)) return false;
+        if (CommandTargetResolver.Resolve(action, fileExists) is not null) return false;
+        var written = CommandTargetResolver.WrittenTarget(action);
+        return !string.IsNullOrEmpty(written) && !IsSystemPath(written);
     }
 
     private static bool IsSystemPath(string path)

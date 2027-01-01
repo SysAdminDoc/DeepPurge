@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using DeepPurge.Core.Registry;
-using DeepPurge.Core.App;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Safety;
 
@@ -374,71 +373,7 @@ public static class ContextMenuCleaner
         foreach (var marker in SystemCommandMarkers)
             if (lowerToken.Contains(marker)) return true;
 
-        if (quoted is not null)
-            return Resolves(UserContext.Current.ExpandVariables(quoted), fileExists);
-
-        var expanded = UserContext.Current.ExpandVariables(text);
-        var start = 0;
-        while (true)
-        {
-            var space = expanded.IndexOf(' ', start);
-            var candidate = space < 0 ? expanded : expanded[..space];
-            if (Resolves(candidate, fileExists)) return true;
-            if (space < 0) return false;
-            start = space + 1;
-        }
-    }
-
-    private static bool Resolves(string path, Func<string, bool> fileExists)
-    {
-        path = path.Trim();
-        if (path.Length == 0 || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return false;
-
-        var names = Path.HasExtension(path) ? new[] { path } : new[] { path, path + ".exe" };
-        foreach (var name in names)
-        {
-            if (Path.IsPathFullyQualified(name))
-            {
-                if (fileExists(name)) return true;
-                continue;
-            }
-            if (name.Contains('\\') || name.Contains('/')) continue;
-
-            foreach (var dir in SearchFolders())
-            {
-                try { if (fileExists(Path.Combine(dir, name))) return true; }
-                catch (ArgumentException) { }
-            }
-            if (AppPathTarget(name) is { } registered && fileExists(registered)) return true;
-        }
-        return false;
-    }
-
-    private static IEnumerable<string> SearchFolders()
-    {
-        yield return Environment.SystemDirectory;
-        yield return Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var expanded = Environment.ExpandEnvironmentVariables(dir.Trim().Trim('"'));
-            if (Path.IsPathFullyQualified(expanded)) yield return expanded;
-        }
-    }
-
-    private static string? AppPathTarget(string exeName)
-    {
-        const string appPaths = @"Software\Microsoft\Windows\CurrentVersion\App Paths\";
-        foreach (var hive in new[] { global::Microsoft.Win32.Registry.LocalMachine, UserContext.Current.Hive })
-        {
-            try
-            {
-                using var key = hive.OpenSubKey(appPaths + exeName);
-                var value = key?.GetValue(null)?.ToString()?.Trim().Trim('"');
-                if (!string.IsNullOrEmpty(value)) return Environment.ExpandEnvironmentVariables(value);
-            }
-            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
-        }
-        return null;
+        return Execution.CommandTargetResolver.Resolve(text, fileExists) is not null;
     }
 
     private static bool ClsidExists(string clsid)
