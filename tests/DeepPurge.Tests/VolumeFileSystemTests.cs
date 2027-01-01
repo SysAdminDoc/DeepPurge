@@ -1,4 +1,4 @@
-using System.Reflection;
+using DeepPurge.Core.Safety;
 using DeepPurge.Core.FileSystem;
 using Xunit;
 
@@ -17,17 +17,14 @@ public class VolumeFileSystemTests
     }
 
     [Theory]
-    [InlineData(@"C:\Windows\Installer\a.msi", true)]
-    [InlineData(@"C:\Windows\Installer\a.msp", true)]
-    [InlineData(@"C:\Windows\Installer\a.txt", false)]
-    public void WindowsInstallerPackage_helper_matches_msi_and_msp(string path, bool expected)
+    [InlineData("a.msi", true)]
+    [InlineData("a.msp", true)]
+    [InlineData("a.txt", false)]
+    [InlineData(@"$PatchCache$\a.msi", false)]
+    public void WindowsInstallerPackage_helper_matches_msi_and_msp(string relative, bool expected)
     {
-        var helper = typeof(JunkFilesCleaner).GetMethod(
-            "IsWindowsInstallerPackage",
-            BindingFlags.NonPublic | BindingFlags.Static)!;
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Installer", relative);
 
-        var actual = (bool)helper.Invoke(null, new object[] { path })!;
-
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, SafetyGuard.IsWindowsInstallerPackagePath(path));
     }
 }
