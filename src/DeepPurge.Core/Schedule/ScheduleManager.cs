@@ -191,6 +191,8 @@ public sealed class ScheduleManager
             ? wrapper
             : null;
 
+        var wroteTask = false;
+        var security = "";
         try
         {
             var principalSid = ValidatePrincipalSid(_principalSid);
@@ -200,8 +202,9 @@ public sealed class ScheduleManager
                 artifact.Path,
                 principalSid,
                 dataFolder);
-            var security = BuildProtectedSecurityDescriptor(principalSid);
+            security = BuildProtectedSecurityDescriptor(principalSid);
             _backend.Register(safeName, xml, principalSid, security, security);
+            wroteTask = true;
 
             var registered = _backend.Get(safeName)
                 ?? throw new InvalidOperationException(
@@ -218,7 +221,6 @@ public sealed class ScheduleManager
                 !info.RunLevel.Equals("HighestAvailable", StringComparison.Ordinal) ||
                 !info.Enabled)
             {
-                try { _backend.Delete(safeName); } catch { }
                 throw new InvalidOperationException(
                     $"Task registration did not pass post-write validation: {info.Diagnostic}");
             }
@@ -228,9 +230,42 @@ public sealed class ScheduleManager
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            Log.Warn($"Scheduled job creation failed: {ex.Message}");
+            LastError = wroteTask ? UndoRegistration(safeName, existing, security, ex.Message) : ex.Message;
+            Log.Warn($"Scheduled job creation failed: {LastError}");
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Takes down a registration that failed validation and, when it replaced
+    /// a job, registers the job's previous definition again, so a failed edit
+    /// never leaves the user with no scheduled cleaning at all.
+    /// </summary>
+    private string UndoRegistration(
+        string safeName,
+        TaskSchedulerTaskRecord? previous,
+        string protectedSecurity,
+        string failure)
+    {
+        try { _backend.Delete(safeName); }
+        catch (Exception ex) { Log.Warn($"The rejected registration of {safeName} couldn't be removed: {ex.Message}"); }
+        if (previous is null) return failure;
+
+        try
+        {
+            var principal = Describe(previous).Principal;
+            if (string.IsNullOrWhiteSpace(principal)) principal = _principalSid;
+            var security = protectedSecurity.Length > 0 ? protectedSecurity : previous.SecurityDescriptor;
+            _backend.Register(safeName, previous.Xml, principal, security, security);
+            if (_backend.Get(safeName) is null)
+                throw new InvalidOperationException("Task Scheduler did not return it after registration.");
+            return $"{failure} The job's previous settings were put back.";
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Previous definition of {safeName}, for re-creating it by hand: {previous.Xml}");
+            return $"{failure} The job's previous settings couldn't be put back ({ex.Message}); " +
+                   "they're in DeepPurge's log.";
         }
     }
 

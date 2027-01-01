@@ -231,6 +231,32 @@ public sealed class ScheduleManagerTests : IDisposable
     }
 
     [Fact]
+    public void A_failed_update_puts_the_previous_job_back()
+    {
+        var source = CreateFakeExecutable("DeepPurgeCli.exe", "source payload");
+        var backend = new FakeTaskSchedulerBackend();
+        var manager = CreateManager(backend);
+        var job = new ScheduleJob("Nightly", ScheduleFrequency.Daily, DayOfWeek.Monday, 2, 30, "clean junk");
+        Assert.True(manager.CreateJob(job, source));
+        var original = Assert.Single(backend.List()).Xml;
+
+        // Task Scheduler stores the edited job with a different action; the original passes through untouched.
+        backend.RegistrationTransform = record =>
+        {
+            if (record.Xml == original) return record;
+            var document = XDocument.Parse(record.Xml);
+            document.Descendants().Single(element => element.Name.LocalName == "Command").Value =
+                Path.Combine(_tempRoot, "writable.exe");
+            return record with { Xml = document.ToString(SaveOptions.DisableFormatting) };
+        };
+
+        Assert.False(manager.CreateJob(job with { HourOfDay = 3 }, source));
+        Assert.Equal(original, Assert.Single(backend.List()).Xml);
+        Assert.Contains("post-write validation", manager.LastError);
+        Assert.Contains("previous settings were put back", manager.LastError);
+    }
+
+    [Fact]
     public void Diagnostics_reject_content_drift_in_protected_action()
     {
         var source = CreateFakeExecutable("DeepPurgeCli.exe", "source payload");
@@ -508,7 +534,7 @@ public sealed class ScheduleManagerTests : IDisposable
             new(StringComparer.OrdinalIgnoreCase);
 
         internal Func<TaskSchedulerTaskRecord, TaskSchedulerTaskRecord>? RegistrationTransform
-        { get; init; }
+        { get; set; }
 
         public IReadOnlyList<TaskSchedulerTaskRecord> List()
             => _records.Values.ToList();
