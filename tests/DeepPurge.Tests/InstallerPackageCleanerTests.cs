@@ -102,4 +102,24 @@ public sealed class InstallerPackageCleanerTests : IDisposable
         Assert.Equal("1a2b3c.msi", File.ReadAllText(orphan));
         Assert.False(File.Exists(entry.BackupPath));
     }
+
+    [Fact]
+    public void A_move_the_deletion_log_cannot_record_is_put_back()
+    {
+        var orphan = Package("1a2b3c.msi", 30);
+        var none = InstallerRegistrationRead.Complete([]);
+        var host = Host(none, none);
+        var files = InstallerPackageCleaner.Scan(host).Files;
+        // A file where the log's folder should be makes every append fail.
+        var blocker = Path.Combine(_root, "blocker");
+        File.WriteAllText(blocker, "");
+        using var manifest = DeletionManifest.UseManifestPathForTests(Path.Combine(blocker, "deletions.jsonl"));
+
+        var result = Assert.Single(InstallerPackageCleaner.MoveToBackup(host, files, dryRun: false, TestContext.Current.CancellationToken));
+
+        Assert.Equal(DeletionOutcomeKind.Failed, result.Outcome);
+        Assert.Contains("put back", result.Reason);
+        Assert.Equal("1a2b3c.msi", File.ReadAllText(orphan));
+        Assert.Empty(Directory.GetFiles(_backup, "*.msi", SearchOption.AllDirectories));
+    }
 }

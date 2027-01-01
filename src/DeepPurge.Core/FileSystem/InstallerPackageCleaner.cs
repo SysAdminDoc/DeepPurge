@@ -183,7 +183,12 @@ internal static class InstallerPackageCleaner
                 var destination = Path.Combine(runFolder, Path.GetFileName(full));
                 File.Move(full, destination, overwrite: false);
                 if (!DeletionManifest.RecordMovedToBackup(full, size, Operation, destination))
-                    Log.Warn($"{full} was moved to {destination}, but the deletion log couldn't record it.");
+                {
+                    // Deletion Recovery finds a moved package only through its
+                    // record, so a move that can't be recorded is undone.
+                    results.Add(PutBackUnrecorded(full, destination, size));
+                    continue;
+                }
                 results.Add(new(full, DeletionOutcomeKind.MovedToBackup, size, Operation,
                     $"Moved to {destination}.", Recoverable: true));
             }
@@ -194,6 +199,23 @@ internal static class InstallerPackageCleaner
         }
 
         return results;
+    }
+
+    private static DeletionResult PutBackUnrecorded(string original, string destination, long size)
+    {
+        try
+        {
+            File.Move(destination, original, overwrite: false);
+            return new(original, DeletionOutcomeKind.Failed, size, Operation,
+                "Couldn't record the move in the deletion log, so the package was put back.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"{original} was moved to {destination}, the deletion log couldn't record it and moving it back failed: {ex.Message}");
+            return new(original, DeletionOutcomeKind.MovedToBackup, size, Operation,
+                $"Moved to {destination}, but the deletion log couldn't record it and it couldn't be moved back ({ex.Message}). Copy it back from there by hand.",
+                Recoverable: true);
+        }
     }
 
     /// <summary>
