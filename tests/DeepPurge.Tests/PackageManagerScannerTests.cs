@@ -310,4 +310,45 @@ public class PackageManagerScannerTests
         Assert.True(result.UninstallerSkipped);
         Assert.Contains("scoop uninstall git", result.Output);
     }
+
+    [Fact]
+    public void A_name_two_programs_share_gets_no_package_id()
+    {
+        var spaced = new InstalledProgram { DisplayName = "Foo Bar", DisplayVersion = "1.0" };
+        var dashed = new InstalledProgram { DisplayName = "Foo-Bar", DisplayVersion = "1.0" };
+        var lookup = PackageManagerScanner.BuildNameLookup(new[] { spaced, dashed });
+
+        var match = PackageManagerScanner.MatchByName(lookup, "winget", "Foo Bar", "Contoso.FooBar", "1.0", null);
+
+        Assert.Equal(PackageManagerScanner.NameMatch.Ambiguous, match);
+        Assert.All(new[] { spaced, dashed }, program =>
+        {
+            Assert.Equal("", program.PackageId);
+            Assert.Equal("", program.PackageManager);
+            Assert.Contains("2 installed programs share that name", program.PackageMatchNote);
+        });
+    }
+
+    [Fact]
+    public void A_unique_name_needs_an_agreeing_version_and_the_id_only_lasts_one_scan()
+    {
+        var same = new InstalledProgram { DisplayName = "Widget Studio", DisplayVersion = "v2.4.0" };
+        var other = new InstalledProgram { DisplayName = "Gadget Studio", DisplayVersion = "3.1" };
+        var lookup = PackageManagerScanner.BuildNameLookup(new[] { same, other });
+
+        Assert.Equal(PackageManagerScanner.NameMatch.Matched,
+            PackageManagerScanner.MatchByName(lookup, "winget", "Widget Studio", "Contoso.Widget", "2.4", "2.5"));
+        Assert.Equal(PackageManagerScanner.NameMatch.Unverified,
+            PackageManagerScanner.MatchByName(lookup, "chocolatey", "Gadget Studio", "gadget-studio", "2.0", null));
+
+        Assert.Equal("Contoso.Widget", same.PackageId);
+        Assert.Equal("2.5", same.UpgradeAvailable);
+        Assert.Equal("", other.PackageId);
+        Assert.Contains("reports version 3.1", other.PackageMatchNote);
+
+        PackageManagerScanner.ClearNameMatches(new[] { same, other });
+        Assert.Equal("", same.PackageId);
+        Assert.Equal("", same.PackageManager);
+        Assert.Equal("", other.PackageMatchNote);
+    }
 }

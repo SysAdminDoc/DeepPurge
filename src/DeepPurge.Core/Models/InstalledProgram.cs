@@ -86,6 +86,25 @@ public class InstalledProgram : INotifyPropertyChanged
         set { _upgradeAvailable = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(SourceDisplay)); }
     }
 
+    /// <summary>
+    /// True when enrichment gave this registry program its package identity
+    /// by name. The next enrichment clears it first, so an identity never
+    /// outlives the scan that found it.
+    /// </summary>
+    internal bool PackageMatchedByName { get; set; }
+
+    /// <summary>
+    /// Why a package manager's record wasn't used for this program (a name
+    /// several programs share, or a version that doesn't match); empty when
+    /// nothing was refused.
+    /// </summary>
+    public string PackageMatchNote
+    {
+        get => _packageMatchNote;
+        set { _packageMatchNote = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(RemovalFactsDisplay)); }
+    }
+    private string _packageMatchNote = string.Empty;
+
     private RemovalCapability _removalCapability = RemovalCapability.Unsupported;
     private string _removalSourceIdentity = string.Empty;
     private UninstallerTrustFacts _uninstallerTrust = UninstallerTrustFacts.Empty;
@@ -158,7 +177,8 @@ public class InstalledProgram : INotifyPropertyChanged
         $" | signature={UninstallerTrust.SignatureDisplay} | " +
         $"publisher={DisplayOrUnknown(UninstallerPublisher)} | " +
         $"owner={DisplayOrUnknown(UninstallerOwner)} | " +
-        $"risk={UninstallerRisk} | {UninstallerTrust.Reason}";
+        $"risk={UninstallerRisk} | {UninstallerTrust.Reason}" +
+        (PackageMatchNote.Length > 0 ? $" | {PackageMatchNote}" : "");
     public bool RemovalSupported => !IsProtected &&
         RemovalCapability != RemovalCapability.Unsupported &&
         UninstallerTrust.IsActionAvailable;

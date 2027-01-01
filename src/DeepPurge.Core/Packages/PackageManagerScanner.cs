@@ -78,21 +78,11 @@ public static class PackageManagerScanner
         var portables = portableResult.Value;
         var games = gamesResult.Value;
 
+        ClearNameMatches(programs);
         var lookup = BuildNameLookup(programs);
 
         foreach (var w in winget)
-        {
-            var norm = Normalize(w.Name);
-            if (norm.Length == 0) continue;
-
-            if (lookup.TryGetValue(norm, out var prog))
-            {
-                prog.PackageManager = "winget";
-                prog.PackageId = w.Id;
-                if (!string.IsNullOrEmpty(w.Available) && !w.Available.Equals(w.Version, StringComparison.OrdinalIgnoreCase))
-                    prog.UpgradeAvailable = w.Available;
-            }
-        }
+            MatchByName(lookup, "winget", w.Name, w.Id, w.Version, w.Available);
 
         foreach (var s in scoop)
         {
@@ -109,7 +99,7 @@ public static class PackageManagerScanner
                 Source = RegistrySource.HKCU_Uninstall,
             };
             programs.Add(synthetic);
-            lookup[norm] = synthetic;
+            lookup[norm] = new List<InstalledProgram> { synthetic };
         }
 
         foreach (var c in choco)
@@ -117,14 +107,8 @@ public static class PackageManagerScanner
             var norm = Normalize(c.Name);
             if (norm.Length == 0) continue;
 
-            if (lookup.TryGetValue(norm, out var prog))
-            {
-                prog.PackageManager = "chocolatey";
-                prog.PackageId = c.Name;
-                if (string.IsNullOrEmpty(prog.DisplayVersion))
-                    prog.DisplayVersion = c.Version;
+            if (MatchByName(lookup, "chocolatey", c.Name, c.Name, c.Version, available: null) != NameMatch.NoProgram)
                 continue;
-            }
 
             var synthetic = new InstalledProgram
             {
@@ -136,7 +120,7 @@ public static class PackageManagerScanner
                 Source = RegistrySource.HKCU_Uninstall,
             };
             programs.Add(synthetic);
-            lookup[norm] = synthetic;
+            lookup[norm] = new List<InstalledProgram> { synthetic };
         }
 
         if (!ct.IsCancellationRequested)
@@ -532,15 +516,153 @@ public static class PackageManagerScanner
             "Run `choco list --local-only --limit-output --no-color` as the affected desktop user and inspect the error.");
     }
 
-    private static Dictionary<string, InstalledProgram> BuildNameLookup(IList<InstalledProgram> programs)
+    internal enum NameMatch { NoProgram, Matched, Ambiguous, Unverified, OwnIdentity }
+
+    /// <summary>
+    /// Every program under its normalized name. A name two rows share keeps
+    /// both rows, so a package record can see it isn't unique.
+    /// </summary>
+    internal static Dictionary<string, List<InstalledProgram>> BuildNameLookup(IEnumerable<InstalledProgram> programs)
     {
-        var dict = new Dictionary<string, InstalledProgram>(StringComparer.OrdinalIgnoreCase);
+        var dict = new Dictionary<string, List<InstalledProgram>>(StringComparer.Ordinal);
         foreach (var p in programs)
         {
             var key = Normalize(p.DisplayName);
-            if (key.Length > 0) dict[key] = p;
+            if (key.Length == 0) continue;
+            if (!dict.TryGetValue(key, out var list)) dict[key] = list = new List<InstalledProgram>();
+            list.Add(p);
         }
         return dict;
+    }
+
+    /// <summary>
+    /// Drops identities an earlier enrichment gave by name, so a package ID
+    /// only ever comes from the scan that just ran.
+    /// </summary>
+    internal static void ClearNameMatches(IEnumerable<InstalledProgram> programs)
+    {
+        foreach (var p in programs)
+        {
+            p.PackageMatchNote = "";
+            if (!p.PackageMatchedByName) continue;
+            p.PackageManager = "";
+            p.PackageId = "";
+            p.UpgradeAvailable = "";
+            p.PackageMatchedByName = false;
+        }
+    }
+
+    /// <summary>
+    /// Gives a package manager's record to the one registry program it
+    /// describes. The record is used only when its name belongs to exactly
+    /// one program and its version (or, for winget, the publisher in its ID)
+    /// agrees with that program; otherwise the program keeps its own
+    /// uninstaller and gets a note saying why.
+    /// </summary>
+    internal static NameMatch MatchByName(
+        Dictionary<string, List<InstalledProgram>> lookup,
+        string manager,
+        string packageName,
+        string packageId,
+        string packageVersion,
+        string? available)
+    {
+        var key = Normalize(packageName);
+        if (key.Length == 0 || !lookup.TryGetValue(key, out var candidates) || candidates.Count == 0)
+            return NameMatch.NoProgram;
+
+        var label = manager == "chocolatey" ? "Chocolatey" : manager;
+        if (candidates.Count > 1)
+        {
+            var note = $"{label} lists \"{packageName}\" ({packageId}), but {candidates.Count} installed programs share that name, " +
+                "so DeepPurge won't use that package to uninstall any of them.";
+            foreach (var candidate in candidates) AddMatchNote(candidate, note);
+            return NameMatch.Ambiguous;
+        }
+
+        var program = candidates[0];
+        if (program.PackageManager.Length > 0 && !program.PackageMatchedByName)
+            return NameMatch.OwnIdentity;
+
+        if (program.PackageMatchedByName)
+        {
+            if (program.PackageManager == manager &&
+                string.Equals(program.PackageId, packageId, StringComparison.OrdinalIgnoreCase))
+                return NameMatch.Matched;
+
+            var note = $"{label} lists \"{packageName}\" ({packageId}) and {program.PackageManager} lists {program.PackageId}, " +
+                "so DeepPurge won't use either package to uninstall it.";
+            program.PackageManager = "";
+            program.PackageId = "";
+            program.UpgradeAvailable = "";
+            program.PackageMatchedByName = false;
+            AddMatchNote(program, note);
+            return NameMatch.Ambiguous;
+        }
+
+        if (!VersionsAgree(packageVersion, program.DisplayVersion) &&
+            !(manager == "winget" && PublisherAgrees(packageId, program.Publisher)))
+        {
+            var reported = program.DisplayVersion.Length > 0 ? $"version {program.DisplayVersion}" : "no version";
+            var listed = packageVersion.Length > 0 ? $"version {packageVersion}" : "no version";
+            AddMatchNote(program,
+                $"{label} lists \"{packageName}\" ({packageId}) at {listed}, but this program reports {reported}, " +
+                "so DeepPurge won't use that package to uninstall it.");
+            return NameMatch.Unverified;
+        }
+
+        program.PackageManager = manager;
+        program.PackageId = packageId;
+        program.PackageMatchedByName = true;
+        if (!string.IsNullOrEmpty(available) && !available.Equals(packageVersion, StringComparison.OrdinalIgnoreCase))
+            program.UpgradeAvailable = available;
+        return NameMatch.Matched;
+    }
+
+    private static void AddMatchNote(InstalledProgram program, string note)
+    {
+        if (program.PackageMatchNote.Contains(note, StringComparison.Ordinal)) return;
+        program.PackageMatchNote = program.PackageMatchNote.Length == 0 ? note : program.PackageMatchNote + " " + note;
+    }
+
+    internal static bool VersionsAgree(string? packageVersion, string? programVersion)
+    {
+        var a = CanonicalVersion(packageVersion);
+        return a.Length > 0 && a == CanonicalVersion(programVersion);
+    }
+
+    /// <summary>
+    /// Lowercase, no leading "v", no leading zeros in numeric parts and no
+    /// trailing ".0" parts. Empty when the version can't be compared: winget's
+    /// "&lt; 1.2" and "&gt; 1.2" ranges, "Unknown", or a truncated column.
+    /// </summary>
+    private static string CanonicalVersion(string? version)
+    {
+        if (string.IsNullOrWhiteSpace(version)) return "";
+        var s = version.Trim().ToLowerInvariant();
+        if (s[0] == '<' || s[0] == '>' || s == "unknown" || s.Contains((char)0x2026)) return "";
+        if (s.Length > 1 && s[0] == 'v' && char.IsDigit(s[1])) s = s[1..];
+        var parts = s.Split('.').Select(part =>
+        {
+            if (part.Length == 0 || !part.All(char.IsDigit)) return part;
+            var trimmed = part.TrimStart('0');
+            return trimmed.Length == 0 ? "0" : trimmed;
+        }).ToList();
+        while (parts.Count > 1 && parts[^1] == "0") parts.RemoveAt(parts.Count - 1);
+        return string.Join('.', parts);
+    }
+
+    /// <summary>
+    /// True when a winget ID's publisher part ("Mozilla" in Mozilla.Firefox)
+    /// starts the program's registered publisher name.
+    /// </summary>
+    private static bool PublisherAgrees(string packageId, string? publisher)
+    {
+        var dot = packageId.IndexOf('.');
+        if (dot < 3 || packageId.Contains('\\')) return false;
+        var idPublisher = Normalize(packageId[..dot]);
+        var registered = Normalize(publisher ?? "");
+        return idPublisher.Length >= 3 && registered.StartsWith(idPublisher, StringComparison.Ordinal);
     }
 
     private static string Normalize(string name)
