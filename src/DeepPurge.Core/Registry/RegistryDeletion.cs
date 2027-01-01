@@ -104,11 +104,18 @@ public static class RegistryDeletion
             dryRun,
             RegistryBackupStore.Production);
 
+    /// <param name="visibleClassesCopyOnly">
+    /// For an HKCR path, delete only the copy the merged view shows (the
+    /// user's, else the machine's) rather than every copy. Used when the
+    /// decision came from reading that view, as the context-menu scan does,
+    /// so a working machine-wide entry behind a broken per-user one stays.
+    /// </param>
     internal static RegistryDeletionResult DeleteKeyTree(
         string registryPath,
         string operation,
         bool dryRun,
-        RegistryBackupStore backupStore)
+        RegistryBackupStore backupStore,
+        bool visibleClassesCopyOnly = false)
     {
         if (!TryParseKeyPath(registryPath, out var target))
             return Result(RegistryDeletionStatus.SkippedMalformedPath, registryPath);
@@ -120,7 +127,8 @@ public static class RegistryDeletion
             return DeleteClassesRootParts(target, valueName: null,
                 part => part.Hive == RegistryHive.ClassesRoot
                     ? DeleteKeyTreeCore(part, operation, dryRun, backupStore)
-                    : DeleteKeyTree(part.CanonicalPath, operation, dryRun, backupStore));
+                    : DeleteKeyTree(part.CanonicalPath, operation, dryRun, backupStore),
+                visibleClassesCopyOnly);
         return DeleteKeyTreeCore(target, operation, dryRun, backupStore);
     }
 
@@ -452,10 +460,11 @@ public static class RegistryDeletion
     /// keys to HKLM, so a per-user association would come back for every user.
     /// Each real copy is handled on its own, with a backup naming its own hive.
     /// </summary>
-    private static RegistryDeletionResult DeleteClassesRootParts(
+    internal static RegistryDeletionResult DeleteClassesRootParts(
         RegistryPathParts target,
         string? valueName,
-        Func<RegistryPathParts, RegistryDeletionResult> deletePart)
+        Func<RegistryPathParts, RegistryDeletionResult> deletePart,
+        bool visibleCopyOnly = false)
     {
         var requested = valueName is null ? target.CanonicalPath : $"{target.CanonicalPath}\\{valueName}";
         var userSid = UserContext.Current.Sid;
@@ -467,6 +476,18 @@ public static class RegistryDeletion
             new RegistryPathParts(RegistryHive.Users, "HKU", JoinClassesHive(userSid, target.SubKey)),
             new RegistryPathParts(RegistryHive.LocalMachine, "HKLM", $@"SOFTWARE\Classes\{target.SubKey}"),
         };
+        if (visibleCopyOnly)
+        {
+            // The user's copy hides the machine's in the merged view, so the
+            // first copy that exists is the one the caller looked at.
+            foreach (var part in parts)
+            {
+                var attempt = deletePart(part);
+                if (attempt.Status != RegistryDeletionStatus.SkippedMissing) return attempt;
+            }
+            return Result(RegistryDeletionStatus.SkippedMissing, requested);
+        }
+
         var results = parts
             .Select(deletePart)
             .Where(r => r.Status != RegistryDeletionStatus.SkippedMissing)

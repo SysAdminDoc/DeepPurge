@@ -161,6 +161,38 @@ public class RegistryDeletionTests : IDisposable
     }
 
     [Fact]
+    public void A_context_menu_delete_removes_only_the_copy_the_merged_view_shows()
+    {
+        var target = new RegistryPathParts(RegistryHive.ClassesRoot, "HKCR", @"*\shell\Vendor");
+        var touched = new List<string>();
+        RegistryDeletionResult BothExist(RegistryPathParts part)
+        {
+            touched.Add(part.HiveName);
+            return new RegistryDeletionResult(RegistryDeletionStatus.Deleted, part.CanonicalPath);
+        }
+
+        var visible = RegistryDeletion.DeleteClassesRootParts(target, valueName: null, BothExist, visibleCopyOnly: true);
+        Assert.Equal(RegistryDeletionStatus.Deleted, visible.Status);
+        Assert.Equal(new[] { "HKU" }, touched);
+
+        // With no per-user copy, the machine copy is the one on show.
+        touched.Clear();
+        RegistryDeletion.DeleteClassesRootParts(target, valueName: null, part =>
+        {
+            touched.Add(part.HiveName);
+            return new RegistryDeletionResult(
+                part.Hive == RegistryHive.Users ? RegistryDeletionStatus.SkippedMissing : RegistryDeletionStatus.Deleted,
+                part.CanonicalPath);
+        }, visibleCopyOnly: true);
+        Assert.Equal(new[] { "HKU", "HKLM" }, touched);
+
+        // Leftover cleanup still removes every copy.
+        touched.Clear();
+        RegistryDeletion.DeleteClassesRootParts(target, valueName: null, BothExist);
+        Assert.Equal(new[] { "HKU", "HKLM" }, touched);
+    }
+
+    [Fact]
     public void A_per_user_class_deleted_through_HKCR_restores_to_the_users_classes_only()
     {
         var sid = WindowsIdentity.GetCurrent().User!.Value;

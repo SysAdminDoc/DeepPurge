@@ -147,7 +147,9 @@ public static class ContextMenuCleaner
                 var deletion = RegistryDeletion.DeleteKeyTree(
                     target,
                     "contextmenu-delete",
-                    dryRun);
+                    dryRun,
+                    RegistryBackupStore.Production,
+                    visibleClassesCopyOnly: true);
                 var rollback = System.Text.Json.JsonSerializer.Serialize(new
                 {
                     deletion.BackupPath,
