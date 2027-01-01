@@ -18,7 +18,12 @@ public sealed class PortableAppScannerTests
             var looseExe = Path.Combine(downloads, "tool.exe");
             WriteExe(looseExe);
             File.WriteAllText(Path.Combine(downloads, "tool.ini"), "[x]");
+            File.WriteAllText(Path.Combine(downloads, "tool.exe.config"), "<configuration />");
             File.WriteAllText(Path.Combine(downloads, "tax-return.pdf"), "keep");
+            // Named like the tool but not its settings or logs: these stay.
+            File.WriteAllText(Path.Combine(downloads, "tool.pdf"), "keep");
+            File.WriteAllText(Path.Combine(downloads, "tool.old.exe"), "keep");
+            File.WriteAllText(Path.Combine(downloads, "tool"), "keep");
 
             var appFolder = Path.Combine(downloads, "Viewer");
             Directory.CreateDirectory(appFolder);
@@ -36,7 +41,7 @@ public sealed class PortableAppScannerTests
                 .Select(Path.GetFileName)
                 .OrderBy(n => n)
                 .ToList();
-            Assert.Equal(new[] { "tool.exe", "tool.ini" }, owned);
+            Assert.Equal(new[] { "tool.exe", "tool.exe.config", "tool.ini" }, owned);
 
             var inFolder = Assert.Single(programs, p => p.DisplayName == "viewer");
             Assert.False(inFolder.PortableExeOnly);

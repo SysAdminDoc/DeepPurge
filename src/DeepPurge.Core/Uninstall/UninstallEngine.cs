@@ -443,22 +443,30 @@ public class UninstallEngine
     /// The files a portable exe sitting in a shared folder (Downloads,
     /// Desktop, a drive root) owns: the exe itself and the files beside it
     /// named after it (<c>tool.ini</c>, <c>tool.exe.config</c>, <c>tool.log</c>).
+    /// Only settings, log and debug file types count, so <c>tool.pdf</c> or
+    /// <c>tool.old.exe</c> in the same folder stays.
     /// </summary>
     internal static IReadOnlyList<string> GetPortableExecutableFiles(string exePath)
     {
         var folder = Path.GetDirectoryName(exePath);
         if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return Array.Empty<string>();
+        var exeName = Path.GetFileName(exePath);
         var baseName = Path.GetFileNameWithoutExtension(exePath);
+        var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { exeName };
+        foreach (var suffix in PortableExeSuffixes) owned.Add(exeName + suffix);
+        foreach (var extension in PortableCompanionExtensions) owned.Add(baseName + extension);
+
         var files = new List<string>();
         foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
         {
-            var name = Path.GetFileName(file);
-            if (name.Equals(baseName, StringComparison.OrdinalIgnoreCase) ||
-                name.StartsWith(baseName + ".", StringComparison.OrdinalIgnoreCase))
+            if (owned.Contains(Path.GetFileName(file)))
                 files.Add(file);
         }
         return files;
     }
+
+    private static readonly string[] PortableExeSuffixes = [".config", ".manifest", ".log"];
+    private static readonly string[] PortableCompanionExtensions = [".ini", ".cfg", ".config", ".log", ".pdb"];
 
     private static async Task<UninstallResult> RemovePortableExecutableAsync(
         InstalledProgram program,
