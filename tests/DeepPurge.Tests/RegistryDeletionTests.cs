@@ -420,6 +420,54 @@ public class RegistryDeletionTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Unconfirmed_registry_records_restore_only_on_their_own()
+    {
+        var confirmedKey = $@"{TestRoot}\confirmed_{Guid.NewGuid():N}";
+        var preparedKey = $@"{TestRoot}\prepared_{Guid.NewGuid():N}";
+        var preparedPath = $@"HKCU\{preparedKey}";
+        using (var key = Registry.CurrentUser.CreateSubKey(confirmedKey))
+            key.SetValue("Setting", "confirmed");
+        using (var key = Registry.CurrentUser.CreateSubKey(preparedKey))
+            key.SetValue("Setting", "original");
+
+        try
+        {
+            // One confirmed delete and one that wrote its backup and stopped.
+            var confirmed = RegistryDeletion.DeleteKeyTree($@"HKCU\{confirmedKey}", "test-confirmed", dryRun: false, _backupStore);
+            Assert.Equal(RegistryDeletionStatus.Deleted, confirmed.Status);
+            Assert.True(RegistryDeletion.TryParseKeyPath(preparedPath, out var target));
+            Assert.Equal(RegistryOpenStatus.Opened, RegistryNative.TryOpenForRead(target, out var chain));
+            RegistryBackupArtifact artifact;
+            using (chain)
+                artifact = _backupStore.Create(RegistryNative.CaptureTree(target, chain!.Target))!;
+            Assert.True(DeletionManifest.RecordRegistryTransaction(preparedPath, "test-prepared", artifact, "Prepared"));
+
+            var entry = Assert.Single(
+                DeletionManifest.LoadManifest(DateTime.UtcNow),
+                e => e.OperationId == artifact.OperationId);
+            Assert.True(DeletionManifest.IsUncertainRegistryRecord(entry));
+            Assert.Equal("not applied", DeletionManifest.DescribeUncertain(entry));
+            var untouched = DeletionManifest.RestoreOperation(DateTime.UtcNow, artifact.OperationId!, dryRun: false, _backupStore);
+            Assert.Contains(untouched.Details, d => d.Contains("nothing to restore"));
+
+            // A later, legitimate change to the prepared key.
+            using (var key = Registry.CurrentUser.OpenSubKey(preparedKey, writable: true))
+                key!.SetValue("Setting", "changed later");
+            Assert.Equal("may be partly applied", DeletionManifest.DescribeUncertain(entry));
+
+            var dateWide = DeletionManifest.RestoreFromManifest(DateTime.UtcNow.Date);
+            Assert.Contains(dateWide.Details, d => d.Contains("not part of this restore") && d.Contains(preparedKey));
+            using (var key = Registry.CurrentUser.OpenSubKey(preparedKey))
+                Assert.Equal("changed later", key?.GetValue("Setting"));
+        }
+        finally
+        {
+            TryDeleteTestKey(confirmedKey);
+            TryDeleteTestKey(preparedKey);
+        }
+    }
+
     private static bool KeyExists(string subKey)
     {
         using var key = Registry.CurrentUser.OpenSubKey(subKey);

@@ -399,6 +399,7 @@ public partial class MainWindow : Window
                 AppendToolbarButton("Preview", PreviewDeletionManifest_Click);
                 AppendToolbarButton("Dry-run Restore", DryRunDeletionManifest_Click, "AccentButton");
                 AppendToolbarButton("Restore Selected", RestoreDeletionManifest_Click, "DangerButton");
+                AppendToolbarButton("Restore Operation", RestoreDeletionOperation_Click);
                 AppendToolbarButton("Open Logs", OpenDeletionManifestFolder_Click);
                 AppendToolbarButton("Open Backups", OpenDeletionBackupFolder_Click);
                 MaybeAutoLoad("DeletionRecovery", () => _vm.LoadDeletionManifestsCommand.Execute(null));
@@ -1569,6 +1570,9 @@ public partial class MainWindow : Window
         _vm.StatusText = $"Restoring registry backups from {_vm.SelectedDeletionManifest.Date:yyyy-MM-dd} and recycled files...";
         _vm.RestoreSelectedDeletionManifestCommand.Execute(null);
     }
+
+    private void RestoreDeletionOperation_Click(object sender, RoutedEventArgs e)
+        => _vm.RestoreSelectedDeletionOperationCommand.Execute(null);
 
     private void OpenDeletionManifestFolder_Click(object sender, RoutedEventArgs e)
         => _vm.OpenDeletionManifestFolderCommand.Execute(null);

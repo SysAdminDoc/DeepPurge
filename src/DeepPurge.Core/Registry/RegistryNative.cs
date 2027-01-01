@@ -83,6 +83,11 @@ internal static class RegistryNative
         out RegistryHandleChain? chain)
         => TryOpen(target, KeyDeleteTree, out chain);
 
+    internal static RegistryOpenStatus TryOpenForRead(
+        RegistryPathParts target,
+        out RegistryHandleChain? chain)
+        => TryOpen(target, KeyRead, out chain);
+
     internal static RegistryOpenStatus TryOpenForValueDeletion(
         RegistryPathParts target,
         out RegistryHandleChain? chain)

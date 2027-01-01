@@ -631,6 +631,8 @@ public partial class MainViewModel
 
     public ObservableCollection<ManifestSummary> DeletionManifests { get; } = new();
     public ObservableCollection<DeletionEntry> DeletionManifestEntries { get; } = new();
+
+    [ObservableProperty] public partial DeletionEntry? SelectedDeletionEntry { get; set; }
     public ObservableCollection<DeletionRestoreDetail> DeletionRestoreDetails { get; } = new();
 
     [ObservableProperty] public partial ManifestSummary? SelectedDeletionManifest { get; set; }
@@ -699,9 +701,12 @@ public partial class MainViewModel
                 DeletionManifestEntries.Clear();
                 foreach (var entry in entries.OrderByDescending(e => e.TimestampUtc))
                 {
+                    var shown = DeletionManifest.IsUncertainRegistryRecord(entry)
+                        ? entry with { RestoreState = $"On its own: {DeletionManifest.DescribeUncertain(entry)}" }
+                        : entry;
                     DeletionManifestEntries.Add(redact
-                        ? entry with { Path = PrivacyRedactor.RedactPaths(entry.Path) }
-                        : entry);
+                        ? shown with { Path = PrivacyRedactor.RedactPaths(shown.Path) }
+                        : shown);
                 }
 
                 DeletionRestoreDetails.Clear();
@@ -761,6 +766,51 @@ public partial class MainViewModel
         {
             Log.Error("RestoreDeletionManifest", ex);
             StatusText = $"Deletion manifest restore failed: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Restores the one unconfirmed registry record picked in the Preview
+    /// list. Confirmed records restore with the whole date instead.
+    /// </summary>
+    [RelayCommand]
+    private async Task RestoreSelectedDeletionOperationAsync()
+    {
+        var manifest = SelectedDeletionManifest;
+        var entry = SelectedDeletionEntry;
+        if (manifest == null || entry == null ||
+            !DeletionManifest.IsUncertainRegistryRecord(entry) ||
+            string.IsNullOrWhiteSpace(entry.OperationId))
+        {
+            StatusText = "Preview a date and pick a record marked \"On its own\" first. Confirmed records restore with Restore Selected.";
+            return;
+        }
+
+        try
+        {
+            IsBusy = true;
+            var operationId = entry.OperationId!;
+            var result = await Task.Run(() => DeletionManifest.RestoreOperation(manifest.Date, operationId));
+            _dispatcher.Invoke(() =>
+            {
+                SetDeletionRestoreCounts(result);
+                DeletionRestoreDetails.Clear();
+                foreach (var detail in result.Details)
+                    DeletionRestoreDetails.Add(new DeletionRestoreDetail(AppSettings.Current.ScrubSensitivePathsInReports
+                        ? PrivacyRedactor.RedactPaths(detail)
+                        : detail));
+                DeletionRestoreSummary = result.Details.LastOrDefault() ?? "Nothing was restored.";
+                StatusText = DeletionRestoreSummary;
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("RestoreSelectedDeletionOperation", ex);
+            StatusText = $"Operation restore failed: {ex.Message}";
         }
         finally
         {

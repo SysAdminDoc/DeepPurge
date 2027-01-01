@@ -25,7 +25,7 @@ public sealed class ParsedArgs
     internal static readonly HashSet<string> ValueOptions = new(StringComparer.OrdinalIgnoreCase)
     {
         "name", "freq", "time", "day", "args", "export", "format", "program", "timeout",
-        "keep-cookies", "date", "min-age", "path", "output",
+        "keep-cookies", "date", "operation", "min-age", "path", "output",
         "remove", "rollback", "component", "reference-folder",
     };
 

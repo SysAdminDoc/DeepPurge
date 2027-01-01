@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using DeepPurge.Core.App;
 using DeepPurge.Core.Execution;
 using DeepPurge.Core.Safety;
@@ -24,7 +25,12 @@ public record DeletionEntry(
     string? BackupOwnerSid = null,
     string? BackupDaclSddl = null,
     bool BackupAclTrusted = false,
-    bool Recoverable = false);
+    bool Recoverable = false)
+{
+    /// <summary>Display-only note on how this record can be restored; never written to the manifest.</summary>
+    [JsonIgnore]
+    public string? RestoreState { get; init; }
+}
 
 public record ManifestSummary(
     string FilePath,
@@ -172,35 +178,29 @@ public static class DeletionManifest
                 continue;
             }
 
+            if (IsUncertainRegistryRecord(entry))
+            {
+                // The delete may have changed nothing, part of the key, or all
+                // of it. Importing it with everything else could overwrite
+                // later changes, so it only restores on its own.
+                details.Add($"Not confirmed, so not part of this restore (restore operation {entry.OperationId} on its own): {entry.Path}");
+                continue;
+            }
+
             if (!IsConfirmedEntry(entry))
             {
                 details.Add($"Skipped non-confirmed deletion record: {entry.Path}");
                 continue;
             }
 
-            if (entry.Type == "registry" || entry.Path.StartsWith("HKLM", StringComparison.OrdinalIgnoreCase) ||
-                entry.Path.StartsWith("HKCU", StringComparison.OrdinalIgnoreCase) ||
-                entry.Path.StartsWith("HKCR", StringComparison.OrdinalIgnoreCase))
+            if (IsRegistryEntry(entry))
             {
                 var store = RegistryBackupStore.Production;
                 if (store.TryValidateForRestore(entry, out var backupFile, out var validationReason))
                 {
                     if (!dryRun)
                     {
-                        try
-                        {
-                            var registryTool = Path.Combine(Environment.SystemDirectory, "reg.exe");
-                            var process = ExternalProcessRunner.Run(new ExternalProcessCommand(registryTool)
-                            {
-                                Arguments = new[] { "import", backupFile },
-                                Timeout = TimeSpan.FromSeconds(15),
-                                RedactedArgumentIndexes = new HashSet<int> { 1 },
-                                RedactAbsolutePaths = true,
-                            });
-                            if (process.Success) regRestored++;
-                            else details.Add($"reg import failed for backup: {process.Status}");
-                        }
-                        catch (Exception ex) { details.Add($"reg import failed: {ex.Message}"); }
+                        if (ImportRegistryBackup(backupFile, details)) regRestored++;
                     }
                     else
                     {
@@ -263,6 +263,94 @@ public static class DeletionManifest
         }
 
         return new RestoreResult(regRestored, recoverable, unrecoverable, details, filesRestored);
+    }
+
+    /// <summary>
+    /// A registry delete that wrote its backup and then failed or stopped
+    /// partway ("Prepared" or "Failed"). It may have changed nothing or only
+    /// part of the key, so it never joins a date-wide restore.
+    /// </summary>
+    public static bool IsUncertainRegistryRecord(DeletionEntry entry)
+        => IsRegistryEntry(entry) &&
+           !string.IsNullOrWhiteSpace(entry.OperationId) &&
+           (entry.Outcome.Equals("Prepared", StringComparison.OrdinalIgnoreCase) ||
+            entry.Outcome.Equals("Failed", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>"not applied" when the live key still matches its backup, otherwise "may be partly applied".</summary>
+    public static string DescribeUncertain(DeletionEntry entry)
+        => Registry.RegistryLiveState.Read(entry) == Registry.RegistryLiveStateKind.Unchanged
+            ? "not applied"
+            : "may be partly applied";
+
+    /// <summary>
+    /// Restores one unconfirmed registry record the user picked. The live key
+    /// and the backup are both checked again right before the import.
+    /// </summary>
+    public static RestoreResult RestoreOperation(DateTime date, string operationId, bool dryRun = false)
+        => RestoreOperation(date, operationId, dryRun, RegistryBackupStore.Production);
+
+    internal static RestoreResult RestoreOperation(
+        DateTime date,
+        string operationId,
+        bool dryRun,
+        RegistryBackupStore store)
+    {
+        var details = new List<string>();
+        var entry = LoadManifest(date).FirstOrDefault(e =>
+            string.Equals(e.OperationId, operationId, StringComparison.OrdinalIgnoreCase));
+        if (entry == null || !IsUncertainRegistryRecord(entry))
+        {
+            details.Add($"No unconfirmed registry record {operationId} on {date:yyyy-MM-dd}. Confirmed records restore with the whole date.");
+            return new RestoreResult(0, 0, 1, details);
+        }
+
+        if (Registry.RegistryLiveState.Read(entry) == Registry.RegistryLiveStateKind.Unchanged)
+        {
+            details.Add($"Not applied: {entry.Path} is exactly as it was backed up, so there's nothing to restore.");
+            return new RestoreResult(0, 0, 0, details);
+        }
+
+        if (!store.TryValidateForRestore(entry, out var backupFile, out var reason))
+        {
+            details.Add($"Registry restore blocked for {entry.Path}: {reason}");
+            return new RestoreResult(0, 0, 1, details);
+        }
+
+        if (dryRun)
+        {
+            details.Add($"[dry-run] Would restore {entry.Path} from its backup (may be partly applied)");
+            return new RestoreResult(1, 0, 0, details);
+        }
+
+        if (!ImportRegistryBackup(backupFile, details))
+            return new RestoreResult(0, 0, 1, details);
+        details.Add($"Restored {entry.Path} from its backup (it may have been partly applied)");
+        return new RestoreResult(1, 0, 0, details);
+    }
+
+    private static bool IsRegistryEntry(DeletionEntry entry)
+        => entry.Type == "registry" ||
+           entry.Path.StartsWith("HKLM", StringComparison.OrdinalIgnoreCase) ||
+           entry.Path.StartsWith("HKCU", StringComparison.OrdinalIgnoreCase) ||
+           entry.Path.StartsWith("HKCR", StringComparison.OrdinalIgnoreCase);
+
+    private static bool ImportRegistryBackup(string backupFile, List<string> details)
+    {
+        try
+        {
+            var registryTool = Path.Combine(Environment.SystemDirectory, "reg.exe");
+            var process = ExternalProcessRunner.Run(new ExternalProcessCommand(registryTool)
+            {
+                Arguments = new[] { "import", backupFile },
+                Timeout = TimeSpan.FromSeconds(15),
+                RedactedArgumentIndexes = new HashSet<int> { 1 },
+                RedactAbsolutePaths = true,
+            });
+            if (process.Success) return true;
+            details.Add($"reg import failed for backup: {process.Status}");
+        }
+        catch (Exception ex) { details.Add($"reg import failed: {ex.Message}"); }
+        return false;
     }
 
     private static bool IsConfirmedEntry(DeletionEntry entry)

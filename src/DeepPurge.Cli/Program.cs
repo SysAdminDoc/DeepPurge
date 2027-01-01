@@ -1513,15 +1513,27 @@ if ($app) {{
 
         Console.WriteLine($"Manifest for {date:yyyy-MM-dd}: {entries.Count} entries");
 
+        var operationId = a.GetOption("operation");
+        if (!string.IsNullOrWhiteSpace(operationId))
+        {
+            var single = DpDiag.DeletionManifest.RestoreOperation(date, operationId, dryRun);
+            foreach (var d in single.Details)
+                Console.WriteLine($"  {(AppSettings.Current.ScrubSensitivePathsInReports ? PrivacyRedactor.RedactPaths(d) : d)}");
+            return single.Unrecoverable > 0 ? 1 : 0;
+        }
+
         if (a.HasFlag("list"))
         {
             var redact = AppSettings.Current.ScrubSensitivePathsInReports;
             foreach (var e in entries)
             {
                 var path = redact ? PrivacyRedactor.RedactPaths(e.Path) : e.Path;
+                var note = DpDiag.DeletionManifest.IsUncertainRegistryRecord(e)
+                    ? $"  [{DpDiag.DeletionManifest.DescribeUncertain(e)}; restore with --operation {e.OperationId}]"
+                    : "";
                 Console.WriteLine(
                     $"  [{e.Type,-9}] {e.Outcome,-10} {e.Operation,-15} " +
-                    $"{FormatBytes(e.SizeBytes),10}  {path}");
+                    $"{FormatBytes(e.SizeBytes),10}  {path}{note}");
             }
             return 0;
         }
@@ -1743,7 +1755,7 @@ if ($app) {{
         Console.WriteLine("  settings [show|export <path>|import <path> [--preview]|reset|prune [--dry-run]]  View, move, validate, reset, or prune settings");
         Console.WriteLine("  detection-script --program \"Name\" [--export file.ps1]   Generate Intune/SCCM detection script");
         Console.WriteLine("  update-winapp2 [--check-only]            Download latest winapp2.ini from GitHub");
-        Console.WriteLine("  restore [--date YYYY-MM-DD] [--list] [--dry-run]  List or restore from deletion manifests");
+        Console.WriteLine("  restore [--date YYYY-MM-DD] [--list] [--dry-run] [--operation ID]  List or restore from deletion manifests (--operation restores one unconfirmed registry record)");
         Console.WriteLine("  note <program> [text]                    Set/view per-program notes (--clear to remove)");
         Console.WriteLine("  verify-checksum                          Verify running exe hash against latest GitHub release SHA256SUMS.txt");
         Console.WriteLine("  support-bundle --output <path.zip>       Export redacted diagnostic bundle for bug reports");

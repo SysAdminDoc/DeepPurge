@@ -1539,6 +1539,7 @@
 
                         <DataGrid Grid.Row="3" Margin="24,0,24,8" AutoGenerateColumns="False"
                                   ItemsSource="{Binding DeletionManifestEntries}"
+                                  SelectedItem="{Binding SelectedDeletionEntry, Mode=TwoWay}"
                                   IsReadOnly="True" HeadersVisibility="Column"
                                   AutomationProperties.Name="Deletion manifest entries">
                             <DataGrid.Columns>
@@ -1546,6 +1547,7 @@
                                 <DataGridTextColumn Binding="{Binding Type}" Header="TYPE" Width="90"/>
                                 <DataGridTextColumn Binding="{Binding Operation}" Header="OPERATION" Width="150"/>
                                 <DataGridTextColumn Binding="{Binding Outcome}" Header="OUTCOME" Width="100"/>
+                                <DataGridTextColumn Binding="{Binding RestoreState}" Header="RESTORE" Width="190"/>
                                 <DataGridTextColumn Binding="{Binding SizeBytes, Converter={StaticResource BytesToSizeConverter}}" Header="SIZE" Width="90"/>
                                 <DataGridTextColumn Binding="{Binding Path}" Header="PATH" Width="*"/>
                             </DataGrid.Columns>
