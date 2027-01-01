@@ -372,7 +372,12 @@ public static class BrowserExtensionScanner
     public static bool RemoveExtension(BrowserExtension ext)
         => TryRemoveExtension(ext, out _);
 
-    public static bool TryRemoveExtension(BrowserExtension ext, out string reason)
+    /// <summary>
+    /// Removes the extension's exact package. With <paramref name="dryRun"/>
+    /// nothing is deleted: it returns whether the removal would go ahead, and
+    /// <paramref name="reason"/> says what would happen.
+    /// </summary>
+    public static bool TryRemoveExtension(BrowserExtension ext, out string reason, bool dryRun = false)
     {
         try
         {
@@ -426,7 +431,15 @@ public static class BrowserExtensionScanner
                     packagePath,
                     packageKind == ExtensionPackageKind.Directory,
                     Operation: "browser-extension-remove"),
-                DeleteOptions.Default);
+                DeleteOptions.Default with { DryRun = dryRun });
+            if (dryRun)
+            {
+                var wouldRemove = result.Outcome == DeletionOutcomeKind.Preview;
+                reason = wouldRemove
+                    ? $"Preview: {ext.Name}'s package would go to the Recycle Bin. Nothing was changed."
+                    : result.Reason ?? "The exact extension package could not be removed.";
+                return wouldRemove;
+            }
             var removed = result.IsConfirmed;
             reason = removed
                 ? ""

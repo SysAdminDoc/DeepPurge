@@ -120,9 +120,15 @@ public partial class MainViewModel
         try
         {
             var scanner = new ShortcutRepairScanner();
-            var n = scanner.RecycleBroken(BrokenShortcuts.ToList());
+            var preview = DryRunEnabled;
+            var n = scanner.RecycleBroken(BrokenShortcuts.ToList(), dryRun: preview);
             _dispatcher.Invoke(() =>
             {
+                if (preview)
+                {
+                    StatusText = $"Preview: would move {n} broken shortcut(s) to {RecycleBinRestorer.BinDescription}. Nothing was changed.";
+                    return;
+                }
                 BrokenShortcuts.Clear();
                 StatusText = $"Moved {n} broken shortcut(s) to {RecycleBinRestorer.BinDescription}.";
             });
@@ -216,6 +222,11 @@ public partial class MainViewModel
 
     public async Task RunRepairAsync(RepairOperation op)
     {
+        if (DryRunEnabled && WindowsRepairEngine.ChangesSystem(op))
+        {
+            StatusText = $"Preview is on, so DeepPurge didn't run {op}; it changes Windows. Turn Preview off to run it.";
+            return;
+        }
         RepairRunning = true;
         lock (_repairBufferLock) _repairBuffer.Clear();
         RepairOutput = "";
@@ -794,7 +805,8 @@ public partial class MainViewModel
         {
             IsBusy = true;
             var operationId = entry.OperationId!;
-            var result = await Task.Run(() => DeletionManifest.RestoreOperation(manifest.Date, operationId));
+            var preview = DryRunEnabled;
+            var result = await Task.Run(() => DeletionManifest.RestoreOperation(manifest.Date, operationId, dryRun: preview));
             _dispatcher.Invoke(() =>
             {
                 SetDeletionRestoreCounts(result);
@@ -1176,7 +1188,13 @@ public partial class MainViewModel
         try
         {
             var selected = OrphanedFirewallRules.Where(r => r.IsSelected).ToList();
-            var results = FirewallRuleScanner.DeleteRulesDetailed(selected);
+            var results = FirewallRuleScanner.DeleteRulesDetailed(selected, dryRun: DryRunEnabled);
+            if (DryRunEnabled)
+            {
+                var would = results.Count(result => result.Outcome == AdministrativeMutationOutcome.Preview);
+                StatusText = $"Preview: would delete {would} of {selected.Count} orphaned firewall rule(s). Nothing was changed.";
+                return;
+            }
             for (var i = 0; i < selected.Count && i < results.Count; i++)
             {
                 if (results[i].Succeeded)
@@ -1196,7 +1214,15 @@ public partial class MainViewModel
         try
         {
             var selected = OrphanedPathEntries.Where(p => p.IsSelected).ToList();
-            var results = PathCleaner.RemoveOrphanedEntriesDetailed(selected);
+            var results = PathCleaner.RemoveOrphanedEntriesDetailed(selected, dryRun: DryRunEnabled);
+            if (DryRunEnabled)
+            {
+                var would = results
+                    .Where(result => result.Outcome == AdministrativeMutationOutcome.Preview)
+                    .Sum(result => result.ItemsAffected);
+                StatusText = $"Preview: would remove {would} orphaned PATH entr(ies). Nothing was changed.";
+                return;
+            }
             var changedScopes = results
                 .Where(result => result.Succeeded)
                 .Select(result => result.Target.StartsWith("HKLM\\", StringComparison.OrdinalIgnoreCase)

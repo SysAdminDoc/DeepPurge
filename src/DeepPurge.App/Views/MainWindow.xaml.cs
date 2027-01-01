@@ -258,6 +258,39 @@ public partial class MainWindow : Window
         ShowToast(message, isWarning: true);
     }
 
+    /// <summary>
+    /// Toasts one administrative change. Returns true only when something
+    /// changed, so callers update their lists on that and nothing else; a
+    /// preview says what would happen.
+    /// </summary>
+    private bool ReportChange(AdministrativeMutationResult result, string done, string wouldDo, string notDone)
+    {
+        if (result.Succeeded)
+        {
+            ShowToast(done);
+            return true;
+        }
+        if (result.Outcome == AdministrativeMutationOutcome.Preview)
+        {
+            _vm.StatusText = $"Preview: would {wouldDo}. Nothing was changed.";
+            ShowToast(_vm.StatusText);
+            return false;
+        }
+        ShowToast(result.Reason ?? notDone,
+            isError: result.Outcome == AdministrativeMutationOutcome.Failed,
+            isWarning: result.IsReviewOnly);
+        return false;
+    }
+
+    /// <summary>Stops an action Preview can't simulate, and says so.</summary>
+    private bool BlockedByPreview(string action)
+    {
+        if (!_vm.DryRunEnabled) return false;
+        _vm.StatusText = $"Preview is on, so DeepPurge didn't {action}. Turn Preview off to do it.";
+        ShowToast(_vm.StatusText, isWarning: true);
+        return true;
+    }
+
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
         if (WindowState != WindowState.Minimized) return;
@@ -524,10 +557,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        _vm.StatusText = $"Exporting and removing driver '{row.PublishedName}' ({row.OriginalName})...";
+        var preview = _vm.DryRunEnabled;
+        _vm.StatusText = preview
+            ? $"Previewing removal of driver '{row.PublishedName}' ({row.OriginalName})..."
+            : $"Exporting and removing driver '{row.PublishedName}' ({row.OriginalName})...";
         try
         {
-            var result = await new DeepPurge.Core.Drivers.DriverStoreScanner().DeleteAsync(row, force: false);
+            var result = await new DeepPurge.Core.Drivers.DriverStoreScanner().DeleteAsync(row, force: false, dryRun: preview);
+            if (result.Outcome == DeepPurge.Core.Drivers.DriverMutationOutcome.Preview)
+            {
+                _vm.StatusText = $"Preview: would export and remove {row.PublishedName}. Nothing was changed.";
+                ShowToast(_vm.StatusText);
+                return;
+            }
             row.LastOperationId = result.OperationId;
             row.LastMutationOutcome = result.Outcome;
             row.BackupDirectory = result.BackupDirectory;
@@ -550,6 +592,7 @@ public partial class MainWindow : Window
             WarnStatus("No driver rollback operation is available in this session.");
             return;
         }
+        if (BlockedByPreview("roll back the driver")) return;
 
         _vm.StatusText = $"Validating driver backup {_lastDriverOperationId}...";
         try
@@ -866,6 +909,11 @@ public partial class MainWindow : Window
         try
         {
             var result = await _vm.UninstallAsync(program, GetScanMode());
+            if (result?.IsPreview == true)
+            {
+                ShowToast($"{result.Output.TrimEnd('.')}. Nothing was changed.");
+                return;
+            }
             var ok = result?.Success == true;
             var unconfirmed = result?.RemovalUnconfirmedReason ?? string.Empty;
 
@@ -1065,7 +1113,14 @@ public partial class MainWindow : Window
     {
         var selected = _vm.ContextMenuEntries.Where(c => c.IsSelected).ToList();
         if (selected.Count == 0) { WarnStatus("Select at least one context menu entry to remove."); return; }
-        var results = ContextMenuCleaner.RemoveOrphanedEntriesDetailed(selected);
+        var results = ContextMenuCleaner.RemoveOrphanedEntriesDetailed(selected, dryRun: _vm.DryRunEnabled);
+        if (_vm.DryRunEnabled)
+        {
+            var would = results.Count(result => result.Outcome == AdministrativeMutationOutcome.Preview);
+            _vm.StatusText = $"Preview: would remove {would} of {selected.Count} context menu entr{(selected.Count == 1 ? "y" : "ies")}. Nothing was changed.";
+            ShowToast(_vm.StatusText, isWarning: would < selected.Count);
+            return;
+        }
         var changedTargets = results
             .Where(result => result.Succeeded)
             .Select(result => result.Target)
@@ -1088,10 +1143,9 @@ public partial class MainWindow : Window
     {
         if (dgServices.SelectedItem is not ServiceEntry svc)
         { WarnStatus("Select a service first."); return; }
-        var result = ServiceScanner.DisableServiceDetailed(svc);
-        if (result.Succeeded)
-        { dgServices.Items.Refresh(); ShowToast($"Disabled {svc.DisplayName}"); }
-        else ShowToast(result.Reason ?? $"Failed to disable {svc.DisplayName}", isError: result.Outcome == AdministrativeMutationOutcome.Failed, isWarning: result.IsReviewOnly);
+        var result = ServiceScanner.DisableServiceDetailed(svc, dryRun: _vm.DryRunEnabled);
+        if (ReportChange(result, $"Disabled {svc.DisplayName}", $"disable {svc.DisplayName}", $"Failed to disable {svc.DisplayName}"))
+            dgServices.Items.Refresh();
     }
 
     private void DeleteService_Click(object sender, RoutedEventArgs e)
@@ -1104,10 +1158,9 @@ public partial class MainWindow : Window
 
         if (dgServices.SelectedItem is not ServiceEntry svc)
         { WarnStatus("Select a service first."); return; }
-        var result = ServiceScanner.DeleteServiceDetailed(svc);
-        if (result.Succeeded)
-        { _vm.Services.Remove(svc); ShowToast($"Deleted {svc.DisplayName}"); }
-        else ShowToast(result.Reason ?? $"Service deletion was not completed for {svc.DisplayName}", isError: result.Outcome == AdministrativeMutationOutcome.Failed, isWarning: result.IsReviewOnly);
+        var result = ServiceScanner.DeleteServiceDetailed(svc, dryRun: _vm.DryRunEnabled);
+        if (ReportChange(result, $"Deleted {svc.DisplayName}", $"delete the {svc.DisplayName} service", $"Service deletion was not completed for {svc.DisplayName}"))
+            _vm.Services.Remove(svc);
     }
 
     private async void ScanTasks_Click(object sender, RoutedEventArgs e) => await _vm.ScanTasksAsync();
@@ -1116,14 +1169,14 @@ public partial class MainWindow : Window
     {
         if (dgTasks.SelectedItem is not ScheduledTaskInfo task)
         { WarnStatus("Select a scheduled task first."); return; }
-        var result = ScheduledTaskScanner.DeleteTaskDetailed(task);
-        if (result.Succeeded)
-        { _vm.ScheduledTasks.Remove(task); ShowToast($"Deleted {task.Name}"); }
-        else ShowToast(result.Reason ?? $"Task deletion was not completed for {task.Name}", isError: result.Outcome == AdministrativeMutationOutcome.Failed, isWarning: result.IsReviewOnly);
+        var result = ScheduledTaskScanner.DeleteTaskDetailed(task, dryRun: _vm.DryRunEnabled);
+        if (ReportChange(result, $"Deleted {task.Name}", $"delete the {task.Name} task", $"Task deletion was not completed for {task.Name}"))
+            _vm.ScheduledTasks.Remove(task);
     }
 
     private async void CreateRestorePoint_Click(object sender, RoutedEventArgs e)
     {
+        if (BlockedByPreview("create a restore point")) return;
         _vm.IsBusy = true; _vm.StatusText = "Creating system restore point...";
         try
         {
@@ -1146,10 +1199,9 @@ public partial class MainWindow : Window
     {
         if (dgAutorun.SelectedItem is not AutorunEntry entry)
         { WarnStatus("Select an autorun entry first."); return; }
-        var result = AutorunScanner.DeleteAutorunDetailed(entry);
-        if (result.Succeeded)
-        { _vm.Autoruns.Remove(entry); ShowToast($"Deleted {entry.Name}"); }
-        else ShowToast(result.Reason ?? $"Autorun deletion was not completed for {entry.Name}", isError: result.Outcome == AdministrativeMutationOutcome.Failed, isWarning: result.IsReviewOnly);
+        var result = AutorunScanner.DeleteAutorunDetailed(entry, dryRun: _vm.DryRunEnabled);
+        if (ReportChange(result, $"Deleted {entry.Name}", $"delete the {entry.Name} autorun", $"Autorun deletion was not completed for {entry.Name}"))
+            _vm.Autoruns.Remove(entry);
     }
 
     private async void RemoveWindowsApp_Click(object sender, RoutedEventArgs e)
@@ -1162,9 +1214,18 @@ public partial class MainWindow : Window
         _vm.IsBusy = true;
         try
         {
-            var ok = await WindowsAppManager.RemoveAppAsync(app);
-            if (ok) { _vm.WindowsApps.Remove(app); ShowToast($"Removed {app.DisplayName}"); }
-            else ShowToast($"Failed to remove {app.DisplayName}", isError: true);
+            var preview = _vm.DryRunEnabled;
+            var ok = await WindowsAppManager.RemoveAppAsync(app, dryRun: preview);
+            if (ok && preview)
+            {
+                _vm.StatusText = $"Preview: would remove {app.DisplayName} ({app.PackageFullName}). Nothing was changed.";
+                ShowToast(_vm.StatusText);
+            }
+            else if (ok) { _vm.WindowsApps.Remove(app); ShowToast($"Removed {app.DisplayName}"); }
+            else ShowToast(preview
+                    ? $"{app.DisplayName} couldn't be removed: its package name isn't one DeepPurge will pass to Remove-AppxPackage."
+                    : $"Failed to remove {app.DisplayName}",
+                isError: !preview, isWarning: preview);
         }
         finally { _vm.IsBusy = false; }
     }
@@ -1183,8 +1244,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        var ok = BrowserExtensionScanner.TryRemoveExtension(ext, out var reason);
-        if (ok) { _vm.BrowserExtensions.Remove(ext); ShowToast($"Removed {ext.Name}. Restart {ext.Browser}."); }
+        var preview = _vm.DryRunEnabled;
+        var ok = BrowserExtensionScanner.TryRemoveExtension(ext, out var reason, dryRun: preview);
+        if (ok && preview) { _vm.StatusText = reason; ShowToast(reason); }
+        else if (ok) { _vm.BrowserExtensions.Remove(ext); ShowToast($"Removed {ext.Name}. Restart {ext.Browser}."); }
         else ShowToast(reason, isError: true);
     }
 
@@ -1287,13 +1350,10 @@ public partial class MainWindow : Window
     private void Ctx_ToggleAutorun_Click(object sender, RoutedEventArgs e)
     {
         if (dgAutorun.SelectedItem is not AutorunEntry entry) return;
-        var result = AutorunScanner.ToggleAutorunDetailed(entry);
-        if (result.Succeeded)
-        {
+        var wouldDo = $"{(entry.IsEnabled ? "disable" : "enable")} {entry.Name}";
+        var result = AutorunScanner.ToggleAutorunDetailed(entry, dryRun: _vm.DryRunEnabled);
+        if (ReportChange(result, $"{(entry.IsEnabled ? "Enabled" : "Disabled")} {entry.Name}", wouldDo, $"Autorun toggle was not completed for {entry.Name}"))
             dgAutorun.Items.Refresh();
-            ShowToast($"{(entry.IsEnabled ? "Enabled" : "Disabled")} {entry.Name}");
-        }
-        else ShowToast(result.Reason ?? $"Autorun toggle was not completed for {entry.Name}", isError: result.Outcome == AdministrativeMutationOutcome.Failed, isWarning: result.IsReviewOnly);
     }
 
     private void Ctx_ExcludePath_Click(object sender, RoutedEventArgs e)
@@ -1528,6 +1588,11 @@ public partial class MainWindow : Window
         {
             var results = await _vm.UninstallSelectedAsync(GetScanMode());
             if (results == null) return;
+            if (results.Any(r => r.IsPreview) || _vm.DryRunEnabled)
+            {
+                ShowToast(_vm.StatusText);
+                return;
+            }
             var ok = results.Count(r => r.Success);
             ShowToast(
                 ok == results.Count

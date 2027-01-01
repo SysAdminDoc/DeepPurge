@@ -114,21 +114,26 @@ public static class WindowsAppManager
         return apps.OrderBy(a => a.DisplayName).ToList();
     }
 
-    public static Task<bool> RemoveAppAsync(WindowsApp app) =>
-        RunRemoveAsync(app, allUsers: false);
+    /// <summary>
+    /// Removes the package. With <paramref name="dryRun"/> it only checks the
+    /// package could be removed and returns that, without running anything.
+    /// </summary>
+    public static Task<bool> RemoveAppAsync(WindowsApp app, bool dryRun = false) =>
+        RunRemoveAsync(app, allUsers: false, dryRun);
 
-    public static Task<bool> RemoveAppForAllUsersAsync(WindowsApp app) =>
-        RunRemoveAsync(app, allUsers: true);
+    public static Task<bool> RemoveAppForAllUsersAsync(WindowsApp app, bool dryRun = false) =>
+        RunRemoveAsync(app, allUsers: true, dryRun);
 
     // ═══════════════════════════════════════════════════════
     //  Internals
     // ═══════════════════════════════════════════════════════
 
-    private static async Task<bool> RunRemoveAsync(WindowsApp app, bool allUsers)
+    private static async Task<bool> RunRemoveAsync(WindowsApp app, bool allUsers, bool dryRun)
     {
         if (string.IsNullOrWhiteSpace(app.PackageFullName)) return false;
         if (!ValidPackageFullName.IsMatch(app.PackageFullName)) return false;
         if (app.IsNonRemovable) return false;
+        if (dryRun) return true;
 
         var allUsersFlag = allUsers ? " -AllUsers" : DesktopUserScope();
         try

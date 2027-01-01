@@ -649,6 +649,7 @@ public class UninstallEngine
         ScanMode scanMode,
         bool createRestorePoint = true,
         IProgress<DeleteProgress>? progress = null,
+        bool dryRun = false,
         CancellationToken ct = default)
     {
         var results = new List<UninstallResult>(programs.Count);
@@ -683,7 +684,7 @@ public class UninstallEngine
                 continue;
             }
 
-            StatusChanged?.Invoke($"[{i + 1}/{programs.Count}] Uninstalling {program.DisplayName}...");
+            StatusChanged?.Invoke($"[{i + 1}/{programs.Count}] {(dryRun ? "Previewing" : "Uninstalling")} {program.DisplayName}...");
 
             // Always run silent in a batch; otherwise the user has to click
             // through every installer.
@@ -693,6 +694,7 @@ public class UninstallEngine
                 createRestorePoint: batchPoint.Needed,
                 runBuiltInUninstaller: true,
                 silent: true,
+                dryRun: dryRun,
                 ct: ct).ConfigureAwait(false);
 
             batchPoint.Observe(result);

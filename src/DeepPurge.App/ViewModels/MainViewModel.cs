@@ -763,11 +763,12 @@ public partial class MainViewModel : ObservableObject
     public async Task<UninstallResult?> UninstallAsync(InstalledProgram program, ScanMode mode)
     {
         var ct = RenewCts();
-        IsBusy = true; StatusText = $"Uninstalling {program.DisplayName}...";
+        var preview = DryRunEnabled;
+        IsBusy = true; StatusText = $"{(preview ? "Previewing the uninstall of" : "Uninstalling")} {program.DisplayName}...";
         try
         {
             return await _engine.UninstallAsync(
-                program, mode, createRestorePoint: true, runBuiltInUninstaller: true, ct: ct);
+                program, mode, createRestorePoint: true, runBuiltInUninstaller: true, dryRun: preview, ct: ct);
         }
         finally { IsBusy = false; }
     }
@@ -952,16 +953,25 @@ public partial class MainViewModel : ObservableObject
         if (selected.Count == 0) return null;
 
         var ct = RenewCts();
+        var preview = DryRunEnabled;
         IsBusy = true;
-        ShowOperationProgress($"Uninstalling {selected.Count} programs...");
+        ShowOperationProgress($"{(preview ? "Previewing" : "Uninstalling")} {selected.Count} programs...");
 
         var progress = new Progress<DeleteProgress>(p =>
-            UpdateOperationProgress(p, verb: "Uninstalling"));
+            UpdateOperationProgress(p, verb: preview ? "Previewing" : "Uninstalling"));
 
         try
         {
             var results = await _engine.UninstallBatchAsync(
-                selected, mode, createRestorePoint: true, progress, ct);
+                selected, mode, createRestorePoint: true, progress: progress, dryRun: preview, ct: ct);
+
+            if (preview)
+            {
+                var would = results.Count(r => r.IsPreview);
+                StatusText = $"Preview: {would}/{results.Count} programs would be uninstalled. Nothing was changed." +
+                    BulkUninstallSelection.HiddenNote(hiddenTicked);
+                return results;
+            }
 
             // Remove successfully-uninstalled programs from the list.
             for (int i = 0; i < selected.Count; i++)

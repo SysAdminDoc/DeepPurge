@@ -691,8 +691,11 @@ public static class Program
         Console.WriteLine($"# {broken.Count} broken of {shortcuts.Count} total");
         if (a.HasFlag("delete") || a.HasFlag("recycle"))
         {
-            var removed = scanner.RecycleBroken(broken);
-            Console.WriteLine($"Moved {removed} broken shortcut(s) to {RecycleBinRestorer.BinDescription}.");
+            var dryRun = a.HasFlag("dry-run");
+            var removed = scanner.RecycleBroken(broken, dryRun);
+            Console.WriteLine(dryRun
+                ? $"Dry run: would move {removed} broken shortcut(s) to {RecycleBinRestorer.BinDescription}."
+                : $"Moved {removed} broken shortcut(s) to {RecycleBinRestorer.BinDescription}.");
         }
         return 0;
     }
@@ -1736,7 +1739,7 @@ if ($app) {{
         Console.WriteLine("  drivers --remove <oem#.inf> [--uninstall] [--force] [--dry-run] [--json]");
         Console.WriteLine("  drivers --rollback <operation-id> [--json]");
         Console.WriteLine("  startup-impact [--export file --format csv|json]");
-        Console.WriteLine("  shortcuts [--recycle] [--all] [--export file --format csv|json]");
+        Console.WriteLine("  shortcuts [--recycle [--dry-run]] [--all] [--export file --format csv|json]");
         Console.WriteLine("  duplicates [roots...] [--delete --reference-folder <dir>] [--dry-run] [--secure] [--export file --format csv|json]");
         Console.WriteLine("  snapshot trace <name> <installer> [--args \"...\"]");
         Console.WriteLine("  winapp2 <path.ini> [--dry-run]           Run community cleaner definitions");

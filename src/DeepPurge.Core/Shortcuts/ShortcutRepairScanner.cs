@@ -81,7 +81,12 @@ public class ShortcutRepairScanner
     /// Send broken shortcuts to the Recycle Bin. Returns the number actually
     /// removed (excluding ones that were already gone by the time we got there).
     /// </summary>
-    public int RecycleBroken(IEnumerable<ShortcutEntry> broken)
+    /// <summary>
+    /// Moves broken shortcuts to the Recycle Bin and returns how many went.
+    /// With <paramref name="dryRun"/> nothing moves and the count is how many
+    /// would.
+    /// </summary>
+    public int RecycleBroken(IEnumerable<ShortcutEntry> broken, bool dryRun = false)
     {
         var executor = new DeletionExecutor();
         int n = 0;
@@ -92,8 +97,8 @@ public class ShortcutRepairScanner
                     s.Path,
                     ExpectedSizeBytes: s.SizeBytes,
                     Operation: "shortcut-recycle"),
-                DeleteOptions.Default);
-            if (result.IsConfirmed)
+                DeleteOptions.Default with { DryRun = dryRun });
+            if (dryRun ? result.IsPreview : result.IsConfirmed)
                 n++;
             else
                 Log.Warn($"Recycle '{s.Path}': {result.Reason ?? result.Outcome.ToString()}");

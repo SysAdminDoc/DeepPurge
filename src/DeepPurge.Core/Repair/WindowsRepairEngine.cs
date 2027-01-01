@@ -34,6 +34,13 @@ public class RepairResult
 /// </summary>
 public class WindowsRepairEngine
 {
+    /// <summary>
+    /// Whether the operation can change the system. Only DISM /ScanHealth
+    /// just reads; sfc /scannow repairs files and chkdsk /scan queues fixes,
+    /// so Preview skips every other operation.
+    /// </summary>
+    public static bool ChangesSystem(RepairOperation op) => op != RepairOperation.DismScanHealth;
+
     public async Task<RepairResult> RunAsync(
         RepairOperation op,
         IProgress<string>? log = null,
