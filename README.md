@@ -4,7 +4,7 @@
 
 # DeepPurge v0.9.3
 
-![Version](https://img.shields.io/badge/version-v0.9.3-19cbea) ![License](https://img.shields.io/badge/license-MIT-45dfa2) ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b1739) ![Architecture](https://img.shields.io/badge/architecture-x64-6ea8fe) ![Interface](https://img.shields.io/badge/interfaces-GUI%20%7C%20CLI-8b5cf6)
+![Version](https://img.shields.io/badge/version-v0.9.3-19cbea) ![License](https://img.shields.io/badge/license-MIT-45dfa2) ![Platform](https://img.shields.io/badge/platform-Windows%2011%20%7C%2010%20LTSC-0b1739) ![Architecture](https://img.shields.io/badge/architecture-x64-6ea8fe) ![Interface](https://img.shields.io/badge/interfaces-GUI%20%7C%20CLI-8b5cf6)
 
 <p align="center">
   <a href="https://ko-fi.com/X8K126YVER">
@@ -62,7 +62,9 @@ The GUI uses a `requireAdministrator` manifest because it presents system-wide i
 
 ## Download and verify
 
-DeepPurge is portable. Download the two release files you need:
+DeepPurge runs on 64-bit Windows 11, and on the Windows 10 LTSC and IoT editions that .NET 10 supports (21H2, 1809 and 1607). Other Windows 10 editions, 22H2 Home and Pro included, may work but aren't supported. There's no ARM64 build.
+
+It's portable. Download the two release files you need:
 
 | File | Purpose |
 |---|---|

@@ -4,7 +4,7 @@ Thanks for helping improve DeepPurge. Changes are reviewed against one rule firs
 
 ## Local setup
 
-You need Windows 10 or 11 x64 and the exact .NET SDK `10.0.302`. The repo's `global.json` disables SDK roll-forward.
+You need Windows 11 x64 (or a Windows 10 LTSC edition that .NET 10 supports) and the exact .NET SDK `10.0.302`. The repo's `global.json` disables SDK roll-forward.
 
 ```powershell
 git clone https://github.com/SysAdminDoc/DeepPurge.git

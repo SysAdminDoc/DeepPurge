@@ -1130,7 +1130,7 @@ if (Test-Path $exePath) {
     Write-Host ""
     Write-Host "    Portable: unzip anywhere and run DeepPurge.exe." -ForegroundColor Gray
     Write-Host "    Keep the DLLs beside the exes; each exe checks them at start." -ForegroundColor Gray
-    Write-Host "    Requires: Windows 10/11 x64" -ForegroundColor Gray
+    Write-Host "    Requires: Windows 11 x64, or a Windows 10 LTSC/IoT edition .NET 10 supports" -ForegroundColor Gray
     Write-Host "    Must run as: Administrator" -ForegroundColor Gray
     Write-Host ""
 
