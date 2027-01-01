@@ -400,7 +400,7 @@ function Invoke-DocumentationContractValidation {
         $xaml -notmatch 'ExpertMode[^"]*BoolToVis') {
         Add-ReleaseValidationFailure "documentation:capability:Expert / Safe mode" "Expert mode does not gate advanced navigation"
     }
-    if ($cli -notmatch 'health\s+\[--json\]' -or $cli -notmatch 'slim\s+\[--delete\]') {
+    if ($cli -notmatch 'health\s+\[--json\]' -or $cli -notmatch 'slim\s+\[--delete\b') {
         Add-ReleaseValidationFailure "documentation:capability:CLI help" "health/slim CLI help routes are missing"
     }
 
