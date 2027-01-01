@@ -70,12 +70,17 @@ DeepPurge is portable. Download the two release files you need:
 | [`DeepPurgeCli.exe`](https://github.com/SysAdminDoc/DeepPurge/releases/latest/download/DeepPurgeCli.exe) | Scriptable command line. Runs as the current user by default. |
 | [`SHA256SUMS.txt`](https://github.com/SysAdminDoc/DeepPurge/releases/latest/download/SHA256SUMS.txt) | Published SHA256 values for both executables. |
 
-Verify a download in PowerShell:
+DeepPurge is only published on this repository's [GitHub Releases](https://github.com/SysAdminDoc/DeepPurge/releases) page. No other website or domain belongs to the project, so treat a copy from anywhere else as untrusted. Lookalike download sites for cleanup tools have been handing out malware.
+
+To check a download, put it in the same folder as `SHA256SUMS.txt` and run this in PowerShell. It prints `True` when the file matches the published hash:
 
 ```powershell
-Get-FileHash .\DeepPurge.exe -Algorithm SHA256
-Get-Content .\SHA256SUMS.txt
+$file = 'DeepPurge.exe'
+$expected = (Select-String -Path .\SHA256SUMS.txt -SimpleMatch "  $file").Line.Split(' ')[0]
+(Get-FileHash ".\$file" -Algorithm SHA256).Hash -eq $expected
 ```
+
+Set `$file` to `DeepPurgeCli.exe` to check the CLI.
 
 To keep all state beside the binaries, create an empty `DeepPurge.portable` file in the same folder before launch.
 

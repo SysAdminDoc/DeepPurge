@@ -10,6 +10,18 @@ Only the latest minor release receives security fixes. Older releases are archiv
 | 0.8.x   | No        |
 | < 0.8   | No        |
 
+## Official downloads
+
+DeepPurge is only distributed through [GitHub Releases](https://github.com/SysAdminDoc/DeepPurge/releases) on this repository. No other website, domain or download mirror is affiliated with the project. If you find DeepPurge offered somewhere else, please report it the same way as a vulnerability (below).
+
+Each release includes `SHA256SUMS.txt`. With the download and that file in one folder, this PowerShell check prints `True` for a genuine copy:
+
+```powershell
+$file = 'DeepPurge.exe'
+$expected = (Select-String -Path .\SHA256SUMS.txt -SimpleMatch "  $file").Line.Split(' ')[0]
+(Get-FileHash ".\$file" -Algorithm SHA256).Hash -eq $expected
+```
+
 ## Reporting a vulnerability
 
 Please **do not** file a public GitHub issue for security reports.
