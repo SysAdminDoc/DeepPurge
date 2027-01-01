@@ -54,6 +54,9 @@ public static class PackageManagerExecutableResolver
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
             ExecutionContext = ExternalProcessExecutionContext.OriginalInteractiveUser,
+            // winget pads every row to about 230 characters, so a few hundred
+            // packages pass the runner's 64 KB default and the list is cut off.
+            OutputLimitChars = 4 * 1024 * 1024,
         };
     }
 

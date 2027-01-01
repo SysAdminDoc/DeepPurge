@@ -13,6 +13,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- - The installed-programs scan now reads winget's whole package list. Output past 64 KB was cut off without warning, and winget pads every row to about 230 characters, so on a PC with a few hundred packages the last ones never got their winget details (on the test PC, 53 of 334).
 - - winget is now asked for its package list in English on winget 1.30.320 and later, so the list reads correctly on Windows set to another language. When winget fails, times out, prints nothing or prints headers DeepPurge can't read, the scan now says winget is unavailable instead of quietly showing no winget packages.
 - - CSV exports no longer let a program name, publisher or path run as a spreadsheet formula. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return now gets a leading apostrophe, so Excel and LibreOffice show it as text. Anything that can write an Uninstall registry entry controls those fields.
 - - Support bundles now leave out the machine name, account SIDs and your account and user-folder names, and they scrub paths under a profile folder whose name has a space (like `C:\Users\First Last`). Before, the bundle wrote the machine name in plain text, a space in the profile name let the rest of the name through, and when DeepPurge ran elevated under another account it scrubbed that account's folders instead of yours. A section that can't be scrubbed is now left out instead of being shipped as is, and the CLI lists what it redacted.

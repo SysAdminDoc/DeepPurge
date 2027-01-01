@@ -224,7 +224,9 @@ public static class PackageManagerScanner
             throw new InvalidOperationException(
                 $"winget unavailable (exit 0x{unchecked((uint)result.ExitCode):X8}). Try again. {FirstLine(result.OutputAndError)}".TrimEnd());
         if (string.IsNullOrWhiteSpace(result.Output))
-            throw new InvalidOperationException("winget unavailable: it printed no package list. Try again.");        if (!TryParseWingetTable(result.Output, out var entries))
+            throw new InvalidOperationException("winget unavailable: it printed no package list. Try again.");
+        if (result.Output.TrimEnd().EndsWith("[stdout truncated]", StringComparison.Ordinal))
+            throw new InvalidOperationException("winget's package list was longer than DeepPurge reads, so none of it was used.");        if (!TryParseWingetTable(result.Output, out var entries))
             throw new InvalidOperationException(
                 "winget output not parseable: its table headers aren't in English. Update App Installer to winget 1.30.320 or later.");
         return entries;

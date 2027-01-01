@@ -63,7 +63,10 @@ public class PackageManagerScannerTests
             new PackageManagerScanner.ProcessProbeResult(true, unchecked((int)0x8A150001), "", "", false)));
         Assert.Contains("0x8A150001", busy.Message);
         Assert.Throws<InvalidOperationException>(() => PackageManagerScanner.InterpretWingetList(
-            new PackageManagerScanner.ProcessProbeResult(true, 0, "  \r\n", "", false)));    }
+            new PackageManagerScanner.ProcessProbeResult(true, 0, "  \r\n", "", false)));
+        Assert.Throws<InvalidOperationException>(() => PackageManagerScanner.InterpretWingetList(
+            new PackageManagerScanner.ProcessProbeResult(true, 0, RecordedWingetList + "[stdout truncated]\r\n", "", false)));
+    }
 
     [Theory]
     [InlineData("v1.30.320", true)]
