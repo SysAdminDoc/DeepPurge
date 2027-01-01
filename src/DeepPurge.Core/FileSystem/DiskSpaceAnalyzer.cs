@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using DeepPurge.Core.Diagnostics;
+using DeepPurge.Core.Safety;
 
 namespace DeepPurge.Core.FileSystem;
 
@@ -65,6 +66,8 @@ public static class DiskSpaceAnalyzer
             long totalSize = 0;
             foreach (var dir in Directory.GetDirectories(rootPath))
             {
+                // A junction or symlink points at space counted somewhere else.
+                if (SafetyGuard.IsReparsePoint(dir)) continue;
                 try
                 {
                     var info = GetFolderInfo(dir, maxDepth - 1);
@@ -144,7 +147,7 @@ public static class DiskSpaceAnalyzer
         {
             var dirInfo = new DirectoryInfo(path);
             foreach (var f in dirInfo.EnumerateFiles("*", new EnumerationOptions
-                { IgnoreInaccessible = true, RecurseSubdirectories = true, MaxRecursionDepth = 10 }))
+                { IgnoreInaccessible = true, RecurseSubdirectories = true, MaxRecursionDepth = 10, AttributesToSkip = SkipWhileWalking }))
             {
                 try
                 {
@@ -155,12 +158,16 @@ public static class DiskSpaceAnalyzer
             }
 
             info.FolderCount = dirInfo.EnumerateDirectories("*", new EnumerationOptions
-                { IgnoreInaccessible = true, RecurseSubdirectories = true, MaxRecursionDepth = 10 }).Count();
+                { IgnoreInaccessible = true, RecurseSubdirectories = true, MaxRecursionDepth = 10, AttributesToSkip = SkipWhileWalking }).Count();
         }
         catch (Exception ex) { Log.Warn($"Failed to enumerate folder '{path}': {ex.Message}"); }
 
         return info;
     }
+
+    /// <summary>The defaults (hidden and system) plus reparse points, so a junction isn't walked.</summary>
+    private const FileAttributes SkipWhileWalking =
+        FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint;
 
     private static void ScanForLargeFiles(string path, long minSize, List<LargeFileInfo> results, int max, int depth)
     {
@@ -195,6 +202,9 @@ public static class DiskSpaceAnalyzer
                 var dirName = Path.GetFileName(d);
                 if (dirName.StartsWith('.') || dirName == "$Recycle.Bin" || dirName == "System Volume Information")
                     continue;
+                // Following a junction would list files that live outside this folder,
+                // and removing one through the junction deletes the real file.
+                if (SafetyGuard.IsReparsePoint(d)) continue;
                 ScanForLargeFiles(d, minSize, results, max, depth + 1);
             }
         }
