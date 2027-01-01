@@ -1858,7 +1858,7 @@ if ($app) {{
         Console.WriteLine("  schedule list");
         Console.WriteLine("  schedule add --name N --time HH:MM [--freq daily|weekly|monthly] [--day Mon] [--args \"...\"]");
         Console.WriteLine("  schedule remove --name N");
-        Console.WriteLine("  schedule migrate                         Replace legacy wrappers with protected dry-run actions");
+        Console.WriteLine("  schedule migrate                         Move older jobs to a verified CLI copy (wrapper and other-account jobs become disabled dry runs)");
         Console.WriteLine("  orphans                                  Scan for orphaned services, tasks, firewall rules, PATH entries");
         Console.WriteLine("  orphans --remnants                       Include BAM execution evidence in orphan scan");
         Console.WriteLine("  cleaners list|preview|run [--dry-run]    Manage validated custom JSON cleaner definitions");
