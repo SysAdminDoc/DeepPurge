@@ -121,12 +121,12 @@ public partial class App : Application
             // Last-resort safety net. If we get here, something fundamental blew up
             // during startup (DataPaths init, XAML resource load, etc.). Show the
             // error so users can report it instead of seeing nothing at all.
-            LogCrash(ex, "Startup");
+            var logDir = LogCrash(ex, "Startup");
             try
             {
                 MessageBox.Show(
                     $"DeepPurge failed to start:\n\n{ex.Message}\n\n" +
-                    $"A crash log was written to:\n{FallbackCrashLogDir}\n\n" +
+                    $"{CrashLogNote(logDir)}\n\n" +
                     $"Full exception:\n{ex}",
                     $"DeepPurge v{Version} — Startup Error",
                     MessageBoxButton.OK,
@@ -152,11 +152,11 @@ public partial class App : Application
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        LogCrash(e.Exception, "UI");
+        var logDir = LogCrash(e.Exception, "UI");
         try
         {
             MessageBox.Show(
-                $"An unexpected error occurred:\n\n{e.Exception.Message}\n\nA crash log was written to:\n{CrashLogDir}",
+                $"An unexpected error occurred:\n\n{e.Exception.Message}\n\n{CrashLogNote(logDir)}",
                 $"DeepPurge v{Version}",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -174,19 +174,27 @@ public partial class App : Application
         e.SetObserved();
     }
 
-    private static void LogCrash(Exception? ex, string source)
+    /// <summary>
+    /// Writes the crash log and returns the folder it went to, or null when
+    /// neither folder could take it.
+    /// </summary>
+    private static string? LogCrash(Exception? ex, string source)
     {
-        if (ex == null) return;
+        if (ex == null) return null;
         var content = $"[{DateTime.Now:O}] {source} exception in DeepPurge v{Version}{Environment.NewLine}{ex}";
         var fileName = $"crash_{DateTime.Now:yyyyMMdd_HHmmss}.log";
 
         // Try the normal DataPaths-routed log directory first.
-        if (TryWriteCrashLog(CrashLogDir, fileName, content)) return;
+        if (TryWriteCrashLog(CrashLogDir, fileName, content)) return CrashLogDir;
 
         // Fallback to %TEMP%\DeepPurge\Logs — always writable, even when
         // DataPaths itself is the thing that threw.
-        TryWriteCrashLog(FallbackCrashLogDir, fileName, content);
+        return TryWriteCrashLog(FallbackCrashLogDir, fileName, content) ? FallbackCrashLogDir : null;
     }
+
+    private static string CrashLogNote(string? logDir) => logDir == null
+        ? "No crash log could be written."
+        : $"A crash log was written to:\n{logDir}";
 
     private static bool TryWriteCrashLog(string dir, string fileName, string content)
     {
