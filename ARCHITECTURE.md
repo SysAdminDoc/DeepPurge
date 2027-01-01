@@ -9,7 +9,7 @@ DeepPurge.sln
   src/DeepPurge.Core/       Scanners, safety, recovery, execution, diagnostics
   src/DeepPurge.App/        WPF GUI with an administrator manifest
   src/DeepPurge.Cli/        Scriptable CLI with an asInvoker manifest
-  tests/DeepPurge.Tests/    xUnit v3 with 459 cases
+  tests/DeepPurge.Tests/    xUnit v3 tests
   tools/DeepPurge.Capture/  Private-desktop production screenshot tool
 ```
 
