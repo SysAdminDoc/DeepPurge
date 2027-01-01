@@ -562,32 +562,11 @@ public static class EvidenceRemover
         var cat = new TraceCategory
         {
             Name = "USB Device History",
-            Description = "Registry records of previously connected USB devices, SetupAPI logs",
+            // The USBSTOR device records under HKLM\SYSTEM\CurrentControlSet\Enum
+            // belong to Plug and Play and the registry guard protects them, so
+            // only the logs are offered.
+            Description = "SetupAPI logs that record every device Windows has installed",
         };
-
-        try
-        {
-            using var usbstorKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
-                @"SYSTEM\CurrentControlSet\Enum\USBSTOR");
-            if (usbstorKey != null)
-            {
-                foreach (var deviceClass in usbstorKey.GetSubKeyNames())
-                {
-                    using var classKey = usbstorKey.OpenSubKey(deviceClass);
-                    if (classKey == null) continue;
-                    foreach (var serial in classKey.GetSubKeyNames())
-                    {
-                        cat.Items.Add(new TraceItem
-                        {
-                            Path = $@"HKLM\SYSTEM\CurrentControlSet\Enum\USBSTOR\{deviceClass}\{serial}",
-                            SizeBytes = 0,
-                            IsDirectory = false,
-                        });
-                    }
-                }
-            }
-        }
-        catch (Exception ex) { Log.Warn($"USB device history scan failed: {ex.Message}"); }
 
         var setupApiLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
             "inf", "setupapi.dev.log");

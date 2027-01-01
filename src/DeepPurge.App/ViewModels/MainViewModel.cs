@@ -1379,7 +1379,7 @@ public partial class MainViewModel : ObservableObject
     {
         JunkCategories.Clear();
         foreach (var c in cats) JunkCategories.Add(c);
-        _totalJunkBytes = cats.Sum(c => c.TotalSize);
+        _totalJunkBytes = cats.Sum(c => c.ReclaimableSize);
         JunkBadge = FormatSize(_totalJunkBytes);
         TotalJunkDisplay = $"Junk: {FormatSize(_totalJunkBytes)}";
         _loadedPanels.Add("Junk");

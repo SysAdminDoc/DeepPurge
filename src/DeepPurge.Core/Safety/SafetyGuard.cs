@@ -342,6 +342,11 @@ public static class SafetyGuard
         var userProfile = UserContext.Current.ProfilePath;
         if (normalized.Equals(userProfile, StringComparison.OrdinalIgnoreCase)) return false;
 
+        // The one file allowed straight under the Windows folder: the full
+        // crash dump, which Disk Cleanup offers as "System error memory dump files".
+        if (normalized.Equals(NormalizePath(Path.Combine(WinDir, "MEMORY.DMP")), StringComparison.OrdinalIgnoreCase))
+            return true;
+
         // Only delete from known-safe parent locations for junk
         var safeJunkParents = new[]
         {

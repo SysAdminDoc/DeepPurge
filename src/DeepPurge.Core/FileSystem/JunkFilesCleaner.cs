@@ -15,10 +15,35 @@ public class JunkCategory : INotifyPropertyChanged
     public List<JunkFile> Files { get; set; } = new();
     public long TotalSize => Files.Sum(f => f.Size);
 
+    /// <summary>
+    /// Listed so the space is visible, but never deleted: its files sit
+    /// where <see cref="SafetyGuard.IsJunkPathSafeToDelete"/> refuses to
+    /// delete. It can't be selected and adds nothing to reclaimable totals.
+    /// </summary>
+    public bool IsReportOnly
+    {
+        get => _isReportOnly;
+        set
+        {
+            _isReportOnly = value;
+            if (value) _isSelected = false;
+            OnPropertyChanged(); OnPropertyChanged(nameof(CanSelect)); OnPropertyChanged(nameof(IsSelected));
+        }
+    }
+    private bool _isReportOnly;
+
+    public bool CanSelect => !IsReportOnly;
+
+    /// <summary>Bytes a clean can actually free: 0 for a report-only category.</summary>
+    public long ReclaimableSize => IsReportOnly ? 0 : TotalSize;
+
+    /// <summary>What to use instead, shown after the description of a report-only category.</summary>
+    internal string ReportOnlyHint { get; set; } = "";
+
     public bool IsSelected
     {
         get => _isSelected;
-        set { _isSelected = value; OnPropertyChanged(); }
+        set { _isSelected = value && !IsReportOnly; OnPropertyChanged(); }
     }
 
     public string TotalSizeDisplay => Diagnostics.SizeFormatter.Format(TotalSize);
@@ -72,7 +97,48 @@ public static class JunkFilesCleaner
         };
 
         categories.RemoveAll(c => c.Files.Count == 0);
-        return categories;
+        return SplitReportOnly(categories, SafetyGuard.IsJunkPathSafeToDelete);
+    }
+
+    internal const string ReportOnlyDescription = "Report only. DeepPurge doesn't delete from these locations.";
+
+    /// <summary>
+    /// Keeps every category honest about what a clean can do. Files the
+    /// delete pass would refuse move into a report-only category, so they're
+    /// still listed but can't be selected or counted as reclaimable.
+    /// </summary>
+    internal static List<JunkCategory> SplitReportOnly(List<JunkCategory> categories, Func<string, bool> deletable)
+    {
+        var result = new List<JunkCategory>(categories.Count);
+        foreach (var cat in categories)
+        {
+            var blocked = cat.Files.Where(f => !deletable(f.Path)).ToList();
+            if (blocked.Count == 0)
+            {
+                result.Add(cat);
+                continue;
+            }
+
+            var hint = cat.ReportOnlyHint.Length > 0 ? cat.ReportOnlyHint : ReportOnlyDescription;
+            if (blocked.Count == cat.Files.Count)
+            {
+                cat.Description = cat.Description.Length == 0 ? hint : $"{cat.Description.TrimEnd('.', ' ')}. {hint}";
+                cat.IsReportOnly = true;
+                result.Add(cat);
+                continue;
+            }
+
+            cat.Files = cat.Files.Except(blocked).ToList();
+            result.Add(cat);
+            result.Add(new JunkCategory
+            {
+                Name = $"{cat.Name} (report only)",
+                Description = hint,
+                Files = blocked,
+                IsReportOnly = true,
+            });
+        }
+        return result;
     }
 
     /// <summary>Legacy signature kept for callers that don't need progress/dry-run.</summary>
@@ -331,6 +397,7 @@ public static class JunkFilesCleaner
         {
             Name = "Delivery Optimization Cache",
             Description = "P2P update delivery cache",
+            ReportOnlyHint = "Report only. Clear it in Settings > System > Storage > Temporary files > Delivery Optimization Files.",
         };
         AddDirIfExists(cat, Path.Combine(WinDir, "ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization", "Cache"));
         return cat;
@@ -362,7 +429,12 @@ public static class JunkFilesCleaner
 
     private static JunkCategory ScanFontCache()
     {
-        var cat = new JunkCategory { Name = "Font Cache", Description = "Windows font rendering cache" };
+        var cat = new JunkCategory
+        {
+            Name = "Font Cache",
+            Description = "Windows font rendering cache",
+            ReportOnlyHint = "Report only. The Windows Font Cache service keeps these files; use Rebuild Font Cache in Windows Repair.",
+        };
         AddDirIfExists(cat, Path.Combine(WinDir, "ServiceProfiles", "LocalService", "AppData", "Local", "FontCache"));
         return cat;
     }
@@ -480,6 +552,7 @@ public static class JunkFilesCleaner
         {
             Name = "Previous Windows Installations",
             Description = "Windows.old and leftover $WINDOWS.~ upgrade folders",
+            ReportOnlyHint = "Report only. Remove them with Windows' own cleanup in Settings > System > Storage > Temporary files.",
             IsSelected = false,
         };
         // ProgramData\Package Cache is never offered whole: Burn bundles
@@ -502,6 +575,7 @@ public static class JunkFilesCleaner
         {
             Name = "Orphaned Package Cache",
             Description = "Installer caches for products that are no longer installed",
+            ReportOnlyHint = "Report only. Bundle installers need these folders to repair and uninstall, so DeepPurge doesn't delete them.",
             IsSelected = false,
         };
         var cacheRoot = Path.Combine(
@@ -540,6 +614,7 @@ public static class JunkFilesCleaner
         {
             Name = "Orphaned Windows Installer Packages",
             Description = "MSI/MSP payloads in %WINDIR%\\Installer not referenced by active products",
+            ReportOnlyHint = "Report only. Removing the wrong package breaks repairs, patches and uninstalls, so DeepPurge doesn't delete them.",
             IsSelected = false,
         };
 

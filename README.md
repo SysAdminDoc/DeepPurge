@@ -112,7 +112,7 @@ The interface is organized around the work you are trying to do:
 | Workspace | Highlights |
 |---|---|
 | Software | Installed programs, Bulk Uninstall, Forced Uninstall, Windows Apps, Leftover Scanner, package sources, trust facts, and Export. |
-| Cleanup | Junk Cleaner, Evidence Remover, Empty Folders, Disk Analyzer, MSI/MSP orphan cleanup, and Skipped-item details. |
+| Cleanup | Junk Cleaner, Evidence Remover, Empty Folders, Disk Analyzer, an orphaned MSI/MSP report, and Skipped-item details. |
 | System | Autorun Manager, Browser Extensions, Services Manager, Scheduled Tasks, Context Menu Cleaner, and Registry Hunter. |
 | Diagnostics | Health Dashboard, Startup Impact ratings, Digital signature badges, BAM remnant discovery, and OEM bloat scoring. |
 | Repair | SFC / DISM / chkdsk, Font + Icon cache rebuild, Per-app repair, and Driver Store cleanup. |
@@ -136,7 +136,7 @@ The interface is organized around the work you are trying to do:
 ### Cleanup and system care
 
 - **Junk Cleaner**, **Evidence Remover**, **Empty Folders**, and **Disk Analyzer** cover common storage and privacy work.
-- **MSI/MSP orphan cleanup** checks installer payloads against registered products.
+- **Orphaned MSI/MSP report** checks installer payloads against registered products. It only reports them, since removing the wrong one breaks repairs and uninstalls. The Junk Cleaner marks anything it can't delete (Windows.old, the Package Cache, the Delivery Optimization and font caches) as report only, and leaves it out of the space you can free.
 - **Dry-run / Preview mode** is available across destructive pipelines.
 - **Secure Delete** is an expert-only selected-file path. It doesn't claim to wipe volume free space.
 - **Skipped-item details** explain missing, denied, protected, locked, failed, and too-recent results.

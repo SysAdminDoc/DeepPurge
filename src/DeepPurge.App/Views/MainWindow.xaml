@@ -1121,7 +1121,18 @@
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
-                                                    HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
+                                                    HeaderTemplate="{StaticResource MasterCheckboxHeader}">
+                                <DataGridCheckBoxColumn.ElementStyle>
+                                    <Style TargetType="CheckBox" BasedOn="{x:Static DataGridCheckBoxColumn.DefaultElementStyle}">
+                                        <Setter Property="IsEnabled" Value="{Binding CanSelect}"/>
+                                    </Style>
+                                </DataGridCheckBoxColumn.ElementStyle>
+                                <DataGridCheckBoxColumn.EditingElementStyle>
+                                    <Style TargetType="CheckBox" BasedOn="{x:Static DataGridCheckBoxColumn.DefaultEditingElementStyle}">
+                                        <Setter Property="IsEnabled" Value="{Binding CanSelect}"/>
+                                    </Style>
+                                </DataGridCheckBoxColumn.EditingElementStyle>
+                            </DataGridCheckBoxColumn>
                             <DataGridTextColumn Binding="{Binding Name}" Header="CATEGORY" Width="220"/>
                             <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"/>
                             <DataGridTextColumn Binding="{Binding Files.Count}" Header="ITEMS" Width="75"/>

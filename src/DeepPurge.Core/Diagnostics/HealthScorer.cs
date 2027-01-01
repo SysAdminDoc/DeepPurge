@@ -266,7 +266,7 @@ public static class HealthScorer
         try
         {
             var junk = FileSystem.JunkFilesCleaner.ScanForJunk();
-            var totalBytes = junk.Sum(c => c.TotalSize);
+            var totalBytes = junk.Sum(c => c.ReclaimableSize);
             var totalMb = totalBytes / (1024.0 * 1024);
 
             var score = totalMb switch
