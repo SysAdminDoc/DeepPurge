@@ -22,6 +22,14 @@ dotnet test --project tests\DeepPurge.Tests\DeepPurge.Tests.csproj -c Release -r
 
 All pull requests must keep the whole test suite green. Add a focused test when you change a parser, scanner, safety decision, command builder, or recovery path. The suite uses xUnit v3.
 
+Mutation testing covers the safety core (SafetyGuard, SecureDelete, DeleteOptions and UninstallEngine). Run it from the test project folder, since Stryker won't take a test project in solution mode:
+
+```powershell
+dotnet tool restore
+cd tests\DeepPurge.Tests
+dotnet stryker --config-file ..\..\stryker-config.json
+```
+
 ## Project layout
 
 ```text
