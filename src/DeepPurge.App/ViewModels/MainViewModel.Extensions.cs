@@ -148,7 +148,8 @@ public partial class MainViewModel
         StatusText = "Scanning for duplicates...";
         try
         {
-            var roots = new[] { Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) };
+            // The signed-in user's profile, not the elevating admin's.
+            var roots = new[] { UserIdentity.RealProfilePath };
             var finder = new DuplicateFinder();
             var groups = await finder.FindAsync(roots, progress: new Progress<string>(s => StatusText = s));
             var cloudOnly = finder.CloudOnlySkipped;

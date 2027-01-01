@@ -449,7 +449,7 @@ public static class Program
                 }
                 case "dev":
                 {
-                    var root = a.GetOption("path") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                    var root = a.GetOption("path") ?? UserIdentity.RealProfilePath;
                     var devDirs = await Task.Run(() => DeepPurge.Core.FileSystem.DevDirectoryScanner.Scan(root, ct), ct);
                     foreach (var d in devDirs) say.WriteLine($"  {d.Type,-16} {FormatBytes(d.SizeBytes),10}  {d.Path}");
                     if (!a.HasFlag("delete"))
@@ -773,7 +773,7 @@ public static class Program
     {
         var roots = a.Positional.Count > 0
             ? a.Positional.ToArray()
-            : new[] { Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) };
+            : new[] { UserIdentity.RealProfilePath };
         var finder = new DuplicateFinder();
 
         if (a.HasFlag("dirs"))
