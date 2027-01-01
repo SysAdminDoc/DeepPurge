@@ -1616,20 +1616,17 @@ if ($app) {{
 
         if (!DateTime.TryParse(dateStr, out var date)) return Fail($"Bad date: {dateStr}");
 
+        // A blank --operation= must not fall through to restoring the whole day.
+        var operationId = a.GetOption("operation");
+        if (operationId != null && string.IsNullOrWhiteSpace(operationId))
+            return Fail("--operation needs an operation ID (see restore --date <date> --list).");
+
         var entries = DpDiag.DeletionManifest.LoadManifest(date);
         if (entries.Count == 0) return Fail($"No manifest found for {date:yyyy-MM-dd}");
 
         Console.WriteLine($"Manifest for {date:yyyy-MM-dd}: {entries.Count} entries");
 
-        var operationId = a.GetOption("operation");
-        if (!string.IsNullOrWhiteSpace(operationId))
-        {
-            var single = DpDiag.DeletionManifest.RestoreOperation(date, operationId, dryRun);
-            foreach (var d in single.Details)
-                Console.WriteLine($"  {(AppSettings.Current.ScrubSensitivePathsInReports ? PrivacyRedactor.RedactPaths(d) : d)}");
-            return single.Unrecoverable > 0 ? 1 : 0;
-        }
-
+        // --list only reads, even when --operation is given too.
         if (a.HasFlag("list"))
         {
             var redact = AppSettings.Current.ScrubSensitivePathsInReports;
@@ -1644,6 +1641,14 @@ if ($app) {{
                     $"{FormatBytes(e.SizeBytes),10}  {path}{note}");
             }
             return 0;
+        }
+
+        if (operationId != null)
+        {
+            var single = DpDiag.DeletionManifest.RestoreOperation(date, operationId, dryRun);
+            foreach (var d in single.Details)
+                Console.WriteLine($"  {(AppSettings.Current.ScrubSensitivePathsInReports ? PrivacyRedactor.RedactPaths(d) : d)}");
+            return single.Unrecoverable > 0 ? 1 : 0;
         }
 
         var result = DpDiag.DeletionManifest.RestoreFromManifest(date, dryRun);
