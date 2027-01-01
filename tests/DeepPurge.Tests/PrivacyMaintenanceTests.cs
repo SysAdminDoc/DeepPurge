@@ -113,6 +113,45 @@ public class PrivacyMaintenanceTests
     }
 
     [Fact]
+    public void A_bundle_for_a_profile_with_a_space_keeps_no_name_machine_or_sid()
+    {
+        var identity = new RedactionIdentity(
+            new[] { (@"C:\Users\First Last", "%USERPROFILE%"), (@"C:\Users\First Last\AppData\Local", "%LOCALAPPDATA%") },
+            new[] { "admin2", "First Last" },
+            "DESK-7Q2X");
+        var text = string.Join("\n",
+            @"Deleted C:\Users\First Last\AppData\Local\Temp\a b.tmp",
+            @"Scanned C:\Users\First Last\Documents\notes.txt",
+            @"Other account: C:\Users\Jane Roe\Desktop\x.lnk",
+            "Signed in as First Last on DESK-7Q2X (desk-7q2x.contoso.local)",
+            "Owner S-1-5-21-1004336348-1177238915-682003330-1001 and S-1-12-1-3570128491-1234567890-1122334455-9876",
+            "Well-known S-1-5-18 stays");
+
+        var redacted = PrivacyRedactor.RedactPaths(text, identity);
+
+        Assert.DoesNotContain("First Last", redacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Jane Roe", redacted);
+        Assert.DoesNotContain("DESK-7Q2X", redacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("S-1-5-21-", redacted);
+        Assert.DoesNotContain("S-1-12-1-", redacted);
+        Assert.Contains(@"%LOCALAPPDATA%\Temp\a b.tmp", redacted);
+        Assert.Contains("S-1-5-18", redacted);
+
+        // The bundle's last pass runs the same scrub over every section it wrote.
+        var dir = CreateTempDir();
+        try
+        {
+            var machine = Environment.MachineName;
+            File.WriteAllText(Path.Combine(dir, "app-summary.txt"), $"Host {machine} S-1-5-21-1-2-3-500");
+            SupportBundleExporter.FinalRedactionPass(dir);
+            var written = File.ReadAllText(Path.Combine(dir, "app-summary.txt"));
+            Assert.DoesNotContain(machine, written, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("S-1-5-21-", written);
+        }
+        finally { TryDeleteDir(dir); }
+    }
+
+    [Fact]
     public void Scan_diagnostics_outside_the_log_window_are_deleted()
     {
         var dir = CreateTempDir();

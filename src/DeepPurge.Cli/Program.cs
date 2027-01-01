@@ -1646,7 +1646,8 @@ if ($app) {{
         Console.WriteLine("done.");
         Console.WriteLine($"Bundle: {result.OutputPath}");
         Console.WriteLine($"Sections: {result.SectionCount}, Size: {FormatBytes(result.ByteCount)}");
-        Console.WriteLine("All user-profile paths have been redacted.");
+        Console.WriteLine("Redacted: user profile, AppData, temp and DeepPurge data paths; local drive paths; " +
+                          "your account and user-folder names; the machine name; account SIDs (S-1-5-21-, S-1-12-1-).");
         return 0;
     }
 

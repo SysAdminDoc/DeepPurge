@@ -18,33 +18,93 @@ public sealed record PrivacyMaintenanceResult(
     public int FilesDeleted => LogFilesDeleted + DeletionManifestsDeleted + DiagnosticsFilesDeleted;
 }
 
+/// <summary>
+/// Who and where to scrub: the folders that get a placeholder, plus the
+/// account and machine names that get one wherever they appear.
+/// </summary>
+internal sealed record RedactionIdentity(
+    IReadOnlyList<(string Path, string Token)> Roots,
+    IReadOnlyList<string> UserNames,
+    string MachineName)
+{
+    /// <summary>
+    /// The real desktop user's folders first (DeepPurge often runs elevated
+    /// under another account), then the running account's, then DeepPurge's
+    /// own data folder.
+    /// </summary>
+    public static RedactionIdentity Current()
+    {
+        var realProfile = UserIdentity.RealProfilePath;
+        var roots = new List<(string, string)>
+        {
+            (DataPaths.Root, "%DEEPPURGE_DATA%"),
+            (UserIdentity.RealLocalAppData, "%LOCALAPPDATA%"),
+            (UserContext.Current.RoamingAppData, "%APPDATA%"),
+            (UserContext.Current.Temp, "%TEMP%"),
+            (realProfile, "%USERPROFILE%"),
+            (Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "%LOCALAPPDATA%"),
+            (Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "%APPDATA%"),
+            (Path.GetTempPath().TrimEnd('\\'), "%TEMP%"),
+            (Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "%USERPROFILE%"),
+        };
+        var names = new List<string> { Environment.UserName };
+        if (!string.IsNullOrEmpty(realProfile)) names.Add(Path.GetFileName(realProfile.TrimEnd('\\')));
+        return new RedactionIdentity(roots, names, Environment.MachineName);
+    }
+}
+
 public static class PrivacyRedactor
 {
+    // Stops at whitespace: anything past a space is redacted by the profile
+    // rule or the roots before this runs.
     private static readonly Regex DrivePathRegex = new(
         @"(?i)\b[A-Z]:\\(?:[^\s""'<>|]+\\?)*",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    public static string RedactPaths(string value)
+    // A profile folder name may hold spaces ("C:\Users\First Last\..."), so
+    // the segment after Users runs to the next backslash, quote or line end,
+    // and the rest of the path goes with it.
+    private static readonly Regex ProfileFolderRegex = new(
+        @"(?i)\b[A-Z]:\\Users\\[^\\""'<>|\r\n]+(?:\\[^\s""'<>|]*)*",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    // Domain and local account SIDs (S-1-5-21-...) and Entra ID ones (S-1-12-1-...).
+    private static readonly Regex AccountSidRegex = new(
+        @"(?i)\bS-1-(?:5-21|12-1)(?:-\d+)+",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    public static string RedactPaths(string value) => RedactPaths(value, RedactionIdentity.Current());
+
+    internal static string RedactPaths(string value, RedactionIdentity identity)
     {
         if (string.IsNullOrWhiteSpace(value)) return value;
 
         var result = value;
-        foreach (var (path, token) in SensitiveRoots())
+        foreach (var (path, token) in identity.Roots
+                     .Where(r => !string.IsNullOrWhiteSpace(r.Path) && r.Path.TrimEnd('\\').Length > 3)
+                     .OrderByDescending(r => r.Path.TrimEnd('\\').Length))
         {
-            if (string.IsNullOrWhiteSpace(path)) continue;
-            result = result.Replace(path, token, StringComparison.OrdinalIgnoreCase);
+            result = result.Replace(path.TrimEnd('\\'), token, StringComparison.OrdinalIgnoreCase);
         }
+
+        result = ProfileFolderRegex.Replace(result, "<local-path>");
+        result = AccountSidRegex.Replace(result, "<sid>");
+        result = ReplaceWord(result, identity.MachineName, "<machine>");
+        foreach (var name in identity.UserNames.Distinct(StringComparer.OrdinalIgnoreCase))
+            result = ReplaceWord(result, name, "<user>");
 
         return DrivePathRegex.Replace(result, "<local-path>");
     }
 
-    private static IEnumerable<(string Path, string Token)> SensitiveRoots()
+    /// <summary>
+    /// Replaces a name where it stands as its own word. Names shorter than
+    /// three characters are left alone; they'd match inside ordinary text.
+    /// </summary>
+    private static string ReplaceWord(string text, string? word, string token)
     {
-        yield return (Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "%USERPROFILE%");
-        yield return (UserIdentity.RealLocalAppData, "%LOCALAPPDATA%");
-        yield return (Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "%APPDATA%");
-        yield return (Path.GetTempPath().TrimEnd('\\'), "%TEMP%");
-        yield return (DataPaths.Root, "%DEEPPURGE_DATA%");
+        if (string.IsNullOrWhiteSpace(word) || word.Trim().Length < 3) return text;
+        return Regex.Replace(text, $@"(?<![\w-]){Regex.Escape(word.Trim())}(?![\w-])", token,
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 }
 

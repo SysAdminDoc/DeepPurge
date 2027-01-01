@@ -130,7 +130,7 @@ public static class SupportBundleExporter
             $"CLR:           {Environment.Version}",
             $"64-bit OS:     {Environment.Is64BitOperatingSystem}",
             $"64-bit proc:   {Environment.Is64BitProcess}",
-            $"Machine:       {Environment.MachineName}",
+            "Machine:       <machine> (name withheld)",
         };
 
         File.WriteAllLines(Path.Combine(dir, "app-summary.txt"), lines);
@@ -298,9 +298,13 @@ public static class SupportBundleExporter
         }
     }
 
-    private static void FinalRedactionPass(string dir)
+    /// <summary>
+    /// Last scrub over every section. A file that can't be read or rewritten
+    /// is dropped from the bundle rather than shipped as it is.
+    /// </summary>
+    internal static void FinalRedactionPass(string dir)
     {
-        foreach (var file in Directory.EnumerateFiles(dir))
+        foreach (var file in Directory.EnumerateFiles(dir).ToList())
         {
             try
             {
@@ -309,7 +313,11 @@ public static class SupportBundleExporter
                 if (redacted != content)
                     File.WriteAllText(file, redacted, System.Text.Encoding.UTF8);
             }
-            catch { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn($"SupportBundle: couldn't redact {Path.GetFileName(file)}, so it was left out: {ex.Message}");
+                File.Delete(file);
+            }
         }
     }
 
