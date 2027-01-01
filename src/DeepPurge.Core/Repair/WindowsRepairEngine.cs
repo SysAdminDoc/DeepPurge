@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ServiceProcess;
 using DeepPurge.Core.App;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Execution;
@@ -59,7 +61,7 @@ public class WindowsRepairEngine
                 log?.Report(line);
             });
             result.ExitCode = op == RepairOperation.RebuildFontCache
-                ? await RebuildFontCacheAsync(combined, ct).ConfigureAwait(false)
+                ? await RebuildFontCacheAsync(combined, FontCacheHost.Windows, ct).ConfigureAwait(false)
                 : await RebuildIconCacheAsync(combined, ct).ConfigureAwait(false);
             sw.Stop();
             result.Elapsed = sw.Elapsed;
@@ -117,48 +119,142 @@ public class WindowsRepairEngine
             ErrorLimitChars = 256 * 1024,
         };
 
-    private static async Task<int> RebuildFontCacheAsync(IProgress<string> log, CancellationToken ct)
+    /// <summary>
+    /// What the font cache repair needs from the machine, so a test can stand
+    /// in for the services. <c>StopService</c> returns null once the service
+    /// is stopped or isn't installed, otherwise why it's still running.
+    /// </summary>
+    internal sealed record FontCacheHost(
+        Func<string, CancellationToken, Task<string?>> StopService,
+        Func<string, CancellationToken, Task<string?>> StartService,
+        IReadOnlyList<string> CacheFolders)
+    {
+        internal static FontCacheHost Windows
+        {
+            get
+            {
+                var windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                return new FontCacheHost(
+                    StopWindowsServiceAsync,
+                    StartWindowsServiceAsync,
+                    new[]
+                    {
+                        Path.Combine(windir, "ServiceProfiles", "LocalService", "AppData", "Local"),
+                        Path.Combine(windir, "System32"),
+                    });
+            }
+        }
+    }
+
+    private static readonly string[] FontCacheServices = { "FontCache", "FontCache3.0.0.0" };
+
+    internal static async Task<int> RebuildFontCacheAsync(
+        IProgress<string> log,
+        FontCacheHost host,
+        CancellationToken ct)
     {
         log.Report("Stopping FontCache services...");
-        await RunShort(log, "net.exe", "stop FontCache", ct).ConfigureAwait(false);
-        await RunShort(log, "net.exe", "stop FontCache3.0.0.0", ct).ConfigureAwait(false);
-
-        var windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        var cachePaths = new[]
+        var stopFailures = new List<string>();
+        foreach (var service in FontCacheServices)
         {
-            Path.Combine(windir, "ServiceProfiles", "LocalService", "AppData", "Local"),
-            Path.Combine(windir, "System32"),
-        };
+            var failure = await host.StopService(service, ct).ConfigureAwait(false);
+            if (failure == null) continue;
+            stopFailures.Add(service);
+            log.Report($"[error] {service} didn't stop: {failure}");
+        }
 
+        var found = 0;
         var removed = 0;
-        foreach (var dir in cachePaths)
+        foreach (var dir in host.CacheFolders)
         {
             if (!Directory.Exists(dir)) continue;
             foreach (var file in Directory.EnumerateFiles(dir))
             {
                 ct.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(file);
-                if (name.StartsWith("FontCache", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("FNTCACHE.DAT", StringComparison.OrdinalIgnoreCase))
+                if (!name.StartsWith("FontCache", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Equals("FNTCACHE.DAT", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                found++;
+                if (HandleBoundFileOperations.DeleteFileWithinScope(file, dir, out var reason))
                 {
-                    try
-                    {
-                        if (!HandleBoundFileOperations.DeleteFileWithinScope(
-                                file,
-                                dir,
-                                out var reason))
-                            throw new IOException(reason);
-                        removed++;
-                        log.Report($"deleted {name}");
-                    }
-                    catch (Exception ex) { log.Report($"skip {name}: {ex.Message}"); }
+                    removed++;
+                    log.Report($"deleted {name}");
+                }
+                else
+                {
+                    log.Report($"skip {name}: {reason}");
                 }
             }
         }
 
-        log.Report($"Removed {removed} cache file(s). Restarting FontCache...");
-        await RunShort(log, "net.exe", "start FontCache", ct).ConfigureAwait(false);
-        return 0;
+        log.Report($"Removed {removed} of {found} cache file(s). Restarting FontCache...");
+        var startFailure = await host.StartService("FontCache", ct).ConfigureAwait(false);
+        if (startFailure != null)
+            log.Report($"[error] FontCache didn't start again: {startFailure}");
+
+        if (found > 0 && removed == 0)
+            log.Report($"[error] None of the {found} font cache file(s) could be removed, so the cache wasn't rebuilt.");
+        return stopFailures.Count > 0 || (found > 0 && removed == 0) || startFailure != null ? 1 : 0;
+    }
+
+    private static async Task<string?> StopWindowsServiceAsync(string name, CancellationToken ct)
+    {
+        try
+        {
+            using var service = new ServiceController(name);
+            if (!IsInstalled(service)) return null;
+            if (service.Status == ServiceControllerStatus.Stopped) return null;
+            if (service.Status != ServiceControllerStatus.StopPending) service.Stop();
+            await Task.Run(
+                () => service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30)),
+                ct).ConfigureAwait(false);
+            return null;
+        }
+        catch (System.ServiceProcess.TimeoutException)
+        {
+            return "it was still stopping after 30 seconds.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ex.InnerException?.Message ?? ex.Message;
+        }
+    }
+
+    private static async Task<string?> StartWindowsServiceAsync(string name, CancellationToken ct)
+    {
+        try
+        {
+            using var service = new ServiceController(name);
+            if (!IsInstalled(service) || service.Status == ServiceControllerStatus.Running) return null;
+            if (service.Status != ServiceControllerStatus.StartPending) service.Start();
+            await Task.Run(
+                () => service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(30)),
+                ct).ConfigureAwait(false);
+            return null;
+        }
+        catch (System.ServiceProcess.TimeoutException)
+        {
+            return "it was still starting after 30 seconds.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ex.InnerException?.Message ?? ex.Message;
+        }
+    }
+
+    /// <summary>A service that isn't installed throws on its first status read.</summary>
+    private static bool IsInstalled(ServiceController service)
+    {
+        try
+        {
+            _ = service.Status;
+            return true;
+        }
+        catch (InvalidOperationException ex) when (ex.InnerException is Win32Exception { NativeErrorCode: 1060 })
+        {
+            return false;
+        }
     }
 
     private static async Task<int> RebuildIconCacheAsync(IProgress<string> log, CancellationToken ct)

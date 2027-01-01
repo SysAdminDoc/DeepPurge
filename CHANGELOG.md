@@ -17,6 +17,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- Rebuild Font Cache reports a failure when a FontCache service won't stop or start again, or when none of the cache files could be removed, and the log says which. It used to report success every time.
 - `duplicates --dirs` reads files over 1 MB to the end before it calls two folders identical. Folders whose big files matched only in their first megabyte were reported as 100% matches, and the space they'd free was counted too.
 - Old protected CLI copies in `ProgramData\DeepPurge\ScheduledTasks` are deleted once no scheduled job runs them. Every release used to leave another 47 MB or so behind.
 - `deeppurgecli unregister-shell` removes the "Uninstall with DeepPurge" right-click entry again. It was always refused as a protected program file type verb and reported a failure.
