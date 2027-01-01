@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DeepPurge.Core.Diagnostics;
@@ -27,7 +28,7 @@ public record ChecksumVerifyResult(
         ChecksumVerifyStatus.Match => "MATCH",
         ChecksumVerifyStatus.Mismatch => "MISMATCH",
         ChecksumVerifyStatus.AssetNotFound => "SHA256SUMS.txt not found in release",
-        ChecksumVerifyStatus.ReleaseNotFound => "No release found",
+        ChecksumVerifyStatus.ReleaseNotFound => $"No {ReleaseTag} release found",
         ChecksumVerifyStatus.NetworkError => $"Network error: {ErrorDetail}",
         ChecksumVerifyStatus.FileNotFound => "Executable not found",
         _ => "Unknown",
@@ -36,10 +37,29 @@ public record ChecksumVerifyResult(
 
 public class ReleaseChecksumVerifier
 {
-    private static readonly HttpClient _http = CreateHttpClient();
+    private const long MaxResponseBytes = 4 * 1024 * 1024;
+    private static readonly HttpClient SharedHttp = CreateHttpClient();
+    private readonly HttpClient _http;
+
+    public ReleaseChecksumVerifier() : this(SharedHttp) { }
+
+    internal ReleaseChecksumVerifier(HttpClient http)
+    {
+        _http = http;
+    }
 
     public string Owner { get; set; } = "SysAdminDoc";
     public string Repo { get; set; } = "DeepPurge";
+
+    /// <summary>
+    /// The release whose SHA256SUMS.txt this copy is checked against: its own
+    /// version's release. Comparing with the newest release reports a false
+    /// mismatch for every older copy the day a new version ships.
+    /// </summary>
+    public string ReleaseTag { get; set; } = $"v{RunningVersion}";
+
+    internal static string RunningVersion =>
+        (typeof(ReleaseChecksumVerifier).Assembly.GetName().Version ?? new Version(0, 0, 0)).ToString(3);
 
     public async Task<ChecksumVerifyResult> VerifyAsync(
         string? exePath = null,
@@ -64,12 +84,17 @@ public class ReleaseChecksumVerifier
 
         try
         {
-            var url = $"https://api.github.com/repos/{Owner}/{Repo}/releases/latest";
-            var json = await _http.GetStringAsync(url, ct);
+            var url = $"https://api.github.com/repos/{Owner}/{Repo}/releases/tags/{Uri.EscapeDataString(ReleaseTag)}";
+            using var response = await _http.GetAsync(url, ct);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return new(ChecksumVerifyStatus.ReleaseNotFound, localHash, null, exeName, ReleaseTag,
+                    $"GitHub has no {ReleaseTag} release (a development or unreleased build?)");
+            response.EnsureSuccessStatusCode();
+            var json = await response.Content.ReadAsStringAsync(ct);
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
 
-            var tag = root.TryGetProperty("tag_name", out var t) ? (t.GetString() ?? "") : "";
+            var tag = root.TryGetProperty("tag_name", out var t) ? (t.GetString() ?? ReleaseTag) : ReleaseTag;
 
             string? checksumUrl = null;
             if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
@@ -132,7 +157,11 @@ public class ReleaseChecksumVerifier
 
     private static HttpClient CreateHttpClient()
     {
-        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        var http = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(10),
+            MaxResponseContentBufferSize = MaxResponseBytes,
+        };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("DeepPurge-ChecksumVerifier");
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return http;
