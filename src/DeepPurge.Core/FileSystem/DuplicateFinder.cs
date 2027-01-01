@@ -161,7 +161,7 @@ public class DuplicateFinder
             if (groupIndex % 25 == 0) progress?.Report($"Stage 2/3: {groupIndex}/{bySize.Count} groups...");
 
             long size = kv.Key;
-            var candidates = kv.Value;
+            var candidates = OneNamePerFile(kv.Value);
             if (candidates.Count < 2) continue;
 
             // Stage 2: head-hash.
@@ -580,6 +580,26 @@ public class DuplicateFinder
             reason = $"Duplicate candidate could not be revalidated: {ex.Message}";
             return false;
         }
+    }
+
+    /// <summary>
+    /// Hard links are one file under several names: deleting one name frees
+    /// nothing, so keep a single name per volume serial and file ID. Paths
+    /// whose identity can't be read stay in; the delete boundary revalidates
+    /// them anyway.
+    /// </summary>
+    internal static List<string> OneNamePerFile(List<string> paths)
+    {
+        var seen = new HashSet<FileObjectIdentity>();
+        var result = new List<string>(paths.Count);
+        foreach (var path in paths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+        {
+            if (HandleBoundFileOperations.TryReadFileIdentity(path, out var identity) &&
+                !seen.Add(identity))
+                continue;
+            result.Add(path);
+        }
+        return result;
     }
 
     // ═══════════════════════════════════════════════════════

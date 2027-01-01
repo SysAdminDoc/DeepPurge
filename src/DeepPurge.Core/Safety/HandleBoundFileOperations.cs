@@ -121,8 +121,23 @@ internal sealed class ValidatedFileTarget : IDisposable
             return false;
         }
 
-        if (!Revalidate(out reason) ||
-            !HandleBoundFileOperations.TryClearReadOnly(this, out reason))
+        if (!Revalidate(out reason))
+            return false;
+
+        // Every hard link names the same data, so overwriting one link wipes
+        // the file under all of its names (a "duplicate" that is really a
+        // link to the copy being kept, for one).
+        if (!HandleBoundFileOperations.TryReadLinkCount(Handle, out var links, out reason))
+            return false;
+        if (links > 1)
+        {
+            var others = links == 2 ? "the other link" : $"the other {links - 1} links";
+            reason = $"This file has {links} hard links, so overwriting it would also wipe {others}. " +
+                     "Secure delete was refused; a normal delete removes just this link.";
+            return false;
+        }
+
+        if (!HandleBoundFileOperations.TryClearReadOnly(this, out reason))
             return false;
 
         try
@@ -955,6 +970,50 @@ internal static class HandleBoundFileOperations
         sizeBytes = (long)(((ulong)info.FileSizeHigh << 32) | info.FileSizeLow);
         reason = "";
         return true;
+    }
+
+    internal static bool TryReadLinkCount(
+        SafeFileHandle handle,
+        out uint links,
+        out string reason)
+    {
+        if (!GetFileInformationByHandle(handle, out var info))
+        {
+            links = 0;
+            reason = new Win32Exception(Marshal.GetLastWin32Error()).Message;
+            return false;
+        }
+
+        links = info.NumberOfLinks;
+        reason = "";
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the volume serial and file ID of a file without following a
+    /// reparse point. Two paths with the same identity are hard links to one
+    /// file.
+    /// </summary>
+    internal static bool TryReadFileIdentity(string path, out FileObjectIdentity identity)
+    {
+        identity = default;
+        try
+        {
+            using var handle = CreateFileW(
+                path,
+                ReadAttributes,
+                FileShare.ReadWrite | FileShare.Delete,
+                IntPtr.Zero,
+                OpenExisting,
+                FileFlagOpenReparsePoint | FileFlagBackupSemantics,
+                IntPtr.Zero);
+            if (handle.IsInvalid) return false;
+            return TryReadMetadata(handle, out identity, out _, out _, out _);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     internal static bool TryGetFinalPath(
