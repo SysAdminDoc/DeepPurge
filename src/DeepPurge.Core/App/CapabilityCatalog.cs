@@ -54,7 +54,7 @@ public static class CapabilityCatalog
         new("EvidenceRemover", "Evidence Remover", "Evidence", "dgEvidence", "clean"),
         new("EmptyFolders", "Empty Folders", "EmptyFolders", "dgEmptyFolders", "clean"),
         new("DiskAnalyzer", "Disk Analyzer", "Disk", "panelDisk", "clean"),
-        new("OrphanMsiCleanup", "MSI/MSP orphan cleanup", "Junk", "dgJunk", "clean"),
+        new("OrphanMsiCleanup", "Orphaned MSI/MSP report", "Junk", "dgJunk", "clean"),
         new("DryRunPreview", "Dry-run / Preview mode", "Junk", "dgJunk", "clean"),
         new("SecureDelete", "Secure Delete", "Settings", "chkSecure", "clean", RequiresExpertMode: true),
         new("SkippedItemDetails", "Skipped-item details", "Junk", "dgJunk", "clean"),
