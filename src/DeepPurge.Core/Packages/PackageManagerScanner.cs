@@ -177,47 +177,56 @@ public static class PackageManagerScanner
     //  winget
     // ═══════════════════════════════════════════════════════
 
+    /// <summary>winget added <c>--output-locale</c> in v1.30.320.</summary>
+    internal static readonly Version OutputLocaleVersion = new(1, 30, 320);
+    private static Version? _wingetVersion;
+
+    /// <summary>
+    /// Lists winget packages. The table's headers are what the parser keys
+    /// on, so winget 1.30.320 and later are asked for en-US output; older
+    /// builds print in the Windows display language. Every way the command
+    /// can fail throws, so the scan reports "winget unavailable" instead of
+    /// an empty inventory.
+    /// </summary>
     public static List<WingetEntry> QueryWinget(CancellationToken ct = default)
     {
-        try
-        {
-            var jsonOutput = RunPackageManager("winget",
-                new[] { "list", "--disable-interactivity", "--accept-source-agreements", "--output", "json" }, ct);
-            if (!string.IsNullOrWhiteSpace(jsonOutput) && jsonOutput.TrimStart().StartsWith('['))
-                return ParseWingetJson(jsonOutput);
-        }
-        catch (Exception ex) { Log.Warn($"Winget JSON query failed: {ex.Message}"); }
-
-        try
-        {
-            var tableOutput = RunPackageManager("winget",
-                new[] { "list", "--disable-interactivity", "--accept-source-agreements" }, ct);
-            if (!string.IsNullOrWhiteSpace(tableOutput)) return ParseWingetTable(tableOutput);
-        }
-        catch (Exception ex) { Log.Warn($"Winget table query failed: {ex.Message}"); }
-        return new();
+        var version = _wingetVersion ??= ParseWingetVersion(
+            RunPackageManagerDetailed("winget", new[] { "--version" }, ct, timeoutMs: 5_000).Output);
+        var result = RunPackageManagerDetailed("winget", WingetListArguments(version), ct, ProcessTimeoutMs);
+        ct.ThrowIfCancellationRequested();
+        return InterpretWingetList(result);
     }
 
-    internal static List<WingetEntry> ParseWingetJson(string json)
+    internal static IReadOnlyList<string> WingetListArguments(Version? wingetVersion)
     {
-        var entries = new List<WingetEntry>();
-        try
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            foreach (var item in doc.RootElement.EnumerateArray())
-            {
-                var name = item.TryGetProperty("Name", out var n) ? n.GetString() ?? "" : "";
-                var id = item.TryGetProperty("Id", out var i) ? i.GetString() ?? "" : "";
-                var version = item.TryGetProperty("InstalledVersion", out var v)
-                    ? v.GetString() ?? ""
-                    : item.TryGetProperty("Version", out var v2) ? v2.GetString() ?? "" : "";
-                var available = item.TryGetProperty("AvailableVersion", out var a) ? a.GetString() ?? "" : "";
-                var source = item.TryGetProperty("Source", out var s) ? s.GetString() ?? "" : "";
-                if (name.Length > 0 && id.Length > 0)
-                    entries.Add(new WingetEntry(id, name, version, available, source));
-            }
-        }
-        catch (Exception ex) { Log.Warn($"Winget JSON parse failed: {ex.Message}"); }
+        var args = new List<string> { "list", "--disable-interactivity", "--accept-source-agreements" };
+        if (wingetVersion is not null && wingetVersion >= OutputLocaleVersion)
+            args.AddRange(new[] { "--output-locale", "en-US" });
+        return args;
+    }
+
+    /// <summary>"v1.30.320" (winget --version) as a Version; null when unreadable.</summary>
+    internal static Version? ParseWingetVersion(string? output)
+    {
+        var text = FirstLine(output ?? "").Trim().TrimStart('v', 'V');
+        var dash = text.IndexOf('-');
+        if (dash > 0) text = text[..dash];
+        return Version.TryParse(text, out var version) ? version : null;
+    }
+
+    internal static List<WingetEntry> InterpretWingetList(ProcessProbeResult result)
+    {
+        if (!result.Started)
+            throw new InvalidOperationException($"winget didn't start: {result.Error}");
+        if (result.TimedOut)
+            throw new TimeoutException("winget unavailable: the package list timed out. Try again.");
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException(
+                $"winget unavailable (exit 0x{unchecked((uint)result.ExitCode):X8}). Try again. {FirstLine(result.OutputAndError)}".TrimEnd());
+        if (string.IsNullOrWhiteSpace(result.Output))
+            throw new InvalidOperationException("winget unavailable: it printed no package list. Try again.");        if (!TryParseWingetTable(result.Output, out var entries))
+            throw new InvalidOperationException(
+                "winget output not parseable: its table headers aren't in English. Update App Installer to winget 1.30.320 or later.");
         return entries;
     }
 
@@ -225,35 +234,42 @@ public static class PackageManagerScanner
     /// Parses winget's tabular <c>list</c> output by column width. Header row
     /// defines column starts; we slice each data row at those positions.
     ///
-    /// Winget is deliberately "human-readable first"; there is no JSON
-    /// output for <c>list</c> as of Jan 2026, so we have to cope with the
-    /// fixed-width table. Anchor columns: Name, Id, Version, Available, Source.
+    /// Winget's <c>list</c> has no JSON output in any stable release, so we
+    /// cope with the fixed-width table. Anchor columns: Name, Id, Version,
+    /// Available, Source.
     /// </summary>
     internal static List<WingetEntry> ParseWingetTable(string output)
+        => TryParseWingetTable(output, out var entries) ? entries : new List<WingetEntry>();
+
+    /// <summary>False when no English header row was found.</summary>
+    internal static bool TryParseWingetTable(string output, out List<WingetEntry> entries)
     {
-        var entries = new List<WingetEntry>();
+        entries = new List<WingetEntry>();
         var lines = output.Split('\n', StringSplitOptions.None);
 
         int headerIndex = -1;
         for (int i = 0; i < lines.Length; i++)
         {
-            var trimmed = lines[i].TrimStart();
+            // winget's progress spinner shares the first line, ending in a CR.
+            var trimmed = lines[i][(lines[i].TrimEnd('\r').LastIndexOf('\r') + 1)..].TrimStart();
             if (trimmed.StartsWith("Name", StringComparison.Ordinal) &&
-                trimmed.Contains("Id", StringComparison.Ordinal) &&
-                trimmed.Contains("Version", StringComparison.Ordinal))
+                trimmed.Contains(" Id", StringComparison.Ordinal) &&
+                trimmed.Contains(" Version", StringComparison.Ordinal))
             {
                 headerIndex = i;
+                lines[i] = trimmed;
                 break;
             }
         }
-        if (headerIndex < 0 || headerIndex + 2 >= lines.Length) return entries;
+        if (headerIndex < 0) return false;
+        if (headerIndex + 2 >= lines.Length) return true;
 
         var header = lines[headerIndex];
         int idxId = header.IndexOf(" Id", StringComparison.Ordinal);
         int idxVersion = header.IndexOf(" Version", StringComparison.Ordinal);
         int idxAvailable = header.IndexOf(" Available", StringComparison.Ordinal);
         int idxSource = header.IndexOf(" Source", StringComparison.Ordinal);
-        if (idxId < 0 || idxVersion < 0) return entries;
+        if (idxId < 0 || idxVersion < 0) return false;
 
         // +1 so we skip the leading space we matched on.
         idxId++;
@@ -288,7 +304,7 @@ public static class PackageManagerScanner
 
             entries.Add(new WingetEntry(id, name, version, available, source));
         }
-        return entries;
+        return true;
     }
 
     // ═══════════════════════════════════════════════════════
@@ -417,26 +433,18 @@ public static class PackageManagerScanner
                 "Install Microsoft App Installer for the desktop user, then verify its winget App Execution Alias is enabled.");
 
         var versionText = FirstLine(version.OutputAndError);
-        var json = RunPackageManagerDetailed("winget",
-            new[] { "list", "--disable-interactivity", "--accept-source-agreements", "--output", "json" }, ct, timeoutMs: 10_000);
-        if (!string.IsNullOrWhiteSpace(json.Output) && json.Output.TrimStart().StartsWith('['))
+        var listArgs = WingetListArguments(ParseWingetVersion(version.Output));
+        var table = RunPackageManagerDetailed("winget", listArgs, ct, timeoutMs: 10_000);
+        try
         {
-            var entries = ParseWingetJson(json.Output);
-            return new("winget", SelfTestStatus.Ok, $"{entries.Count} package(s) via JSON list; {location.ExecutionContext}", versionText, location.ExecutablePath, entries.Count, "JSON list parsed");
+            var entries = InterpretWingetList(table);
+            return new("winget", SelfTestStatus.Ok, $"{entries.Count} package(s) via table list; {location.ExecutionContext}", versionText, location.ExecutablePath, entries.Count, "table list parsed");
         }
-
-        var table = RunPackageManagerDetailed("winget",
-            new[] { "list", "--disable-interactivity", "--accept-source-agreements" }, ct, timeoutMs: 10_000);
-        if (!string.IsNullOrWhiteSpace(table.Output))
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)
         {
-            var entries = ParseWingetTable(table.Output);
-            if (entries.Count > 0 || table.Output.Contains("Name", StringComparison.OrdinalIgnoreCase))
-                return new("winget", SelfTestStatus.Ok, $"{entries.Count} package(s) via table list; {location.ExecutionContext}", versionText, location.ExecutablePath, entries.Count, "table list parsed");
+            return new("winget", SelfTestStatus.Warn, $"Installed, but the package list failed: {ex.Message}; {location.ExecutionContext}", versionText, location.ExecutablePath, 0, Shorten(table.OutputAndError),
+                $"Run `winget source update`, then retry `winget {string.Join(' ', listArgs)}`.");
         }
-
-        var detail = Shorten(json.OutputAndError.Length > 0 ? json.OutputAndError : table.OutputAndError);
-        return new("winget", SelfTestStatus.Warn, $"Installed, but list output could not be parsed; {location.ExecutionContext}", versionText, location.ExecutablePath, 0, detail,
-            "Run `winget source update`, then retry `winget list --disable-interactivity --accept-source-agreements`.");
     }
 
     private static PackageSourceHealth CheckScoopHealth(CancellationToken ct)
@@ -713,7 +721,7 @@ public static class PackageManagerScanner
         }
     }
 
-    private sealed record ProcessProbeResult(
+    internal sealed record ProcessProbeResult(
         bool Started,
         int ExitCode,
         string Output,

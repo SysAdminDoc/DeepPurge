@@ -30,18 +30,51 @@ public class PackageManagerScannerTests
     [Fact]
     public void Package_source_parsers_tolerate_bad_output()
     {
-        var parseJson = typeof(PackageManagerScanner).GetMethod(
-            "ParseWingetJson",
-            BindingFlags.NonPublic | BindingFlags.Static)!;
-        var parseTable = typeof(PackageManagerScanner).GetMethod(
-            "ParseWingetTable",
-            BindingFlags.NonPublic | BindingFlags.Static)!;
+        Assert.Empty(PackageManagerScanner.ParseWingetTable("not a winget table"));
+        Assert.False(PackageManagerScanner.TryParseWingetTable("not a winget table", out _));
+    }
 
-        var jsonEntries = (List<WingetEntry>)parseJson.Invoke(null, new object[] { "{not-json" })!;
-        var tableEntries = (List<WingetEntry>)parseTable.Invoke(null, new object[] { "not a winget table" })!;
+    // Shaped like `winget list --output-locale en-US` redirected to a file
+    // (v1.30.320): fixed-width columns, a dash rule, CRLF line ends.
+    private const string RecordedWingetList =
+        "Name                Id                       Version     Available   Source\r\n" +
+        "---------------------------------------------------------------------------\r\n" +
+        "7-Zip 26.07 (x64)   7zip.7zip                26.07                   winget\r\n" +
+        "Contoso Widget      Contoso.Widget           2.4.0       2.5.1       winget\r\n" +
+        "Local Tool          ARP\\Machine\\X64\\LocalT…  1.0\r\n";
 
-        Assert.Empty(jsonEntries);
-        Assert.Empty(tableEntries);
+    [Fact]
+    public void Recorded_en_US_winget_list_parses_and_failures_say_winget_is_unavailable()
+    {
+        var entries = PackageManagerScanner.InterpretWingetList(
+            new PackageManagerScanner.ProcessProbeResult(true, 0, RecordedWingetList, "", false));
+        Assert.Equal(new[] { "7zip.7zip", "Contoso.Widget", "ARP\\Machine\\X64\\LocalT…" }, entries.Select(e => e.Id));
+        Assert.Equal("2.5.1", entries[1].Available);
+        Assert.Equal("winget", entries[1].Source);
+
+        var localized = "Name                ID                       Version     Verfügbar   Quelle\r\n" +
+                        "---------------------------------------------------------------------------\r\n" +
+                        "7-Zip 26.07 (x64)   7zip.7zip                26.07                   winget\r\n";
+        var notParseable = Assert.Throws<InvalidOperationException>(() => PackageManagerScanner.InterpretWingetList(
+            new PackageManagerScanner.ProcessProbeResult(true, 0, localized, "", false)));
+        Assert.Contains("not parseable", notParseable.Message);
+
+        var busy = Assert.Throws<InvalidOperationException>(() => PackageManagerScanner.InterpretWingetList(
+            new PackageManagerScanner.ProcessProbeResult(true, unchecked((int)0x8A150001), "", "", false)));
+        Assert.Contains("0x8A150001", busy.Message);
+        Assert.Throws<InvalidOperationException>(() => PackageManagerScanner.InterpretWingetList(
+            new PackageManagerScanner.ProcessProbeResult(true, 0, "  \r\n", "", false)));    }
+
+    [Theory]
+    [InlineData("v1.30.320", true)]
+    [InlineData("v1.31.12-preview", true)]
+    [InlineData("v1.29.380", false)]
+    [InlineData("garbage", false)]
+    public void Only_winget_1_30_320_and_later_get_the_output_locale(string versionOutput, bool expectLocale)
+    {
+        var args = PackageManagerScanner.WingetListArguments(PackageManagerScanner.ParseWingetVersion(versionOutput));
+        Assert.Equal(expectLocale, args.Contains("--output-locale"));
+        Assert.DoesNotContain("json", args);
     }
 
     [Fact]
