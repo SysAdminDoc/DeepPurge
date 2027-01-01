@@ -340,14 +340,7 @@ public static class FirewallRuleScanner
         Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
 
     private static ExternalProcessCommand PowerShellCommand(string script, TimeSpan timeout)
-        => new("powershell.exe")
-        {
-            Arguments = new[] { "-NoProfile", "-Command", script },
-            Timeout = timeout,
-            OutputLimitChars = 512 * 1024,
-            ErrorLimitChars = 64 * 1024,
-            RedactAbsolutePaths = true,
-        };
+        => PowerShellScript.Command(script, timeout) with { RedactAbsolutePaths = true };
 
     private static string GetStr(JsonElement el, string prop)
     {

@@ -155,13 +155,7 @@ public static class WindowsAppManager
     }
 
     private static ExternalProcessCommand PowerShellCommand(string script, TimeSpan timeout)
-        => new("powershell.exe")
-        {
-            Arguments = new[] { "-NoProfile", "-Command", script },
-            Timeout = timeout,
-            OutputLimitChars = 512 * 1024,
-            ErrorLimitChars = 64 * 1024,
-        };
+        => PowerShellScript.Command(script, timeout);
 
     private static long ComputeInstallSize(string installLoc)
     {
