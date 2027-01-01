@@ -12,9 +12,10 @@ public sealed record PrivacyMaintenanceResult(
     int FilesScrubbed,
     long BytesDeleted,
     bool DryRun,
-    List<string> Details)
+    List<string> Details,
+    int DiagnosticsFilesDeleted = 0)
 {
-    public int FilesDeleted => LogFilesDeleted + DeletionManifestsDeleted;
+    public int FilesDeleted => LogFilesDeleted + DeletionManifestsDeleted + DiagnosticsFilesDeleted;
 }
 
 public static class PrivacyRedactor
@@ -49,6 +50,35 @@ public static class PrivacyRedactor
 
 public static class PrivacyMaintenance
 {
+    /// <summary>
+    /// The unattended pass run at GUI start and after a scheduled clean.
+    /// Skipped when the settings file couldn't be read, since the defaults
+    /// standing in for it may keep less than the user asked to keep. Never
+    /// throws; a failure is logged and the caller carries on.
+    /// </summary>
+    public static PrivacyMaintenanceResult? ApplyAutomatic(string trigger)
+    {
+        if (AppSettings.IsUnreadable)
+        {
+            Log.Warn($"Automatic retention skipped ({trigger}): the settings file couldn't be read.");
+            return null;
+        }
+
+        try
+        {
+            var result = Apply(AppSettings.Current);
+            if (result.FilesDeleted > 0 || result.ActivityEntriesDeleted > 0)
+                Log.Info($"Automatic retention ({trigger}): removed {result.FilesDeleted} file(s) and " +
+                         $"{result.ActivityEntriesDeleted} activity entr{(result.ActivityEntriesDeleted == 1 ? "y" : "ies")}.");
+            return result;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Automatic retention failed ({trigger}): {ex.Message}");
+            return null;
+        }
+    }
+
     public static PrivacyMaintenanceResult Apply(
         AppSettings settings,
         bool dryRun = false,
@@ -62,13 +92,16 @@ public static class PrivacyMaintenance
         int logFilesDeleted = 0;
         int activityEntriesDeleted = 0;
         int deletionManifestsDeleted = 0;
+        int diagnosticsFilesDeleted = 0;
         int filesScrubbed = 0;
 
         Directory.CreateDirectory(dir);
 
         PruneLogFiles(settings.RetentionDaysLogs, dir, now, dryRun, details, ref logFilesDeleted, ref bytesDeleted);
         PruneActivityEntries(settings.RetentionDaysActivity, dir, now, dryRun, details, ref activityEntriesDeleted);
-        PruneDeletionManifests(settings.RetentionDaysDeletionManifests, dir, now, dryRun, details, ref deletionManifestsDeleted, ref bytesDeleted);
+        PruneDatedFiles(settings.RetentionDaysDeletionManifests, dir, "deletions-", "deletion manifest", now, dryRun, details, ref deletionManifestsDeleted, ref bytesDeleted);
+        // Scan diagnostics are log data, so they follow the log retention.
+        PruneDatedFiles(settings.RetentionDaysLogs, dir, "scan-diagnostics-", "scan diagnostics file", now, dryRun, details, ref diagnosticsFilesDeleted, ref bytesDeleted);
 
         if (settings.ScrubSensitivePathsInReports)
         {
@@ -83,7 +116,8 @@ public static class PrivacyMaintenance
             filesScrubbed,
             bytesDeleted,
             dryRun,
-            details);
+            details,
+            diagnosticsFilesDeleted);
     }
 
     private static void PruneLogFiles(
@@ -149,9 +183,16 @@ public static class PrivacyMaintenance
         }
     }
 
-    private static void PruneDeletionManifests(
+    /// <summary>
+    /// Deletes <c>{prefix}yyyy-MM-dd.jsonl</c> files dated before the
+    /// retention window. The date comes from the name, parsed exactly, so a
+    /// file whose name doesn't carry one is kept.
+    /// </summary>
+    private static void PruneDatedFiles(
         int retentionDays,
         string dir,
+        string prefix,
+        string label,
         DateTime now,
         bool dryRun,
         List<string> details,
@@ -161,16 +202,17 @@ public static class PrivacyMaintenance
         if (retentionDays <= 0) return;
         var cutoff = now.AddDays(-retentionDays).Date;
 
-        foreach (var file in Directory.EnumerateFiles(dir, "deletions-*.jsonl"))
+        foreach (var file in Directory.EnumerateFiles(dir, prefix + "*.jsonl"))
         {
-            var name = Path.GetFileNameWithoutExtension(file).Replace("deletions-", "");
-            if (!DateTime.TryParse(name, out var date)) continue;
+            var name = Path.GetFileNameWithoutExtension(file)[prefix.Length..];
+            if (!DateTime.TryParseExact(name, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var date)) continue;
             if (date.Date >= cutoff) continue;
 
             var info = new FileInfo(file);
             deleted++;
             bytesDeleted += info.Length;
-            details.Add($"{(dryRun ? "Would delete" : "Deleted")} deletion manifest: {info.Name}");
+            details.Add($"{(dryRun ? "Would delete" : "Deleted")} {label}: {info.Name}");
             if (!dryRun) TryDelete(file);
         }
     }

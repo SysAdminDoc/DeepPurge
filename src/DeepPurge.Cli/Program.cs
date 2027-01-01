@@ -440,6 +440,9 @@ public static class Program
                 $"{categories.Count} categories" + (skippedTotal > 0 ? $"; {skippedTotal} skipped" : ""),
                 total,
                 categories.Count);
+        // Scheduled jobs run this command, so retention keeps up without the GUI.
+        if (!dryRun)
+            DeepPurge.Core.Diagnostics.PrivacyMaintenance.ApplyAutomatic("after clean");
         return results.Any(r => r.ItemsFailed > 0) ? 1 : 0;
     }
 

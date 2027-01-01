@@ -168,6 +168,9 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Retention runs on its own thread; it logs its own failures.
+        _ = Task.Run(() => DeepPurge.Core.Diagnostics.PrivacyMaintenance.ApplyAutomatic("app start"));
+
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));

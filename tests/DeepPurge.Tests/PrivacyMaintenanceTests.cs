@@ -112,6 +112,33 @@ public class PrivacyMaintenanceTests
         Assert.Contains("<local-path>", redacted);
     }
 
+    [Fact]
+    public void Scan_diagnostics_outside_the_log_window_are_deleted()
+    {
+        var dir = CreateTempDir();
+        var now = new DateTime(2026, 6, 29, 12, 0, 0, DateTimeKind.Utc);
+        try
+        {
+            var expired = Path.Combine(dir, "scan-diagnostics-2026-06-01.jsonl");
+            var edge = Path.Combine(dir, "scan-diagnostics-2026-06-22.jsonl");
+            var today = Path.Combine(dir, "scan-diagnostics-2026-06-29.jsonl");
+            var undated = Path.Combine(dir, "scan-diagnostics-latest.jsonl");
+            foreach (var file in new[] { expired, edge, today, undated }) File.WriteAllText(file, "{}");
+
+            var result = PrivacyMaintenance.Apply(
+                new AppSettings { RetentionDaysLogs = 7, RetentionDaysActivity = 0, RetentionDaysDeletionManifests = 0 },
+                logsDirectory: dir,
+                nowUtc: now);
+
+            Assert.Equal(1, result.DiagnosticsFilesDeleted);
+            Assert.False(File.Exists(expired));
+            Assert.True(File.Exists(edge));
+            Assert.True(File.Exists(today));
+            Assert.True(File.Exists(undated));
+        }
+        finally { TryDeleteDir(dir); }
+    }
+
     private static string CreateTempDir()
     {
         var dir = Path.Combine(Path.GetTempPath(), "DeepPurgePrivacyTests", Guid.NewGuid().ToString("N"));
