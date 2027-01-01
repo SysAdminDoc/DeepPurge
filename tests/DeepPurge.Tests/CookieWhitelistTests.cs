@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using DeepPurge.Core.Privacy;
+using DeepPurge.Core.Safety;
 using Xunit;
 
 namespace DeepPurge.Tests;
@@ -143,6 +144,44 @@ public class CookieWhitelistTests
         {
             SqliteConnection.ClearAllPools();
             try { Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(root)))!, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void The_whitelist_leaves_a_cookie_database_newer_than_the_age_limit_alone()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"DeepPurgeCookieAge-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var db = Path.Combine(dir, "Cookies");
+            var created = CreateChromiumCookieDb(new[] { ("github.com", "keep"), ("example.com", "drop") });
+            SqliteConnection.ClearAllPools();
+            File.Move(created, db);
+            var category = new TraceCategory
+            {
+                Name = "Browser Cookies",
+                Items = { new TraceItem { Path = db, SizeBytes = new FileInfo(db).Length } },
+            };
+
+            var summary = EvidenceRemover.CleanTracesSafe(
+                new[] { category },
+                new DeleteOptions(MinAgeDays: 30),
+                progress: null,
+                TestContext.Current.CancellationToken,
+                RegistryBackupStore.Production,
+                cookieWhitelist: new[] { "github.com" });
+
+            Assert.Contains("Too recent", Assert.Single(summary.SkippedReasons));
+            using var conn = new SqliteConnection($"Data Source={db};Mode=ReadOnly;Pooling=False");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(*) FROM cookies";
+            Assert.Equal(2L, (long)cmd.ExecuteScalar()!);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
         }
     }
 

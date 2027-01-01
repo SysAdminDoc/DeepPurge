@@ -95,8 +95,10 @@ public static class EvidenceRemover
         DeleteOptions options,
         IProgress<DeleteProgress>? progress,
         CancellationToken ct,
-        RegistryBackupStore registryBackups)
+        RegistryBackupStore registryBackups,
+        IReadOnlyList<string>? cookieWhitelist = null)
     {
+        cookieWhitelist ??= AppSettings.Current.CookieWhitelist;
         var all = categories
             .Where(c => c.IsSelected)
             .SelectMany(c => c.Items.Select(i => (cat: c, item: i)))
@@ -139,16 +141,53 @@ public static class EvidenceRemover
                 break;
             }
 
-            if (!item.IsCommand && !string.IsNullOrEmpty(item.Path) &&
-                IsCookiePath(item.Path) && AppSettings.Current.CookieWhitelist.Count > 0)
+            if (options.MinAgeDays > 0 && !item.IsCommand && !item.IsRegistryKey && !string.IsNullOrEmpty(item.Path))
             {
+                try
+                {
+                    var cutoff = DateTime.UtcNow.AddDays(-options.MinAgeDays);
+                    if (File.GetLastWriteTimeUtc(item.Path) > cutoff)
+                    {
+                        Skip("Too recent");
+                        continue;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Skip($"MinAge check failed: {ex.Message}");
+                    continue;
+                }
+            }
+
+            if (!item.IsCommand && item.IsDirectory && Directory.Exists(item.Path) &&
+                Safety.SafetyGuard.IsReparsePoint(item.Path))
+            {
+                Skip("Reparse point");
+                continue;
+            }
+
+            if (!item.IsCommand && !string.IsNullOrEmpty(item.Path) &&
+                IsCookiePath(item.Path) && cookieWhitelist.Count > 0)
+            {
+                if (!Safety.SafetyGuard.IsPathSafeToDelete(item.Path))
+                {
+                    Skip("The path is protected or excluded");
+                    continue;
+                }
+
+                if (Safety.SafetyGuard.IsReparsePoint(item.Path))
+                {
+                    Skip("Reparse point");
+                    continue;
+                }
+
                 if (IsCookieCompanion(item.Path))
                 {
                     Skip("Kept with its cookie database, which the whitelist cleans row by row");
                     continue;
                 }
 
-                var cookieResult = CleanCookieDatabase(item.Path, AppSettings.Current.CookieWhitelist, options.DryRun);
+                var cookieResult = CleanCookieDatabase(item.Path, cookieWhitelist, options.DryRun);
                 if (cookieResult.Skipped)
                 {
                     Skip(cookieResult.SkipReason ?? "Cookie whitelist");
@@ -190,31 +229,6 @@ public static class EvidenceRemover
                         $"{item.Path} ({cookieResult.PreservedCookies} kept, {cookieResult.DeletedCookies} removed)",
                         Skipped: cookieResult.DeletedCookies == 0));
                 }
-                continue;
-            }
-
-            if (options.MinAgeDays > 0 && !item.IsCommand && !item.IsRegistryKey && !string.IsNullOrEmpty(item.Path))
-            {
-                try
-                {
-                    var cutoff = DateTime.UtcNow.AddDays(-options.MinAgeDays);
-                    if (File.GetLastWriteTimeUtc(item.Path) > cutoff)
-                    {
-                        Skip("Too recent");
-                        continue;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Skip($"MinAge check failed: {ex.Message}");
-                    continue;
-                }
-            }
-
-            if (!item.IsCommand && item.IsDirectory && Directory.Exists(item.Path) &&
-                Safety.SafetyGuard.IsReparsePoint(item.Path))
-            {
-                Skip("Reparse point");
                 continue;
             }
 
