@@ -67,6 +67,7 @@ public sealed class DeletionExecutor
             bool deleted;
             DeletionOutcomeKind outcome;
             bool recoverable;
+            string? note = null;
 
             if (options.SecureDelete)
             {
@@ -84,13 +85,17 @@ public sealed class DeletionExecutor
             }
             else if (options.UseRecycleBin)
             {
-                deleted = SafetyGuard.SafeMoveToRecycleBin(
+                var recycle = SafetyGuard.SafeMoveToRecycleBin(
                     request.Path,
                     request.IsDirectory,
                     request.Operation,
                     out reason);
-                outcome = DeletionOutcomeKind.Recycled;
-                recoverable = true;
+                deleted = recycle != RecycleOutcome.Failed;
+                outcome = recycle == RecycleOutcome.DeletedPermanently
+                    ? DeletionOutcomeKind.PermanentlyDeleted
+                    : DeletionOutcomeKind.Recycled;
+                recoverable = recycle == RecycleOutcome.Recycled;
+                if (deleted && !string.IsNullOrWhiteSpace(reason)) note = reason;
             }
             else
             {
@@ -123,7 +128,7 @@ public sealed class DeletionExecutor
                 outcome,
                 size,
                 request.Operation,
-                null,
+                note,
                 recoverable);
         }
         catch (OperationCanceledException)

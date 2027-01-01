@@ -101,6 +101,110 @@ public sealed class DeletionExecutorTests
         Assert.False(queued.IsPreview);
     }
 
+    [Fact]
+    public void Cancelled_recycle_leaves_the_file_and_never_deletes_another_way()
+    {
+        var root = CreateTempDirectory();
+        var file = Path.Combine(root, "cancelled.txt");
+        var manifest = Path.Combine(root, "manifest.jsonl");
+        File.WriteAllText(file, "cancelled");
+        var engine = new FakeRecycleEngine(_ => new RecycleEngineReport(
+            PerformResult: unchecked((int)0x80270000), Aborted: true, RefusedPermanentDelete: false,
+            PostDeleteSeen: false, DeleteResult: 0, NewItemMissing: false));
+
+        try
+        {
+            using var scope = DeletionManifest.UseManifestPathForTests(manifest);
+            using var fake = RecycleBinOperation.UseEngineForTests(engine);
+            var result = new DeletionExecutor().Execute(
+                new DeletionRequest(file, Operation: "test-recycle"),
+                new DeleteOptions(UseRecycleBin: true));
+
+            Assert.Equal(DeletionOutcomeKind.Failed, result.Outcome);
+            Assert.Equal(1, engine.Calls);
+            Assert.True(File.Exists(file));
+            Assert.False(File.Exists(manifest));
+        }
+        finally
+        {
+            TryDeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public void Shell_delete_that_leaves_no_recycle_bin_item_is_recorded_as_permanent()
+    {
+        var root = CreateTempDirectory();
+        var file = Path.Combine(root, "nuked.txt");
+        var manifest = Path.Combine(root, "manifest.jsonl");
+        File.WriteAllText(file, "nuked");
+        var engine = new FakeRecycleEngine(path =>
+        {
+            File.Delete(path);
+            return new RecycleEngineReport(
+                PerformResult: 0, Aborted: false, RefusedPermanentDelete: false,
+                PostDeleteSeen: true, DeleteResult: 0, NewItemMissing: true);
+        });
+
+        try
+        {
+            using var scope = DeletionManifest.UseManifestPathForTests(manifest);
+            using var fake = RecycleBinOperation.UseEngineForTests(engine);
+            var result = new DeletionExecutor().Execute(
+                new DeletionRequest(file, Operation: "test-recycle"),
+                new DeleteOptions(UseRecycleBin: true));
+
+            Assert.Equal(DeletionOutcomeKind.PermanentlyDeleted, result.Outcome);
+            Assert.True(result.IsConfirmed);
+            Assert.False(result.Recoverable);
+            var entry = Assert.Single(DeletionManifest.LoadManifest(DateTime.UtcNow));
+            Assert.Equal("PermanentlyDeleted", entry.Outcome);
+            Assert.False(entry.Recoverable);
+        }
+        finally
+        {
+            TryDeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public void Shell_success_codes_with_a_recycle_bin_item_count_as_recycled()
+    {
+        // A real recycle on Windows 11 reports 0x00270008
+        // (COPYENGINE_S_DONT_PROCESS_CHILDREN) to PostDeleteItem, not S_OK.
+        var report = new RecycleEngineReport(
+            PerformResult: 0, Aborted: false, RefusedPermanentDelete: false,
+            PostDeleteSeen: true, DeleteResult: 0x00270008, NewItemMissing: false);
+
+        var outcome = RecycleBinOperation.Classify(report, targetStillExists: false, () => false, out _);
+
+        Assert.Equal(RecycleOutcome.Recycled, outcome);
+    }
+
+    [Fact]
+    public void Locations_the_recycle_bin_cannot_take_are_refused()
+    {
+        Func<bool, string, string, int?> none = (_, _, _) => null;
+        Func<bool, string, string, int?> oneGigBin = (_, _, name) => name == "MaxCapacity" ? 1024 : 0;
+
+        Assert.False(RecycleBinCapacity.CanRecycle(@"\\server\share\a.txt", 10, _ => DriveType.Fixed, _ => null, none, out _));
+        Assert.False(RecycleBinCapacity.CanRecycle(@"E:\a.txt", 10, _ => DriveType.Removable, _ => null, none, out _));
+        Assert.False(RecycleBinCapacity.CanRecycle(@"D:\big.iso", 3L << 30, _ => DriveType.Fixed, _ => "{v}", oneGigBin, out var reason));
+        Assert.Contains("larger", reason);
+        Assert.True(RecycleBinCapacity.CanRecycle(@"D:\small.txt", 10, _ => DriveType.Fixed, _ => "{v}", oneGigBin, out _));
+    }
+
+    private sealed class FakeRecycleEngine(Func<string, RecycleEngineReport> run) : IRecycleEngine
+    {
+        public int Calls { get; private set; }
+
+        public RecycleEngineReport Recycle(string path)
+        {
+            Calls++;
+            return run(path);
+        }
+    }
+
     private static string CreateTempDirectory()
     {
         var root = Path.Combine(Path.GetTempPath(), $"deeppurge-executor-{Guid.NewGuid():N}");
