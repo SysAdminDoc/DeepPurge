@@ -1,5 +1,6 @@
 using DeepPurge.Core.Cleaning;
 using DeepPurge.Core.Models;
+using DeepPurge.Core.Security;
 using Xunit;
 
 namespace DeepPurge.Tests;
@@ -17,7 +18,7 @@ public sealed class InstalledProgramNotificationTests
         program.UpgradeAvailable = "2.0";
         program.LastUsedDate = new DateTime(2026, 8, 12);
         program.ActualSizeBytes = 4096;
-        program.SignatureDisplay = "Signed: Example";
+        program.UninstallerTrust = UninstallerTrustFacts.Empty with { Signature = SignatureStatus.Signed, Publisher = "Example" };
         program.IsSuspectedBundleware = true;
         program.OemBloatScore = 75;
         program.OemBloatReason = "OEM trial";
@@ -30,6 +31,7 @@ public sealed class InstalledProgramNotificationTests
         Assert.Contains(nameof(InstalledProgram.ActualSizeBytes), changed);
         Assert.Contains(nameof(InstalledProgram.EstimatedSizeDisplay), changed);
         Assert.Contains(nameof(InstalledProgram.SignatureDisplay), changed);
+        Assert.Equal("Example", program.SignatureDisplay);
         Assert.Contains(nameof(InstalledProgram.RemovalFactsDisplay), changed);
         Assert.Contains(nameof(InstalledProgram.IsSuspectedBundleware), changed);
         Assert.Contains(nameof(InstalledProgram.OemBloatScore), changed);

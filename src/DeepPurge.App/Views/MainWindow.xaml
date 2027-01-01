@@ -201,19 +201,22 @@
         <Style x:Key="SignatureTone" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource GreenBrush}"/>
             <Style.Triggers>
-                <DataTrigger Binding="{Binding SignatureDisplay}" Value="Unsigned">
+                <DataTrigger Binding="{Binding SignatureStatus}" Value="Unsigned">
                     <Setter Property="Foreground" Value="{DynamicResource YellowBrush}"/>
                 </DataTrigger>
-                <DataTrigger Binding="{Binding SignatureDisplay}" Value="Missing">
+                <DataTrigger Binding="{Binding SignatureStatus}" Value="Unknown">
                     <Setter Property="Foreground" Value="{DynamicResource Subtext0Brush}"/>
                 </DataTrigger>
-                <DataTrigger Binding="{Binding SignatureDisplay}" Value="Invalid">
+                <DataTrigger Binding="{Binding SignatureStatus}" Value="Missing">
+                    <Setter Property="Foreground" Value="{DynamicResource Subtext0Brush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding SignatureStatus}" Value="Invalid">
                     <Setter Property="Foreground" Value="{DynamicResource RedBrush}"/>
                 </DataTrigger>
-                <DataTrigger Binding="{Binding SignatureDisplay}" Value="Untrusted">
+                <DataTrigger Binding="{Binding SignatureStatus}" Value="ChainInvalid">
                     <Setter Property="Foreground" Value="{DynamicResource RedBrush}"/>
                 </DataTrigger>
-                <DataTrigger Binding="{Binding SignatureDisplay}" Value="Revoked">
+                <DataTrigger Binding="{Binding SignatureStatus}" Value="Revoked">
                     <Setter Property="Foreground" Value="{DynamicResource RedBrush}"/>
                 </DataTrigger>
             </Style.Triggers>

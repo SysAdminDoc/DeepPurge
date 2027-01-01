@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using DeepPurge.Core.Security;
 
 namespace DeepPurge.Core.Models;
 
@@ -16,7 +17,6 @@ public class InstalledProgram : INotifyPropertyChanged
     private bool _isSuspectedBundleware;
     private int _oemBloatScore;
     private string _oemBloatReason = string.Empty;
-    private string _signatureDisplay = string.Empty;
 
     public string RegistryKeyName { get; set; } = string.Empty;
     public string RegistryPath { get; set; } = string.Empty;
@@ -110,7 +110,7 @@ public class InstalledProgram : INotifyPropertyChanged
     public UninstallerTrustFacts UninstallerTrust
     {
         get => _uninstallerTrust;
-        set { _uninstallerTrust = value ?? UninstallerTrustFacts.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(ActionTrustDisplay)); OnPropertyChanged(nameof(RemovalFactsDisplay)); OnPropertyChanged(nameof(RemovalSupported)); OnPropertyChanged(nameof(CanUninstall)); OnPropertyChanged(nameof(RemovalStatus)); }
+        set { _uninstallerTrust = value ?? UninstallerTrustFacts.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(ActionTrustDisplay)); OnPropertyChanged(nameof(SignatureDisplay)); OnPropertyChanged(nameof(SignatureStatus)); OnPropertyChanged(nameof(RemovalFactsDisplay)); OnPropertyChanged(nameof(RemovalSupported)); OnPropertyChanged(nameof(CanUninstall)); OnPropertyChanged(nameof(RemovalStatus)); }
     }
 
     public string UninstallerExecutablePath
@@ -174,6 +174,7 @@ public class InstalledProgram : INotifyPropertyChanged
         OnPropertyChanged(nameof(CapabilityDisplay));
         OnPropertyChanged(nameof(ActionTrustDisplay));
         OnPropertyChanged(nameof(SignatureDisplay));
+        OnPropertyChanged(nameof(SignatureStatus));
         OnPropertyChanged(nameof(RemovalFactsDisplay));
         OnPropertyChanged(nameof(RemovalSupported));
         OnPropertyChanged(nameof(CanUninstall));
@@ -216,11 +217,13 @@ public class InstalledProgram : INotifyPropertyChanged
         set { _oemBloatReason = value ?? string.Empty; OnPropertyChanged(); }
     }
     public string Note { get; set; } = string.Empty;
-    public string SignatureDisplay
-    {
-        get => _signatureDisplay;
-        set { _signatureDisplay = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(RemovalFactsDisplay)); }
-    }
+    /// <summary>
+    /// The trust column: the signature of the command DeepPurge would run to
+    /// remove this program, and nothing else, so the column can't say one
+    /// thing while the action runs another file.
+    /// </summary>
+    public string SignatureDisplay => UninstallerTrust.SignatureDisplay;
+    public SignatureStatus SignatureStatus => UninstallerTrust.Signature;
 
     public bool IsOemBloatCandidate => OemBloatScore >= 60;
 

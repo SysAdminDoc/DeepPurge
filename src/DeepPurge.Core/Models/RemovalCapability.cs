@@ -330,7 +330,6 @@ public static class RemovalCapabilityInspector
         program.UninstallerOwner = facts.Owner;
         program.UninstallerPublisher = facts.Publisher;
         program.UninstallerRisk = facts.RiskDisplay;
-        program.SignatureDisplay = facts.SignatureDisplay;
         program.OnRemovalFactsChanged();
     }
 
