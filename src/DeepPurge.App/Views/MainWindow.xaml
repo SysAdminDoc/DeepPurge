@@ -231,7 +231,7 @@
 
         <!-- Master Checkbox Header Template -->
         <DataTemplate x:Key="MasterCheckboxHeader">
-            <CheckBox x:Name="masterCb" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <CheckBox x:Name="masterCb" AutomationProperties.Name="Select all rows" HorizontalAlignment="Center" VerticalAlignment="Center"
                       Click="MasterCheckbox_Click" ToolTip="Select All / None"/>
         </DataTemplate>
 
@@ -960,7 +960,7 @@
                         </Border>
                     </Grid>
 
-                    <DataGrid AutoGenerateColumns="False" x:Name="dgPrograms"
+                    <DataGrid AutoGenerateColumns="False" x:Name="dgPrograms" AutomationProperties.Name="Installed programs"
                                ItemsSource="{Binding FilteredPrograms}"
                                SelectionChanged="Programs_SelectionChanged"
                                MouseDoubleClick="Programs_DoubleClick"
@@ -1074,12 +1074,12 @@
                                 </TextBlock>
                                 <TextBlock Text="PROGRAM NAME" FontSize="10" FontWeight="SemiBold"
                                            Foreground="{DynamicResource Subtext0Brush}" Margin="2,0,0,8" Opacity="0.6"/>
-                                <TextBox x:Name="txtForcedName" Margin="0,0,0,22"/>
+                                <TextBox x:Name="txtForcedName" AutomationProperties.Name="Program name" Margin="0,0,0,22"/>
                                 <TextBlock Text="INSTALL FOLDER  (optional)" FontSize="10" FontWeight="SemiBold"
                                            Foreground="{DynamicResource Subtext0Brush}" Margin="2,0,0,8" Opacity="0.6"/>
                                 <DockPanel Margin="0,0,0,32">
                                     <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseFolder_Click" Margin="10,0,0,0" Padding="20,9"/>
-                                    <TextBox x:Name="txtForcedPath"/>
+                                    <TextBox x:Name="txtForcedPath" AutomationProperties.Name="Install folder (optional)"/>
                                 </DockPanel>
                                 <Button Content="Run Forced Scan" Style="{DynamicResource AccentButton}"
                                         Click="ForcedScan_Click" HorizontalAlignment="Left" Padding="32,11" FontSize="13"/>
@@ -1088,7 +1088,7 @@
                     </Border>
 
                     <!-- WINDOWS APPS -->
-                    <DataGrid AutoGenerateColumns="False" x:Name="dgWindowsApps" Visibility="Collapsed" ItemsSource="{Binding WindowsApps}">
+                    <DataGrid AutoGenerateColumns="False" x:Name="dgWindowsApps" AutomationProperties.Name="Windows apps" Visibility="Collapsed" ItemsSource="{Binding WindowsApps}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Remove App" Tag="&#xE74D;" Click="RemoveWindowsApp_Click" Foreground="{DynamicResource RedBrush}"/>
@@ -1105,7 +1105,7 @@
                     </DataGrid>
 
                     <!-- JUNK CLEANER (pre-loaded) -->
-                    <DataGrid AutoGenerateColumns="False" x:Name="dgJunk" Visibility="Collapsed" ItemsSource="{Binding JunkCategories}">
+                    <DataGrid AutoGenerateColumns="False" x:Name="dgJunk" AutomationProperties.Name="Junk file categories" Visibility="Collapsed" ItemsSource="{Binding JunkCategories}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Clean Selected" Tag="&#xE74D;" Click="CleanJunk_Click" Foreground="{DynamicResource RedBrush}"/>
@@ -1141,7 +1141,7 @@
                     </DataGrid>
 
                     <!-- EVIDENCE -->
-                    <DataGrid AutoGenerateColumns="False" x:Name="dgEvidence" Visibility="Collapsed" ItemsSource="{Binding TraceCategories}">
+                    <DataGrid AutoGenerateColumns="False" x:Name="dgEvidence" AutomationProperties.Name="Privacy trace categories" Visibility="Collapsed" ItemsSource="{Binding TraceCategories}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Clean Selected" Tag="&#xE74D;" Click="CleanEvidence_Click" Foreground="{DynamicResource RedBrush}"/>
@@ -1166,7 +1166,7 @@
                     </DataGrid>
 
                     <!-- EMPTY FOLDERS -->
-                    <DataGrid AutoGenerateColumns="False" x:Name="dgEmptyFolders" Visibility="Collapsed" ItemsSource="{Binding EmptyFolders}">
+                    <DataGrid AutoGenerateColumns="False" x:Name="dgEmptyFolders" AutomationProperties.Name="Empty folders" Visibility="Collapsed" ItemsSource="{Binding EmptyFolders}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Delete Selected" Tag="&#xE74D;" Click="DeleteEmptyFolders_Click" Foreground="{DynamicResource RedBrush}"/>
@@ -1192,7 +1192,7 @@
                     <Grid x:Name="panelDisk" Visibility="Collapsed">
                         <TabControl>
                             <TabItem Header="Folder Sizes">
-                                <DataGrid AutoGenerateColumns="False" x:Name="dgFolderSizes" ItemsSource="{Binding DiskFolders}">
+                                <DataGrid AutoGenerateColumns="False" x:Name="dgFolderSizes" AutomationProperties.Name="Folder sizes" ItemsSource="{Binding DiskFolders}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Binding="{Binding Name}" Header="FOLDER" Width="*"/>
                                         <DataGridTextColumn Binding="{Binding SizeDisplay}" Header="SIZE" Width="115"/>
@@ -1203,7 +1203,7 @@
                                 </DataGrid>
                             </TabItem>
                             <TabItem Header="Large Files">
-                                <DataGrid AutoGenerateColumns="False" x:Name="dgLargeFiles" ItemsSource="{Binding LargeFiles}">
+                                <DataGrid AutoGenerateColumns="False" x:Name="dgLargeFiles" AutomationProperties.Name="Large files" ItemsSource="{Binding LargeFiles}">
                                     <DataGrid.Columns>
                                         <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                                 HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
@@ -1219,7 +1219,7 @@
                     </Grid>
 
                     <!-- AUTORUN -->
-                    <DataGrid AutoGenerateColumns="False" x:Name="dgAutorun" Visibility="Collapsed" ItemsSource="{Binding Autoruns}">
+                    <DataGrid AutoGenerateColumns="False" x:Name="dgAutorun" AutomationProperties.Name="Startup entries" Visibility="Collapsed" ItemsSource="{Binding Autoruns}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Toggle Enable/Disable" Tag="&#xE7B3;" Click="Ctx_ToggleAutorun_Click"/>
@@ -1244,7 +1244,7 @@
                     </DataGrid>
 
                     <!-- BROWSER EXT -->
-                    <DataGrid AutoGenerateColumns="False" x:Name="dgBrowserExt" Visibility="Collapsed" ItemsSource="{Binding BrowserExtensions}">
+                    <DataGrid AutoGenerateColumns="False" x:Name="dgBrowserExt" AutomationProperties.Name="Browser extensions" Visibility="Collapsed" ItemsSource="{Binding BrowserExtensions}">
                         <DataGrid.ContextMenu>
                             <ContextMenu DataContext="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource Self}}">
                                 <MenuItem Header="Remove Extension" Tag="&#xE74D;" Click="RemoveBrowserExt_Click"
@@ -1269,7 +1269,7 @@
                     </DataGrid>
 
                     <!-- CONTEXT MENU -->
-                    <DataGrid AutoGenerateColumns="False" x:Name="dgContextMenu" Visibility="Collapsed" ItemsSource="{Binding ContextMenuEntries}">
+                    <DataGrid AutoGenerateColumns="False" x:Name="dgContextMenu" AutomationProperties.Name="Context menu entries" Visibility="Collapsed" ItemsSource="{Binding ContextMenuEntries}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Remove Orphaned" Tag="&#xE74D;" Click="RemoveContextMenu_Click" Foreground="{DynamicResource RedBrush}"/>
@@ -1291,7 +1291,7 @@
                     </DataGrid>
 
                     <!-- SERVICES -->
-                    <DataGrid AutoGenerateColumns="False" x:Name="dgServices" Visibility="Collapsed" ItemsSource="{Binding Services}">
+                    <DataGrid AutoGenerateColumns="False" x:Name="dgServices" AutomationProperties.Name="Services" Visibility="Collapsed" ItemsSource="{Binding Services}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Disable Service" Tag="&#xE769;" Click="DisableService_Click"
@@ -1324,7 +1324,7 @@
                     </DataGrid>
 
                     <!-- TASKS (pre-loaded) -->
-                    <DataGrid AutoGenerateColumns="False" x:Name="dgTasks" Visibility="Collapsed" ItemsSource="{Binding ScheduledTasks}">
+                    <DataGrid AutoGenerateColumns="False" x:Name="dgTasks" AutomationProperties.Name="Scheduled tasks" Visibility="Collapsed" ItemsSource="{Binding ScheduledTasks}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Delete Task" Tag="&#xE74D;" Click="DeleteTask_Click"
@@ -1350,7 +1350,7 @@
                     </DataGrid>
 
                     <!-- RESTORE -->
-                    <DataGrid AutoGenerateColumns="False" x:Name="dgRestore" Visibility="Collapsed" ItemsSource="{Binding RestorePoints}">
+                    <DataGrid AutoGenerateColumns="False" x:Name="dgRestore" AutomationProperties.Name="Restore points" Visibility="Collapsed" ItemsSource="{Binding RestorePoints}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Create New Restore Point" Tag="&#xE710;" Click="CreateRestorePoint_Click"/>
@@ -1380,7 +1380,7 @@
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="Search" Click="RegistryHunt_Click"
                                         Style="{DynamicResource AccentButton}" Margin="10,0,0,0" Padding="22,8"/>
-                                <TextBox x:Name="txtHunter" KeyDown="HunterInput_KeyDown"
+                                <TextBox x:Name="txtHunter" AutomationProperties.Name="Registry search text" KeyDown="HunterInput_KeyDown"
                                          ToolTip="Search all of HKLM / HKCU / HKCR / WOW6432Node in parallel (3+ chars)"/>
                             </DockPanel>
                         </Border>
@@ -1410,7 +1410,7 @@
                             </StackPanel>
                         </Border>
 
-                        <DataGrid Grid.Row="2" x:Name="dgHunter" AutoGenerateColumns="False"
+                        <DataGrid Grid.Row="2" x:Name="dgHunter" AutomationProperties.Name="Registry search results" AutoGenerateColumns="False"
                                   ItemsSource="{Binding RegistryHits}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Binding="{Binding Path}" Header="PATH" Width="*"/>
@@ -1447,7 +1447,7 @@
                                 <TextBlock Text="ORPHANED FIREWALL RULES" FontSize="10" FontWeight="SemiBold"
                                            Foreground="{DynamicResource Subtext0Brush}" Margin="0,8,0,6"/>
                                 <DataGrid AutoGenerateColumns="False" HeadersVisibility="Column"
-                                          ItemsSource="{Binding OrphanedFirewallRules}"
+                                          ItemsSource="{Binding OrphanedFirewallRules}" AutomationProperties.Name="Orphaned firewall rules"
                                           MaxHeight="280" IsReadOnly="False">
                                     <DataGrid.Columns>
                                         <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="36"
@@ -1467,7 +1467,7 @@
                                 <TextBlock Text="ORPHANED PATH ENTRIES" FontSize="10" FontWeight="SemiBold"
                                            Foreground="{DynamicResource Subtext0Brush}" Margin="0,8,0,6"/>
                                 <DataGrid AutoGenerateColumns="False" HeadersVisibility="Column"
-                                          ItemsSource="{Binding OrphanedPathEntries}"
+                                          ItemsSource="{Binding OrphanedPathEntries}" AutomationProperties.Name="Orphaned PATH entries"
                                           MaxHeight="240" IsReadOnly="False">
                                     <DataGrid.Columns>
                                         <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="36"
@@ -1792,7 +1792,7 @@
                                 <DataGridTextColumn Binding="{Binding IssuesDisplay}" Header="ISSUES" Width="2*"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <DataGrid Grid.Row="2" AutoGenerateColumns="False" ItemsSource="{Binding Winapp2Entries}">
+                        <DataGrid Grid.Row="2" AutoGenerateColumns="False" ItemsSource="{Binding Winapp2Entries}" AutomationProperties.Name="Imported winapp2 entries">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Binding="{Binding Section}" Header="ENTRY" Width="2*"/>
                                 <DataGridTextColumn Binding="{Binding LangSecRef}" Header="CATEGORY" Width="100"/>
@@ -1844,7 +1844,7 @@
                         </WrapPanel>
                         <Border Grid.Row="2" Margin="24,0,24,16" Padding="14" Background="{DynamicResource MantleBrush}" CornerRadius="8">
                             <Grid>
-                                <TextBox x:Name="txtRepairOutput"
+                                <TextBox x:Name="txtRepairOutput" AutomationProperties.Name="Repair tool output"
                                          Text="{Binding RepairOutput, Mode=OneWay}"
                                          IsReadOnly="True" BorderThickness="0"
                                          Background="Transparent" Foreground="{DynamicResource TextBrush}"
@@ -2496,7 +2496,7 @@
                             </Border>
                             <TabControl Grid.Row="1">
                                 <TabItem Header="Registry Leftovers">
-                                    <DataGrid AutoGenerateColumns="False" x:Name="dgRegistryLeftovers" ItemsSource="{Binding RegistryLeftovers}">
+                                    <DataGrid AutoGenerateColumns="False" x:Name="dgRegistryLeftovers" AutomationProperties.Name="Registry leftovers" ItemsSource="{Binding RegistryLeftovers}">
                                         <DataGrid.Columns>
                                             <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
@@ -2508,7 +2508,7 @@
                                     </DataGrid>
                                 </TabItem>
                                 <TabItem Header="File Leftovers">
-                                    <DataGrid AutoGenerateColumns="False" x:Name="dgFileLeftovers" ItemsSource="{Binding FileLeftovers}">
+                                    <DataGrid AutoGenerateColumns="False" x:Name="dgFileLeftovers" AutomationProperties.Name="File and folder leftovers" ItemsSource="{Binding FileLeftovers}">
                                         <DataGrid.ContextMenu>
                                             <ContextMenu>
                                                 <MenuItem Header="Exclude from future scans" Tag="&#xE8F8;" Click="Ctx_ExcludePath_Click"/>

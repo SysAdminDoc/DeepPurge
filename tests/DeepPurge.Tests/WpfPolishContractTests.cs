@@ -141,6 +141,34 @@ public class WpfPolishContractTests
     }
 
     [Fact]
+    public void Inputs_unlabeled_checkboxes_and_grids_have_accessible_names()
+    {
+        var root = FindRepoRoot();
+        var xaml = LoadXml(Path.Combine(root, "src", "DeepPurge.App", "Views", "MainWindow.xaml"));
+
+        var missingNames = xaml
+            .Descendants()
+            .Where(e => e.Name.LocalName switch
+            {
+                "TextBox" or "PasswordBox" or "RichTextBox" or "ComboBox" or "DataGrid" => true,
+                "CheckBox" => !HasVisibleText(e),
+                _ => false,
+            })
+            .Where(e => string.IsNullOrWhiteSpace(AttributeValue(e, "AutomationProperties.Name")) &&
+                        string.IsNullOrWhiteSpace(AttributeValue(e, "AutomationProperties.LabeledBy")))
+            .Select(DescribeElement)
+            .ToList();
+
+        Assert.Empty(missingNames);
+    }
+
+    private static bool HasVisibleText(XElement element)
+        => !string.IsNullOrWhiteSpace(AttributeValue(element, "Content")) ||
+           element.Nodes().OfType<XText>().Any(t => !string.IsNullOrWhiteSpace(t.Value)) ||
+           element.Descendants().Any(e => e.Name.LocalName == "TextBlock" &&
+                                          !string.IsNullOrWhiteSpace(AttributeValue(e, "Text")));
+
+    [Fact]
     public void Shared_focusable_styles_keep_visible_focus_indicators()
     {
         var root = FindRepoRoot();

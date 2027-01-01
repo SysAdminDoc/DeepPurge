@@ -13,6 +13,7 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- - Screen readers now announce a name for every text box, grid and unlabeled checkbox in the main window: the select-all checkbox, the forced uninstall name and folder boxes, the registry search box, the repair output and 19 result grids that had none.
 - - The tray icon comes back when Explorer restarts (after a crash, an update or Rebuild Icon Cache). Before, it stayed gone until DeepPurge was restarted.
 - - When a Windows Installer uninstall fails, DeepPurge now says why instead of only showing an exit code. It reads the installer's verbose log and explains the common cases: VBScript turned off (with where to turn it back on), another installation already running, the product no longer installed, a cancelled uninstall, and a failed custom action by name. The log is kept in a protected folder under ProgramData, last 20 only.
 - - Firefox add-ons are now read from the profile's installed add-on database (`extensions.json`) instead of the add-ons manager's metadata cache (`addons.json`). Sideloaded, policy-installed and unlisted add-ons, which the cache can miss, now show up for review. Firefox's own hidden built-ins stay out of the list, like in about:addons.
