@@ -132,6 +132,12 @@ public static class EvidenceRemover
             if (!item.IsCommand && !string.IsNullOrEmpty(item.Path) &&
                 IsCookiePath(item.Path) && AppSettings.Current.CookieWhitelist.Count > 0)
             {
+                if (IsCookieCompanion(item.Path))
+                {
+                    Skip("Kept with its cookie database, which the whitelist cleans row by row");
+                    continue;
+                }
+
                 var cookieResult = CleanCookieDatabase(item.Path, AppSettings.Current.CookieWhitelist, options.DryRun);
                 if (cookieResult.Skipped)
                 {
@@ -602,11 +608,45 @@ public static class EvidenceRemover
     public static bool IsCookiePath(string path) =>
         CookieFileNames.Contains(Path.GetFileName(path));
 
+    /// <summary>
+    /// A cookie database's journal, WAL or shared-memory file. With a
+    /// whitelist these stay in place: the database they belong to is cleaned
+    /// row by row, and SQLite needs them to stay consistent.
+    /// </summary>
+    internal static bool IsCookieCompanion(string path)
+    {
+        var name = Path.GetFileName(path);
+        return IsCookiePath(path) &&
+               (name.EndsWith("-journal", StringComparison.OrdinalIgnoreCase) ||
+                name.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+                name.EndsWith("-shm", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// "Chrome-Default" for ...\Google\Chrome\User Data\Default\Network\Cookies,
+    /// "Firefox-abc.default" for a Firefox profile, so each profile's backup
+    /// gets its own name.
+    /// </summary>
+    internal static string DescribeCookieProfile(string dbPath)
+    {
+        var dir = Path.GetDirectoryName(dbPath) ?? "";
+        if (Path.GetFileName(dir).Equals("Network", StringComparison.OrdinalIgnoreCase))
+            dir = Path.GetDirectoryName(dir) ?? "";
+        var profile = Path.GetFileName(dir);
+        var parent = Path.GetDirectoryName(dir) ?? "";
+        var parentName = Path.GetFileName(parent);
+        var browser = parentName.Equals("User Data", StringComparison.OrdinalIgnoreCase) ||
+                      parentName.Equals("Profiles", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetFileName(Path.GetDirectoryName(parent) ?? "")
+            : parentName;
+        return browser.Length == 0 ? profile : $"{browser}-{profile}";
+    }
+
     private static CookieCleanResult CleanCookieDatabase(
         string dbPath, IReadOnlyList<string> whitelist, bool dryRun)
     {
         var fileName = Path.GetFileName(dbPath);
-        var profile = Path.GetFileName(Path.GetDirectoryName(dbPath) ?? "");
+        var profile = DescribeCookieProfile(dbPath);
         var isFirefox = fileName.StartsWith("cookies.sqlite", StringComparison.OrdinalIgnoreCase);
         return isFirefox
             ? CookieDomainCleaner.CleanFirefox(dbPath, whitelist, dryRun, profile)
@@ -639,18 +679,12 @@ public static class EvidenceRemover
             try
             {
                 foreach (var profile in Directory.GetDirectories(root))
-                {
-                    var cookieFile = Path.Combine(profile, "Cookies");
-                    AddFile(cat, cookieFile);
-                    AddFile(cat, cookieFile + "-journal");
-                }
+                    AddChromiumCookies(cat, profile);
             }
             catch (Exception ex) { Log.Warn($"Cookie scan failed in '{root}': {ex.Message}"); }
         }
 
-        var operaCookies = Path.Combine(appData, "Opera Software", "Opera Stable", "Cookies");
-        AddFile(cat, operaCookies);
-        AddFile(cat, operaCookies + "-journal");
+        AddChromiumCookies(cat, Path.Combine(appData, "Opera Software", "Opera Stable"));
 
         try
         {
@@ -668,6 +702,19 @@ public static class EvidenceRemover
         catch (Exception ex) { Log.Warn($"Firefox cookie scan failed: {ex.Message}"); }
 
         return cat;
+    }
+
+    /// <summary>
+    /// Current Chromium builds keep cookies in the profile's Network folder;
+    /// older profiles still have them at the top level.
+    /// </summary>
+    private static void AddChromiumCookies(TraceCategory cat, string profile)
+    {
+        foreach (var cookieFile in new[] { Path.Combine(profile, "Network", "Cookies"), Path.Combine(profile, "Cookies") })
+        {
+            AddFile(cat, cookieFile);
+            AddFile(cat, cookieFile + "-journal");
+        }
     }
 
     // ═══════════════════════════════════════════════════════

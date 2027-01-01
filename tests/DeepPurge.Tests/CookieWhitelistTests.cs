@@ -97,6 +97,56 @@ public class CookieWhitelistTests
     }
 
     [Fact]
+    public void Two_Chromium_profiles_keep_separate_backups_that_restore()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"DeepPurgeCookieProfiles-{Guid.NewGuid():N}", "Google", "Chrome", "User Data");
+        try
+        {
+            var databases = new List<string>();
+            foreach (var profile in new[] { "Default", "Profile 1" })
+            {
+                var network = Directory.CreateDirectory(Path.Combine(root, profile, "Network")).FullName;
+                var db = Path.Combine(network, "Cookies");
+                var created = CreateChromiumCookieDb(new[] { ("github.com", "keep"), ($"{profile.Replace(" ", "")}.example.com", "drop") });
+                SqliteConnection.ClearAllPools();
+                File.Move(created, db);
+                File.WriteAllText(db + "-journal", "");
+                databases.Add(db);
+            }
+
+            Assert.Equal("Chrome-Profile 1", EvidenceRemover.DescribeCookieProfile(databases[1]));
+            Assert.True(EvidenceRemover.IsCookieCompanion(databases[0] + "-journal"));
+            Assert.False(EvidenceRemover.IsCookieCompanion(databases[0]));
+
+            var backups = databases.Select(db =>
+            {
+                var result = CookieDomainCleaner.CleanChromium(db, new[] { "github.com" }, dryRun: false, EvidenceRemover.DescribeCookieProfile(db));
+                Assert.Equal(1, result.DeletedCookies);
+                Assert.True(File.Exists(result.BackupPath));
+                Assert.True(File.Exists(result.BackupPath![..^".bak".Length] + "-journal.bak"));
+                return result.BackupPath!;
+            }).ToList();
+
+            Assert.NotEqual(backups[0], backups[1]);
+            SqliteConnection.ClearAllPools();
+            for (int i = 0; i < databases.Count; i++)
+            {
+                File.Copy(backups[i], databases[i], overwrite: true);
+                using var conn = new SqliteConnection($"Data Source={databases[i]};Mode=ReadOnly;Pooling=False");
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT COUNT(*) FROM cookies";
+                Assert.Equal(2L, (long)cmd.ExecuteScalar()!);
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(root)))!, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
     public void DomainCleaner_returns_skipped_for_missing_database()
     {
         var result = CookieDomainCleaner.CleanChromium(

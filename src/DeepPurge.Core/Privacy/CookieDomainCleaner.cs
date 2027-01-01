@@ -13,10 +13,17 @@ public sealed record CookieCleanResult(
     int DeletedCookies,
     bool DryRun,
     bool Skipped,
-    string? SkipReason);
+    string? SkipReason,
+    string? BackupPath = null);
 
 public static class CookieDomainCleaner
 {
+    /// <summary>
+    /// SQLite's side files for a database. They're copied with it, so a
+    /// backup holds whatever the database hadn't written back yet.
+    /// </summary>
+    internal static readonly string[] CompanionSuffixes = { "-journal", "-wal" };
+
     public static CookieCleanResult CleanChromium(
         string cookieDbPath,
         IReadOnlyList<string> whitelistedDomains,
@@ -35,6 +42,34 @@ public static class CookieDomainCleaner
     {
         return CleanDatabase(cookieDbPath, whitelistedDomains, dryRun, browserProfile,
             table: "moz_cookies", domainColumn: "host");
+    }
+
+    /// <summary>
+    /// Copies the database and its journal or WAL into the backups folder
+    /// under a name that carries the browser profile and the time, so every
+    /// profile keeps its own backup. Returns the database copy's path.
+    /// </summary>
+    internal static string BackUp(string dbPath, string browserProfile)
+    {
+        var prefix = $"cookies_{SafeName(browserProfile)}_{DateTime.Now:yyyyMMdd-HHmmss-fff}_";
+        var fileName = Path.GetFileName(dbPath);
+        var backupPath = DataPaths.InDataFolder(DataPaths.Backups, prefix + fileName + ".bak");
+        File.Copy(dbPath, backupPath, overwrite: false);
+        foreach (var suffix in CompanionSuffixes)
+        {
+            var companion = dbPath + suffix;
+            if (File.Exists(companion))
+                File.Copy(companion, DataPaths.InDataFolder(DataPaths.Backups, prefix + fileName + suffix + ".bak"), overwrite: false);
+        }
+        return backupPath;
+    }
+
+    private static string SafeName(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var chars = value.Select(c => invalid.Contains(c) || char.IsWhiteSpace(c) ? '-' : c).ToArray();
+        var name = new string(chars).Trim('-', '.');
+        return name.Length == 0 ? "profile" : name.Length > 80 ? name[..80] : name;
     }
 
     private static CookieCleanResult CleanDatabase(
@@ -58,12 +93,6 @@ public static class CookieDomainCleaner
                 return new(browserProfile, dbPath, 0, 0, 0, dryRun, true,
                     $"The cookie database failed SQLite's integrity check, so it was left as is: {problem}");
 
-            if (!dryRun)
-            {
-                backupPath = DataPaths.InDataFolder(DataPaths.Backups, Path.GetFileName(dbPath) + ".bak");
-                File.Copy(dbPath, backupPath, overwrite: true);
-            }
-
             int total = CountRows(conn, table);
             if (total == 0)
                 return new(browserProfile, dbPath, 0, 0, 0, dryRun, false, null);
@@ -73,10 +102,12 @@ public static class CookieDomainCleaner
 
             if (!dryRun && toDelete > 0)
             {
+                backupPath = BackUp(dbPath, browserProfile);
                 DeleteNonWhitelisted(conn, table, domainColumn, domains);
             }
 
-            return new(browserProfile, dbPath, total, preserved, toDelete, dryRun, false, null);
+            return new(browserProfile, dbPath, total, preserved, toDelete, dryRun, false, null,
+                backupPath.Length > 0 ? backupPath : null);
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 5) // SQLITE_BUSY
         {
