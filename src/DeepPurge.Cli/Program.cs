@@ -71,7 +71,14 @@ public static class Program
         {
             if (rawArgs.Length == 0 || IsHelp(rawArgs[0])) { PrintHelp(); return 0; }
             var cmd = rawArgs[0].ToLowerInvariant();
+            if (rawArgs.Skip(1).Any(a => a is "--help" or "-h" or "/?")) { PrintHelp(); return 0; }
             var args = ParsedArgs.From(rawArgs.Skip(1).ToArray());
+            if (args.Errors.Count > 0)
+            {
+                foreach (var error in args.Errors) Console.Error.WriteLine(error);
+                Console.Error.WriteLine("Run 'deeppurgecli --help' for the options each command takes.");
+                return 2;
+            }
 
             if (!SettingsIndependentCommands.Contains(cmd) && !args.HasFlag("dry-run") && AppSettings.IsUnreadable)
                 return RefuseForUnreadableSettings();
@@ -330,6 +337,8 @@ public static class Program
     private static async Task<int> CmdCleanAsync(ParsedArgs a, CancellationToken ct)
     {
         bool dryRun = a.HasFlag("dry-run");
+        // With --json, stdout carries only the JSON document; progress text goes to stderr.
+        var say = a.HasFlag("json") ? Console.Error : Console.Out;
         bool secure = a.HasFlag("secure");
         int? minAgeOverride = null;
         if (a.GetOption("min-age") is { } minAgeText)
@@ -357,7 +366,7 @@ public static class Program
         foreach (var cat in categories)
         {
             ct.ThrowIfCancellationRequested();
-            Console.WriteLine($"[{cat}] scanning...");
+            say.WriteLine($"[{cat}] scanning...");
             // Without --min-age, junk and evidence keep the age limits saved in Settings.
             var catOpt = opt with { MinAgeDays = minAgeOverride ?? DeleteOptions.SettingsAgeFor(cat) };
             DeleteSummary summary;
@@ -381,12 +390,12 @@ public static class Program
                 {
                     var root = a.GetOption("path") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                     var devDirs = await Task.Run(() => DeepPurge.Core.FileSystem.DevDirectoryScanner.Scan(root, ct), ct);
-                    foreach (var d in devDirs) Console.WriteLine($"  {d.Type,-16} {FormatBytes(d.SizeBytes),10}  {d.Path}");
+                    foreach (var d in devDirs) say.WriteLine($"  {d.Type,-16} {FormatBytes(d.SizeBytes),10}  {d.Path}");
                     if (!a.HasFlag("delete"))
                     {
                         // Project folders are never removed without an
                         // explicit opt-in, even outside --dry-run.
-                        Console.WriteLine($"[dev] listed {devDirs.Count} folder(s). Pass --delete to remove them (add --dry-run to preview).");
+                        say.WriteLine($"[dev] listed {devDirs.Count} folder(s). Pass --delete to remove them (add --dry-run to preview).");
                         continue;
                     }
                     var chosen = devDirs.Select(d => d with { IsSelected = true }).ToList();
@@ -397,8 +406,8 @@ public static class Program
                     Console.Error.WriteLine($"unknown category: {cat} (expected junk | evidence | dev)");
                     return 2;
             }
-            Console.WriteLine();
-            Console.WriteLine($"[{cat}] {(dryRun ? "would free" : "freed")} {FormatBytes(summary.BytesFreed)} " +
+            say.WriteLine();
+            say.WriteLine($"[{cat}] {(dryRun ? "would free" : "freed")} {FormatBytes(summary.BytesFreed)} " +
                               $"({summary.ItemsDeleted} {(dryRun ? "planned" : "confirmed")}, " +
                               $"{summary.ItemsSkipped} skipped, {summary.ItemsFailed} failed)");
             foreach (var reason in summary.SkippedReasons.Take(10))
@@ -423,7 +432,7 @@ public static class Program
         }
         else
         {
-            Console.WriteLine($"Total: {FormatBytes(total)} {(dryRun ? "(dry-run)" : "")}" + (skippedTotal > 0 ? $" | {skippedTotal} skipped" : ""));
+            say.WriteLine($"Total: {FormatBytes(total)} {(dryRun ? "(dry-run)" : "")}" + (skippedTotal > 0 ? $" | {skippedTotal} skipped" : ""));
         }
         if (!dryRun && total > 0)
             DeepPurge.Core.Diagnostics.ActivityLog.Record(
@@ -431,7 +440,7 @@ public static class Program
                 $"{categories.Count} categories" + (skippedTotal > 0 ? $"; {skippedTotal} skipped" : ""),
                 total,
                 categories.Count);
-        return 0;
+        return results.Any(r => r.ItemsFailed > 0) ? 1 : 0;
     }
 
     private static async Task<int> CmdUninstallAsync(ParsedArgs a, CancellationToken ct)
@@ -441,16 +450,36 @@ public static class Program
         bool dryRun = a.HasFlag("dry-run");
         var nameArg = a.Positional[0];
         var timeoutStr = a.GetOption("timeout");
-        if (timeoutStr != null && int.TryParse(timeoutStr, out var mins))
+        if (timeoutStr != null)
+        {
+            if (!int.TryParse(timeoutStr, out var mins) || mins <= 0 || mins > 1440)
+                return Fail($"--timeout must be a whole number of minutes from 1 to 1440, not '{timeoutStr}'.");
             UninstallEngine.UninstallerTimeout = TimeSpan.FromMinutes(mins);
+        }
 
         var items = await Task.Run(() => InstalledProgramScanner.GetAllInstalledPrograms(), ct);
         await PackageManagerScanner.EnrichAsync(items, ct);
-        var match = items.FirstOrDefault(p =>
-            string.Equals(p.DisplayName,    nameArg, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(p.RegistryKeyName, nameArg, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(p.PackageId,       nameArg, StringComparison.OrdinalIgnoreCase));
-        if (match == null) return Fail($"program not found: {nameArg}");
+        // The most specific identity wins: registry path, then key name, then
+        // package ID, then display name. Two programs on one tier is ambiguous.
+        var tiers = new Func<InstalledProgram, string>[]
+        {
+            p => p.RegistryPath, p => p.RegistryKeyName, p => p.PackageId, p => p.DisplayName,
+        };
+        List<InstalledProgram> matches = new();
+        foreach (var identity in tiers)
+        {
+            matches = items.Where(p => string.Equals(identity(p), nameArg, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (matches.Count > 0) break;
+        }
+        if (matches.Count == 0) return Fail($"program not found: {nameArg}");
+        if (matches.Count > 1)
+        {
+            Console.Error.WriteLine($"'{nameArg}' matches {matches.Count} programs. Pass one of these registry paths instead:");
+            foreach (var m in matches)
+                Console.Error.WriteLine($"  {m.RegistryPath}  ({m.DisplayName} {m.DisplayVersion}, {m.Publisher})");
+            return 2;
+        }
+        var match = matches[0];
 
         var engine = new UninstallEngine();
         engine.StatusChanged += s => Console.Error.WriteLine($"[status] {s}");
@@ -1725,68 +1754,5 @@ if ($app) {{
         Console.WriteLine("  --json                                   Output as JSON (list, drivers, startup-impact, orphans, shortcuts, snapshot, schedule, clean)");
         Console.WriteLine();
         Console.WriteLine("Exit codes: 0 ok | 1 fail | 2 bad args | 13 access denied | 1223 cancelled");
-    }
-}
-
-/// <summary>
-/// Lightweight argument parser.
-///
-/// Rules:
-///   - <c>--flag</c>            : boolean flag, stored in <see cref="Flags"/>.
-///   - <c>--option value</c>    : name/value, stored in <see cref="Options"/>.
-///   - <c>--option=value</c>    : same, single-token form.
-///   - anything else            : positional, stored in <see cref="Positional"/>.
-///
-/// This replaces the prior regex-free positional-only parser that mis-parsed
-/// <c>--args "clean junk evidence"</c> because the shell already split the
-/// quoted run, and the handler then tried to re-consume tokens by position.
-/// </summary>
-public sealed class ParsedArgs
-{
-    public List<string> Positional { get; } = new();
-    public HashSet<string> Flags { get; } = new(StringComparer.OrdinalIgnoreCase);
-    public Dictionary<string, string> Options { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-    // Options that consume the next token as a value, even without `=`. Any
-    // other `--xxx` is treated as a boolean flag. Add new value-options here
-    // when you add a new command that needs them.
-    private static readonly HashSet<string> ValueOptions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "name", "freq", "time", "day", "args", "export", "format", "program", "timeout",
-        "keep-cookies", "date", "min-age", "path", "output",
-        "remove", "rollback",
-    };
-
-    public bool HasFlag(string name) => Flags.Contains(name);
-    public string? GetOption(string name) => Options.TryGetValue(name, out var v) ? v : null;
-
-    public static ParsedArgs From(string[] argv)
-    {
-        var result = new ParsedArgs();
-        for (int i = 0; i < argv.Length; i++)
-        {
-            var a = argv[i];
-            if (a.StartsWith("--", StringComparison.Ordinal))
-            {
-                var raw = a[2..];
-                int eq = raw.IndexOf('=');
-                if (eq >= 0)
-                {
-                    result.Options[raw[..eq]] = raw[(eq + 1)..];
-                    continue;
-                }
-                if (ValueOptions.Contains(raw) && i + 1 < argv.Length)
-                {
-                    result.Options[raw] = argv[++i];
-                }
-                else
-                {
-                    result.Flags.Add(raw);
-                }
-                continue;
-            }
-            result.Positional.Add(a);
-        }
-        return result;
     }
 }

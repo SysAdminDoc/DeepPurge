@@ -258,14 +258,14 @@ internal sealed class TrayIconService : IDisposable
         return null;
     }
 
-    private static long? TryReadTotalBytes(string output)
+    internal static long? TryReadTotalBytes(string output)
     {
-        var start = output.LastIndexOf('{');
-        if (start < 0) return null;
+        // `clean --json` writes one JSON document to stdout and its progress to stderr.
+        if (string.IsNullOrWhiteSpace(output)) return null;
 
         try
         {
-            using var doc = JsonDocument.Parse(output[start..]);
+            using var doc = JsonDocument.Parse(output.Trim());
             return doc.RootElement.TryGetProperty("total", out var total) && total.TryGetInt64(out var bytes)
                 ? bytes
                 : null;

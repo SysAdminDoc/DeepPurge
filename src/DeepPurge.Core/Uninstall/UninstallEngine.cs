@@ -768,6 +768,10 @@ public class UninstallEngine
         if (psi.RedirectStandardError)
             process.ErrorDataReceived += (_, e) => { if (e.Data != null) error.AppendLine(e.Data); };
 
+        // Armed before Start so the limit covers the whole run.
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(UninstallerTimeout);
+
         try
         {
             process.Start();
@@ -778,9 +782,6 @@ public class UninstallEngine
         {
             return (-1, output.ToString(), $"Failed to launch uninstaller: {ex.Message}");
         }
-
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(UninstallerTimeout);
 
         try
         {
