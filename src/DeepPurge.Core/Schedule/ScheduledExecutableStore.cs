@@ -167,6 +167,65 @@ internal sealed class ScheduledExecutableStore
         out string reason)
         => TryValidateBundle(path, expectedSha256: null, out artifact, out reason);
 
+    /// <summary>
+    /// Deletes the CLI copies none of <paramref name="commands"/> runs: bundle
+    /// folders under v2 and the flat copies older builds made. Only names this
+    /// store creates are touched, through the same handle-bound delete it
+    /// uses everywhere else. A command that isn't a path throws, so the
+    /// caller keeps everything when one job can't be read.
+    /// </summary>
+    internal (int Removed, IReadOnlyList<string> Failures) PruneUnreferenced(
+        IEnumerable<string> commands)
+    {
+        var failures = new List<string>();
+        if (_requireTrustedAcl && !IsProcessElevated())
+            return (0, failures);
+
+        var keepFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var keepFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var command in commands)
+        {
+            if (string.IsNullOrWhiteSpace(command)) continue;
+            var full = Path.GetFullPath(
+                Environment.ExpandEnvironmentVariables(command.Trim().Trim('"')));
+            keepFiles.Add(full);
+            if (Path.GetDirectoryName(full) is { } folder) keepFolders.Add(folder);
+        }
+
+        var removed = 0;
+        if (Directory.Exists(BundlesRoot) &&
+            (!_requireTrustedAcl || TryValidateDirectory(BundlesRoot, out _)))
+        {
+            foreach (var folder in Directory.EnumerateDirectories(BundlesRoot))
+            {
+                if (!BundleIdPattern.IsMatch(Path.GetFileName(folder)) ||
+                    keepFolders.Contains(folder))
+                    continue;
+                if (HandleBoundFileOperations.DeleteDirectoryTreeWithinScope(
+                        folder,
+                        BundlesRoot,
+                        out var reason))
+                    removed++;
+                else
+                    failures.Add($"{Path.GetFileName(folder)}: {reason}");
+            }
+        }
+
+        if (Directory.Exists(_root))
+        {
+            foreach (var file in Directory.EnumerateFiles(_root))
+            {
+                if (!IsFlatLegacyExecutable(file) || keepFiles.Contains(file))
+                    continue;
+                if (HandleBoundFileOperations.DeleteFileWithinScope(file, _root, out var reason))
+                    removed++;
+                else
+                    failures.Add($"{Path.GetFileName(file)}: {reason}");
+            }
+        }
+        return (removed, failures);
+    }
+
     private void EnsureProtectedRoot()
     {
         if (!_requireTrustedAcl)

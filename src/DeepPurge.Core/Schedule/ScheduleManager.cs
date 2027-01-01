@@ -226,6 +226,7 @@ public sealed class ScheduleManager
             }
 
             DeleteLegacyWrapper(legacyWrapper);
+            PruneUnusedCliCopies();
             return true;
         }
         catch (Exception ex)
@@ -334,6 +335,7 @@ public sealed class ScheduleManager
                 throw new InvalidOperationException(
                     "The scheduled job still exists after deletion.");
             DeleteLegacyWrapper(legacyWrapper);
+            PruneUnusedCliCopies();
             SystemRefreshNotifier.NotifyShellChanged();
             return AdministrativeMutationPolicy.Changed(
                 "scheduled-job-delete",
@@ -447,7 +449,41 @@ public sealed class ScheduleManager
                 results.Add(new ScheduleMigrationResult(record.Name, false, ex.Message));
             }
         }
+        if (results.Any(result => result.Migrated))
+            PruneUnusedCliCopies();
         return results;
+    }
+
+    /// <summary>
+    /// Each release installs its own protected CLI copy (about 47 MB), so once
+    /// the jobs move on, the copies none of them runs get deleted. When any
+    /// job's action can't be read, every copy stays, since the one it runs
+    /// can't be told apart.
+    /// </summary>
+    private void PruneUnusedCliCopies()
+    {
+        try
+        {
+            var commands = new List<string>();
+            foreach (var record in _backend.List())
+            {
+                var root = XDocument.Parse(record.Xml).Root
+                    ?? throw new InvalidOperationException($"Task {record.Name} has no XML root.");
+                commands.AddRange(root.Descendants()
+                    .Where(element => element.Name.LocalName.Equals("Command", StringComparison.Ordinal))
+                    .Select(element => element.Value));
+            }
+
+            var (removed, failures) = _executables.PruneUnreferenced(commands);
+            if (removed > 0)
+                Log.Info($"Removed {removed} protected CLI {(removed == 1 ? "copy" : "copies")} no scheduled job runs.");
+            foreach (var failure in failures)
+                Log.Warn($"An unused protected CLI copy couldn't be removed ({failure}).");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Unused protected CLI copies were kept: {ex.Message}");
+        }
     }
 
     /// <summary>

@@ -486,6 +486,38 @@ public sealed class ScheduleManagerTests : IDisposable
         Assert.Equal(Path.GetDirectoryName(job.ExecutablePath), job.WorkingDirectory);
     }
 
+    [Fact]
+    public void A_cli_copy_is_removed_once_no_job_runs_it()
+    {
+        var source = CreateFakeExecutable("DeepPurgeCli.exe", "release one");
+        var backend = new FakeTaskSchedulerBackend();
+        var bundles = Path.Combine(_tempRoot, "protected", "v2");
+        var stranger = Path.Combine(bundles, "notes");
+        var flatCopy = Path.Combine(_tempRoot, "protected", "DeepPurgeCli-0123456789abcdef.exe");
+        ScheduleJob Job(string name) =>
+            new(name, ScheduleFrequency.Daily, DayOfWeek.Monday, 2, 30, "clean junk");
+
+        Assert.True(CreateManager(backend).CreateJob(Job("Nightly"), source));
+        Assert.True(CreateManager(backend).CreateJob(Job("Weekly"), source));
+        var first = Assert.Single(Directory.GetDirectories(bundles));
+        Directory.CreateDirectory(stranger);
+        File.WriteAllBytes(flatCopy, "MZold"u8.ToArray());
+
+        // The next release moves Nightly to its own copy; Weekly still runs the first.
+        CreateFakeExecutable("DeepPurgeCli.exe", "release two");
+        var manager = CreateManager(backend);
+        Assert.True(manager.CreateJob(Job("Nightly"), source), manager.LastError);
+        Assert.True(Directory.Exists(first));
+        Assert.False(File.Exists(flatCopy));
+
+        Assert.True(manager.DeleteJob("Weekly"), manager.LastError);
+        Assert.False(Directory.Exists(first));
+        var nightly = Assert.Single(manager.ListJobs());
+        Assert.True(nightly.IsTrusted, nightly.Diagnostic);
+        Assert.True(Directory.Exists(stranger));
+        Assert.Equal(2, Directory.GetDirectories(bundles).Length);
+    }
+
     private ScheduleManager CreateManager(FakeTaskSchedulerBackend backend)
         => new(backend, CreateStore(), UserSid);
 
