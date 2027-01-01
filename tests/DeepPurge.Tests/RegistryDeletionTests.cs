@@ -161,6 +161,53 @@ public class RegistryDeletionTests : IDisposable
     }
 
     [Fact]
+    public void A_per_user_class_deleted_through_HKCR_restores_to_the_users_classes_only()
+    {
+        var sid = WindowsIdentity.GetCurrent().User!.Value;
+        var className = $"DeepPurgeTests.{Guid.NewGuid():N}";
+        var userClassKey = $@"Software\Classes\{className}";
+        using (var key = Registry.CurrentUser.CreateSubKey($@"{userClassKey}\shell\open"))
+            key.SetValue("", "Open with test");
+
+        try
+        {
+            Assert.True(RegistryDeletion.TryParseKeyPath($@"HKCU\{userClassKey}", out var parsed));
+            Assert.Equal($@"HKU\{sid}_Classes\{className}", parsed.CanonicalPath);
+            Assert.Equal(
+                RegistryDeletionStatus.SkippedUnsafePath,
+                RegistryDeletion.DeleteKeyTree($@"HKU\{sid}_Classes", "test", dryRun: true, _backupStore).Status);
+
+            var result = RegistryDeletion.DeleteKeyTree($@"HKCR\{className}", "test-hkcr-delete", dryRun: false, _backupStore);
+
+            Assert.Equal(RegistryDeletionStatus.Deleted, result.Status);
+            Assert.False(KeyExists(userClassKey));
+            var backup = File.ReadAllText(result.BackupPath!);
+            Assert.Contains($@"[HKEY_USERS\{sid}_Classes\{className}]", backup);
+            Assert.DoesNotContain("HKEY_CLASSES_ROOT", backup);
+
+            var import = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                Path.Combine(Environment.SystemDirectory, "reg.exe"))
+            {
+                ArgumentList = { "import", result.BackupPath! },
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true,
+            })!;
+            Assert.True(import.WaitForExit(15_000));
+            Assert.Equal(0, import.ExitCode);
+
+            using (var restored = Registry.CurrentUser.OpenSubKey($@"{userClassKey}\shell\open"))
+                Assert.Equal("Open with test", restored?.GetValue(""));
+            using (var machine = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Classes\{className}"))
+                Assert.Null(machine);
+        }
+        finally
+        {
+            TryDeleteTestKey(userClassKey);
+        }
+    }
+
+    [Fact]
     public void DeleteValue_backs_up_parent_deletes_value_and_records_hkcu_value()
     {
         var subKey = $@"{TestRoot}\value_{Guid.NewGuid():N}";

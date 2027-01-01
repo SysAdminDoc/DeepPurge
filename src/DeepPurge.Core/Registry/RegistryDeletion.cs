@@ -113,9 +113,23 @@ public static class RegistryDeletion
         if (!TryParseKeyPath(registryPath, out var target))
             return Result(RegistryDeletionStatus.SkippedMalformedPath, registryPath);
 
-        if (!SafetyGuard.IsRegistryPathSafeToDelete(target.CanonicalPath))
+        if (!SafetyGuard.IsRegistryPathSafeToDelete(target.CanonicalPath) || IsUserHiveRoot(target))
             return Result(RegistryDeletionStatus.SkippedUnsafePath, target.CanonicalPath);
 
+        if (target.Hive == RegistryHive.ClassesRoot)
+            return DeleteClassesRootParts(target, valueName: null,
+                part => part.Hive == RegistryHive.ClassesRoot
+                    ? DeleteKeyTreeCore(part, operation, dryRun, backupStore)
+                    : DeleteKeyTree(part.CanonicalPath, operation, dryRun, backupStore));
+        return DeleteKeyTreeCore(target, operation, dryRun, backupStore);
+    }
+
+    private static RegistryDeletionResult DeleteKeyTreeCore(
+        RegistryPathParts target,
+        string operation,
+        bool dryRun,
+        RegistryBackupStore backupStore)
+    {
         RegistryBackupArtifact? artifact = null;
         var prepared = false;
         try
@@ -261,6 +275,10 @@ public static class RegistryDeletion
         if (!SafetyGuard.IsRegistryPathSafeToDelete(canonicalValuePath))
             return Result(RegistryDeletionStatus.SkippedUnsafePath, canonicalValuePath);
 
+        if (target.Hive == RegistryHive.ClassesRoot && UserContext.Current.Sid is { Length: > 0 })
+            return DeleteClassesRootParts(target, valueName,
+                part => DeleteValueCore(part, valueName, operation, dryRun, backupStore));
+
         RegistryBackupArtifact? artifact = null;
         var prepared = false;
         try
@@ -380,15 +398,93 @@ public static class RegistryDeletion
         // scanners read. Under Administrator Protection the process's own
         // HKEY_CURRENT_USER is the elevated account's, so go through HKU.
         var user = UserContext.Current;
-        if (hive == RegistryHive.CurrentUser && !user.IsProcessUser && !string.IsNullOrEmpty(user.Sid))
+        if (hive == RegistryHive.CurrentUser && !string.IsNullOrEmpty(user.Sid) &&
+            TrySplitClassesLink(subKey, out var classesRest))
+        {
+            hive = RegistryHive.Users;
+            hiveName = "HKU";
+            subKey = JoinClassesHive(user.Sid, classesRest);
+        }
+        else if (hive == RegistryHive.CurrentUser && !user.IsProcessUser && !string.IsNullOrEmpty(user.Sid))
         {
             hive = RegistryHive.Users;
             hiveName = "HKU";
             subKey = $@"{user.Sid}\{subKey}";
         }
+        else if (hive == RegistryHive.Users)
+        {
+            var sidEnd = subKey.IndexOf('\\');
+            if (sidEnd > 0 &&
+                !subKey[..sidEnd].EndsWith("_Classes", StringComparison.OrdinalIgnoreCase) &&
+                TrySplitClassesLink(subKey[(sidEnd + 1)..], out var userClassesRest))
+                subKey = JoinClassesHive(subKey[..sidEnd], userClassesRest);
+        }
 
         target = new RegistryPathParts(hive, hiveName, subKey);
         return true;
+    }
+
+    /// <summary>
+    /// <c>Software\Classes</c> in a user's hive is a registry link to that
+    /// user's own classes hive, <c>HKU\&lt;SID&gt;_Classes</c>. The no-follow
+    /// opener refuses links, so paths through it are rewritten to the real hive.
+    /// </summary>
+    private static bool TrySplitClassesLink(string subKey, out string rest)
+    {
+        const string link = @"Software\Classes";
+        rest = string.Empty;
+        if (subKey.Equals(link, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!subKey.StartsWith(link + "\\", StringComparison.OrdinalIgnoreCase)) return false;
+        rest = subKey[(link.Length + 1)..];
+        return true;
+    }
+
+    private static string JoinClassesHive(string sid, string rest)
+        => rest.Length == 0 ? $"{sid}_Classes" : $@"{sid}_Classes\{rest}";
+
+    /// <summary>A whole user hive (<c>HKU\&lt;SID&gt;</c> or its classes hive) is never a cleanup target.</summary>
+    private static bool IsUserHiveRoot(RegistryPathParts target)
+        => target.Hive == RegistryHive.Users && target.SubKey.IndexOf('\\') < 0;
+
+    /// <summary>
+    /// HKCR is a merged view of the desktop user's classes and HKLM\Software\Classes.
+    /// A backup taken through it says HKEY_CLASSES_ROOT, and reg import writes such
+    /// keys to HKLM, so a per-user association would come back for every user.
+    /// Each real copy is handled on its own, with a backup naming its own hive.
+    /// </summary>
+    private static RegistryDeletionResult DeleteClassesRootParts(
+        RegistryPathParts target,
+        string? valueName,
+        Func<RegistryPathParts, RegistryDeletionResult> deletePart)
+    {
+        var requested = valueName is null ? target.CanonicalPath : $"{target.CanonicalPath}\\{valueName}";
+        var userSid = UserContext.Current.Sid;
+        if (string.IsNullOrEmpty(userSid))
+            return deletePart(target);
+
+        var parts = new[]
+        {
+            new RegistryPathParts(RegistryHive.Users, "HKU", JoinClassesHive(userSid, target.SubKey)),
+            new RegistryPathParts(RegistryHive.LocalMachine, "HKLM", $@"SOFTWARE\Classes\{target.SubKey}"),
+        };
+        var results = parts
+            .Select(deletePart)
+            .Where(r => r.Status != RegistryDeletionStatus.SkippedMissing)
+            .ToList();
+
+        if (results.Count == 0) return Result(RegistryDeletionStatus.SkippedMissing, requested);
+        if (results.Count == 1) return results[0];
+
+        var first = results[0];
+        var problem = results.FindIndex(r => r.Status is not (RegistryDeletionStatus.Deleted or RegistryDeletionStatus.DryRun));
+        if (problem < 0)
+            return Result(first.Status, requested, first.BackupPath, operationId: first.OperationId, backupSha256: first.BackupSha256);
+
+        var failed = results[problem];
+        var done = string.Join(", ", results.Where(r => r.Deleted).Select(r => r.Path));
+        var message = $"{failed.Path}: {failed.ErrorMessage ?? failed.Status.ToString()}" +
+                      (done.Length > 0 ? $". Removed {done}, which can be restored from its backup." : ".");
+        return Result(failed.Status, requested, failed.BackupPath, message, failed.OperationId, failed.BackupSha256);
     }
 
     public static bool TryParseValuePath(

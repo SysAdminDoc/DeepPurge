@@ -13,6 +13,8 @@ All notable changes to DeepPurge will be documented in this file.
 
 ### Fixed
 
+- - Removing MuiCache leftovers and other per-user class entries works again. They were always skipped as a registry link, so the rows stayed after every cleanup.
+- - Restoring a deleted file type or shell entry that belonged to one user no longer brings it back for every user. Keys under HKEY_CLASSES_ROOT are now backed up and removed from the hive they really live in (the user's own classes or the machine's), and each backup restores to that same place.
 - - Screen readers now announce a name for every text box, grid and unlabeled checkbox in the main window: the select-all checkbox, the forced uninstall name and folder boxes, the registry search box, the repair output and 19 result grids that had none.
 - - The tray icon comes back when Explorer restarts (after a crash, an update or Rebuild Icon Cache). Before, it stayed gone until DeepPurge was restarted.
 - - When a Windows Installer uninstall fails, DeepPurge now says why instead of only showing an exit code. It reads the installer's verbose log and explains the common cases: VBScript turned off (with where to turn it back on), another installation already running, the product no longer installed, a cancelled uninstall, and a failed custom action by name. The log is kept in a protected folder under ProgramData, last 20 only.
