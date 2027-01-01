@@ -23,6 +23,7 @@ internal static class OriginalUserProcessLauncher
     private const short SwHide = 0;
     private const uint CreateNoWindow = 0x08000000;
     private const uint CreateUnicodeEnvironment = 0x00000400;
+    private const uint CreateSuspended = 0x00000004;
     private const uint HandleFlagInherit = 0x00000001;
     private const uint GenericRead = 0x80000000;
     private const uint FileShareRead = 0x00000001;
@@ -89,7 +90,8 @@ internal static class OriginalUserProcessLauncher
             };
             var commandLine = new StringBuilder(BuildCommandLine(command));
             var creationFlags = CreateUnicodeEnvironment |
-                                (command.CreateNoWindow ? CreateNoWindow : 0);
+                                (command.CreateNoWindow ? CreateNoWindow : 0) |
+                                (command.Job is not null ? CreateSuspended : 0);
             var workingDirectory = ResolveWorkingDirectory(command.WorkingDirectory);
 
             if (!CreateProcessWithTokenW(
@@ -112,6 +114,14 @@ internal static class OriginalUserProcessLauncher
 
             try
             {
+                if (command.Job is { } job)
+                {
+                    // Joined while suspended, so nothing it starts escapes the job.
+                    if (!job.TryAssign(processInfo.Process, out var jobReason))
+                        Diagnostics.Log.Warn($"{Path.GetFileName(command.FileName)} didn't join its job: {jobReason}");
+                    if (ResumeThread(processInfo.Thread) == uint.MaxValue)
+                        throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not resume the started process.");
+                }
                 process = Process.GetProcessById(checked((int)processInfo.ProcessId));
             }
             finally
@@ -587,6 +597,9 @@ internal static class OriginalUserProcessLauncher
         ref int tokenInformation,
         int tokenInformationLength,
         out int returnLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint ResumeThread(IntPtr thread);
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

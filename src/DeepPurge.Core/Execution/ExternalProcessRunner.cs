@@ -39,6 +39,13 @@ public sealed record ExternalProcessCommand(string FileName)
     /// </summary>
     public string? RawArguments { get; init; }
 
+    /// <summary>
+    /// A job the started process joins, so a caller can wait for everything
+    /// it starts. The original-user broker starts the process suspended and
+    /// resumes it once it's in the job; a direct start joins right after.
+    /// </summary>
+    public ProcessJob? Job { get; init; }
+
     public ProcessStartInfo ToStartInfo()
     {
         var psi = new ProcessStartInfo
@@ -187,6 +194,8 @@ public static class ExternalProcessRunner
 
             if (!process.Start())
                 return new(command, -1, "", "process did not start", Started: false, TimedOut: false, Canceled: false, StartError: "process did not start");
+            if (command.Job is { } job && !job.TryAssign(process, out var jobReason))
+                Diagnostics.Log.Warn($"{Path.GetFileName(command.FileName)} didn't join its job: {jobReason}");
 
             var outputTask = CaptureAsync(
                 process.StandardOutput,

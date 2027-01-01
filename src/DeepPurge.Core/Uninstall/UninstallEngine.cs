@@ -183,6 +183,7 @@ public class UninstallEngine
                     result.Outcome = result.Success
                         ? UninstallOutcome.Completed
                         : UninstallOutcome.Failed;
+                    if (result.Success) await WaitForUninstallEntryGoneAsync(program, ct);
                 }
             }
             else
@@ -716,15 +717,95 @@ public class UninstallEngine
     {
         var psi = BuildUninstallerStartInfo(uninstallCommand, silent);
         var (route, reason) = UninstallLaunchPolicy.Choose(program);
-        return route switch
-        {
-            UninstallLaunchRoute.Refused => (-1, string.Empty, reason),
+        if (route == UninstallLaunchRoute.Refused) return (-1, string.Empty, reason);
+
+        // Every process the uninstaller starts joins this job, so the wait
+        // covers an NSIS uninstaller's %TEMP% copy and not just its stub.
+        using var job = ProcessJob.TryCreate();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var run = route == UninstallLaunchRoute.OriginalUser
             // Per-user uninstallers run as their owner, so their writes land
             // in that user's profile and the admin token is never lent out.
-            UninstallLaunchRoute.OriginalUser => await RunProcessAsync(
-                UninstallLaunchPolicy.ToOriginalUserCommand(psi), ct).ConfigureAwait(false),
-            _ => await RunProcessAsync(psi, ct, forceRedirect: false).ConfigureAwait(false),
-        };
+            ? await RunProcessAsync(UninstallLaunchPolicy.ToOriginalUserCommand(psi) with { Job = job }, ct).ConfigureAwait(false)
+            : await RunProcessAsync(psi, ct, forceRedirect: false, job).ConfigureAwait(false);
+
+        if (job is null) return run;
+        return await WaitForJobAsync(job, run, UninstallerTimeout - clock.Elapsed, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// After the launched process exits, waits for everything else in its job.
+    /// Runs out of time or cancelled: ends what's left, like the launched process.
+    /// </summary>
+    internal async Task<(int exitCode, string output, string error)> WaitForJobAsync(
+        ProcessJob job,
+        (int exitCode, string output, string error) run,
+        TimeSpan remaining,
+        CancellationToken ct)
+    {
+        int active;
+        try { active = job.ActiveProcessCount; }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            Diagnostics.Log.Warn($"Couldn't read the uninstaller's job: {ex.Message}");
+            return run;
+        }
+        if (active == 0) return run;
+
+        StatusChanged?.Invoke($"Waiting for {active} process(es) the uninstaller started...");
+        bool emptied;
+        try
+        {
+            emptied = await job.WaitUntilEmptyAsync(remaining < TimeSpan.Zero ? TimeSpan.Zero : remaining, ct)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            job.Terminate();
+            return (-1, run.output, "Uninstaller was cancelled");
+        }
+        if (emptied) return run;
+
+        job.Terminate();
+        return (-1, run.output, "Uninstaller timed out while a process it started was still running");
+    }
+
+    /// <summary>How long to wait for a finished uninstaller's Uninstall entry to disappear.</summary>
+    internal static TimeSpan UninstallEntryGrace { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// Some uninstallers remove their Uninstall key a moment after the last
+    /// process exits. Waits (bounded) for it so the leftover scan doesn't
+    /// treat the program as still installed.
+    /// </summary>
+    private async Task WaitForUninstallEntryGoneAsync(InstalledProgram program, CancellationToken ct)
+    {
+        if (!Registry.RegistryDeletion.TryParseKeyPath(program.RegistryPath, out var parts)) return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var announced = false;
+        while (UninstallEntryExists(parts) && clock.Elapsed < UninstallEntryGrace)
+        {
+            if (!announced)
+            {
+                StatusChanged?.Invoke("Waiting for the uninstaller to remove its Uninstall entry...");
+                announced = true;
+            }
+            await Task.Delay(TimeSpan.FromMilliseconds(500), ct).ConfigureAwait(false);
+        }
+    }
+
+    private static bool UninstallEntryExists(Registry.RegistryPathParts parts)
+    {
+        try
+        {
+            using var hive = global::Microsoft.Win32.RegistryKey.OpenBaseKey(parts.Hive, global::Microsoft.Win32.RegistryView.Registry64);
+            using var key = hive.OpenSubKey(parts.SubKey);
+            return key is not null;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return false;
+        }
     }
 
     private async Task<(int exitCode, string output, string error)> RunProcessAsync(
@@ -744,7 +825,7 @@ public class UninstallEngine
     }
 
     private async Task<(int exitCode, string output, string error)> RunProcessAsync(
-        ProcessStartInfo psi, CancellationToken ct, bool forceRedirect)
+        ProcessStartInfo psi, CancellationToken ct, bool forceRedirect, ProcessJob? job = null)
     {
         if (forceRedirect)
         {
@@ -775,6 +856,10 @@ public class UninstallEngine
         try
         {
             process.Start();
+            // Joins straight after Start; an uninstaller that hands off to a
+            // copy needs tens of milliseconds to write it first.
+            if (job is not null && !job.TryAssign(process, out var jobReason))
+                Diagnostics.Log.Warn($"The uninstaller didn't join its job: {jobReason}");
             if (psi.RedirectStandardOutput) process.BeginOutputReadLine();
             if (psi.RedirectStandardError)  process.BeginErrorReadLine();
         }
