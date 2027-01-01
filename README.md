@@ -119,7 +119,7 @@ The interface is organized around the work you are trying to do:
 | Workspace | Highlights |
 |---|---|
 | Software | Installed programs, Bulk Uninstall, Forced Uninstall, Windows Apps, Leftover Scanner, package sources, trust facts, and Export. |
-| Cleanup | Junk Cleaner, Evidence Remover, Empty Folders, Disk Analyzer, an orphaned MSI/MSP report, and Skipped-item details. |
+| Cleanup | Junk Cleaner, Evidence Remover, Empty Folders, Disk Analyzer, orphaned MSI/MSP cleanup, and Skipped-item details. |
 | System | Autorun Manager, Browser Extensions, Services Manager, Scheduled Tasks, Context Menu Cleaner, and Registry Hunter. |
 | Diagnostics | Health Dashboard, Startup Impact ratings, Digital signature badges, BAM remnant discovery, and OEM bloat scoring. |
 | Repair | SFC / DISM / chkdsk, Font + Icon cache rebuild, Per-app repair, and Driver Store cleanup. |
@@ -144,7 +144,7 @@ The interface is organized around the work you are trying to do:
 ### Cleanup and system care
 
 - **Junk Cleaner**, **Evidence Remover**, **Empty Folders**, and **Disk Analyzer** cover common storage and privacy work. Package caches you've moved to a Dev Drive with `npm_config_cache`, `PIP_CACHE_DIR`, `NUGET_HTTP_CACHE_PATH` or `NUGET_PLUGINS_CACHE_PATH` are found where they live. Outside your AppData folders they're report only.
-- **Orphaned MSI/MSP report** checks installer payloads against registered products. It only reports them, since removing the wrong one breaks repairs and uninstalls. The Junk Cleaner marks anything it can't delete (Windows.old, the Package Cache, the Delivery Optimization and font caches) as report only, and leaves it out of the space you can free.
+- **Orphaned MSI/MSP cleanup** finds cached installer packages in `C:\Windows\Installer` that no product or patch uses. It reads the registrations two ways, from the registry and from Windows Installer itself, and only offers the packages when both reads finish and agree, no install is running and no restart is pending. You tick them yourself (the CLI and scheduled cleans leave them alone). They're moved to a backup folder in ProgramData, never deleted, and Deletion Recovery puts them back. The Junk Cleaner marks anything it can't delete (Windows.old, the Package Cache, the Delivery Optimization and font caches) as report only, and leaves it out of the space you can free.
 - **Dry-run / Preview mode** is available across destructive pipelines.
 - **Secure Delete** is an expert-only selected-file path. It doesn't claim to wipe volume free space.
 - **Skipped-item details** explain missing, denied, protected, locked, failed, and too-recent results.

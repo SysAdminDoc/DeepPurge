@@ -80,6 +80,19 @@ public static class DeletionManifest
         return TryAppend(entry);
     }
 
+    /// <summary>A file moved into one of DeepPurge's backup folders rather than deleted.</summary>
+    internal static bool RecordMovedToBackup(string path, long sizeBytes, string operation, string backupPath)
+        => TryAppend(new DeletionEntry(
+            path,
+            "file",
+            sizeBytes,
+            DateTime.UtcNow,
+            operation,
+            SchemaVersion: 2,
+            Outcome: FileSystem.InstallerPackageCleaner.MovedOutcome,
+            BackupPath: backupPath,
+            Recoverable: true));
+
     public static void RecordFile(string path, string operation)
     {
         long size = 0;
@@ -213,6 +226,19 @@ public static class DeletionManifest
                     unrecoverable++;
                     details.Add($"Registry restore blocked for {entry.Path}: {validationReason}");
                 }
+            }
+            else if (entry.Outcome.Equals(FileSystem.InstallerPackageCleaner.MovedOutcome, StringComparison.OrdinalIgnoreCase))
+            {
+                if (FileSystem.InstallerPackageCleaner.TryRestore(FileSystem.InstallerCacheHost.Windows, entry, dryRun, out var detail))
+                {
+                    if (dryRun) recoverable++;
+                    else filesRestored++;
+                }
+                else if (!File.Exists(entry.Path))
+                {
+                    unrecoverable++;
+                }
+                details.Add(detail);
             }
             else if (!entry.Recoverable ||
                      entry.Operation.Contains("secure", StringComparison.OrdinalIgnoreCase) ||
@@ -357,7 +383,8 @@ public static class DeletionManifest
         => entry.Outcome.Equals("Succeeded", StringComparison.OrdinalIgnoreCase) ||
            entry.Outcome.Equals("Recycled", StringComparison.OrdinalIgnoreCase) ||
            entry.Outcome.Equals("PermanentlyDeleted", StringComparison.OrdinalIgnoreCase) ||
-           entry.Outcome.Equals("SecurelyDeleted", StringComparison.OrdinalIgnoreCase);
+           entry.Outcome.Equals("SecurelyDeleted", StringComparison.OrdinalIgnoreCase) ||
+           entry.Outcome.Equals(FileSystem.InstallerPackageCleaner.MovedOutcome, StringComparison.OrdinalIgnoreCase);
 
     private static List<DeletionEntry> LoadEntriesFromFile(string filePath)
     {

@@ -405,6 +405,33 @@ public static class SafetyGuard
             IsSamePathOrDescendant(normalized, NormalizePath(parent)));
     }
 
+    /// <summary>
+    /// The one allowance inside %WINDIR%\Installer: a cached .msi or .msp
+    /// directly in that folder, never in a subfolder such as $PatchCache$.
+    /// Passing this only means the path has the right shape; the caller
+    /// must still prove no product or patch uses the file.
+    /// </summary>
+    public static bool IsWindowsInstallerPackagePath(string path)
+        => IsWindowsInstallerPackagePath(path, Path.Combine(WinDir, "Installer"));
+
+    internal static bool IsWindowsInstallerPackagePath(string path, string installerFolder)
+    {
+        if (!IsPathSafeToDelete(path)) return false;
+        string normalized, folder;
+        try
+        {
+            normalized = NormalizePath(path);
+            folder = NormalizePath(installerFolder);
+        }
+        catch { return false; }
+
+        if (!string.Equals(Path.GetDirectoryName(normalized), folder, StringComparison.OrdinalIgnoreCase))
+            return false;
+        var extension = Path.GetExtension(normalized);
+        return extension.Equals(".msi", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".msp", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Returns true if the path is a reparse point (symlink, junction, mount point). Callers must NOT recurse into reparse points during deletion.</summary>
     public static bool IsReparsePoint(string path)
     {

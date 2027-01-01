@@ -429,7 +429,14 @@ public static class Program
                 case "junk":
                 {
                     var scan = await Task.Run(() => JunkFilesCleaner.ScanForJunk(), ct);
-                    foreach (var c in scan) c.IsSelected = true;
+                    foreach (var c in scan)
+                    {
+                        // Opt-in categories (cached installer packages) are only
+                        // moved when someone ticks them in the Junk Cleaner.
+                        c.IsSelected = !c.IsOptIn;
+                        if (c.IsOptIn && c.CanSelect && c.Files.Count > 0)
+                            say.WriteLine($"[junk] {c.Name}: {c.Files.Count} left alone. Tick them in the Junk Cleaner to move them to the backup.");
+                    }
                     summary = await Task.Run(() => JunkFilesCleaner.DeleteJunkSafe(scan, catOpt, ProgressSink("junk"), ct), ct);
                     break;
                 }

@@ -63,6 +63,7 @@ public sealed class SelfTeardown
             new Store("Service start history", DataPaths.ServiceStartHistory, BacksUndo: true),
             new Store("Registry backups", DataPaths.RegistryBackups, BacksUndo: true),
             new Store("Driver backups", DataPaths.DriverBackups, BacksUndo: true),
+            new Store("Installer package backups", DataPaths.InstallerPackageBackups, BacksUndo: true),
         });
 
     public IReadOnlyList<TeardownStep> Run(bool dryRun, bool includeRollback)

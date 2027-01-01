@@ -89,6 +89,15 @@ public static class DataPaths
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         "DeepPurge",
         "ServiceStartHistory");
+    /// <summary>
+    /// Administrator-owned copies of the cached Windows Installer packages
+    /// the Junk Cleaner moved out of %WINDIR%\Installer, one folder per run,
+    /// so a restore can put them back.
+    /// </summary>
+    public static string InstallerPackageBackups => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "DeepPurge",
+        "InstallerPackageBackups");
     public static string Snapshots => Ensure(Path.Combine(Root, "Snapshots"));
     public static string Cleaners  => Ensure(Path.Combine(Root, "Cleaners"));
     public static string Config    => Ensure(Path.Combine(Root, "Config"));

@@ -71,6 +71,8 @@ public enum DeletionOutcomeKind
     Skipped,
     Failed,
     Cancelled,
+    /// <summary>Moved into one of DeepPurge's backup folders, from where a restore can put it back.</summary>
+    MovedToBackup,
 }
 
 /// <summary>One filesystem item and the result of applying DeleteOptions.</summary>
@@ -85,7 +87,8 @@ public sealed record DeletionResult(
     public bool IsConfirmed => Outcome is
         DeletionOutcomeKind.Recycled or
         DeletionOutcomeKind.PermanentlyDeleted or
-        DeletionOutcomeKind.SecurelyDeleted;
+        DeletionOutcomeKind.SecurelyDeleted or
+        DeletionOutcomeKind.MovedToBackup;
 
     public bool IsPreview => Outcome == DeletionOutcomeKind.Preview;
 

@@ -40,6 +40,15 @@ public class JunkCategory : INotifyPropertyChanged
     /// <summary>What to use instead, shown after the description of a report-only category.</summary>
     internal string ReportOnlyHint { get; set; } = "";
 
+    /// <summary>
+    /// Only cleaned when a person ticks it. The CLI and scheduled jobs
+    /// select every other category and leave this one alone.
+    /// </summary>
+    public bool IsOptIn { get; internal set; }
+
+    /// <summary>Its files are cached installer packages, moved to a backup folder instead of deleted.</summary>
+    internal bool MovesToInstallerBackup { get; set; }
+
     public bool IsSelected
     {
         get => _isSelected;
@@ -65,7 +74,6 @@ public static class JunkFilesCleaner
     private static readonly TimeSpan RecentThreshold = TimeSpan.FromHours(1);
     private static readonly TimeSpan LogAge = TimeSpan.FromDays(7);
     private static readonly TimeSpan PrefetchAge = TimeSpan.FromDays(30);
-    private static readonly TimeSpan InstallerPackageAge = TimeSpan.FromDays(14);
     private static readonly string WinDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
     private static readonly string ProgramData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
     private static readonly string SystemDrive = Path.GetPathRoot(WinDir)?.TrimEnd('\\') ?? @"C:";
@@ -112,7 +120,10 @@ public static class JunkFilesCleaner
         var result = new List<JunkCategory>(categories.Count);
         foreach (var cat in categories)
         {
-            var blocked = cat.Files.Where(f => !deletable(f.Path)).ToList();
+            Func<string, bool> allowed = cat.MovesToInstallerBackup
+                ? SafetyGuard.IsWindowsInstallerPackagePath
+                : deletable;
+            var blocked = cat.Files.Where(f => !allowed(f.Path)).ToList();
             if (blocked.Count == 0)
             {
                 result.Add(cat);
@@ -158,13 +169,18 @@ public static class JunkFilesCleaner
         IProgress<DeleteProgress>? progress,
         CancellationToken ct)
     {
-        var all = categories
-            .Where(c => c.IsSelected)
+        var selected = categories.Where(c => c.IsSelected).ToList();
+        var packages = selected
+            .Where(c => c.MovesToInstallerBackup)
+            .SelectMany(c => c.Files)
+            .ToList();
+        var all = selected
+            .Where(c => !c.MovesToInstallerBackup)
             .SelectMany(c => c.Files)
             .ToList();
 
         var executor = new DeletionExecutor();
-        var results = new List<DeletionResult>(all.Count);
+        var results = new List<DeletionResult>(all.Count + packages.Count);
 
         for (int i = 0; i < all.Count; i++)
         {
@@ -183,7 +199,7 @@ public static class JunkFilesCleaner
                 results.Add(result);
                 progress?.Report(new DeleteProgress(
                     i + 1,
-                    all.Count,
+                    all.Count + packages.Count,
                     options.DryRun ? results.Where(r => r.IsPreview).Sum(r => r.SizeBytes) :
                         results.Where(r => r.IsConfirmed).Sum(r => r.SizeBytes),
                     file.Path,
@@ -240,10 +256,27 @@ public static class JunkFilesCleaner
                 : results.Where(r => r.IsConfirmed).Sum(r => r.SizeBytes);
             progress?.Report(new DeleteProgress(
                 i + 1,
-                all.Count,
+                all.Count + packages.Count,
                 bytes,
                 file.Path,
                 Skipped: !result.IsConfirmed && !result.IsPreview));
+        }
+
+        // Cached installer packages never go through the delete path: they're
+        // checked again and moved to the installer package backup as one batch.
+        if (packages.Count > 0 && !ct.IsCancellationRequested)
+        {
+            var moved = InstallerPackageCleaner.MoveToBackup(InstallerCacheHost.Windows, packages, options.DryRun, ct);
+            results.AddRange(moved.Select(r => r.IsConfirmed || r.IsPreview
+                ? r
+                : r with { Reason = FormatSkippedReason(r.Reason ?? r.Outcome.ToString(), r.Path) }));
+            progress?.Report(new DeleteProgress(
+                all.Count + packages.Count,
+                all.Count + packages.Count,
+                options.DryRun ? results.Where(r => r.IsPreview).Sum(r => r.SizeBytes) :
+                    results.Where(r => r.IsConfirmed).Sum(r => r.SizeBytes),
+                packages[^1].Path,
+                Skipped: moved.Any(r => !r.IsConfirmed && !r.IsPreview)));
         }
 
         return DeleteSummary.FromResults(results, options.DryRun);
@@ -608,109 +641,28 @@ public static class JunkFilesCleaner
         return cat;
     }
 
-    private static JunkCategory ScanWindowsInstallerOrphans()
+    internal static JunkCategory ScanWindowsInstallerOrphans() => InstallerOrphanCategory(InstallerCacheHost.Windows);
+
+    internal static JunkCategory InstallerOrphanCategory(InstallerCacheHost host)
     {
+        var scan = InstallerPackageCleaner.Scan(host);
         var cat = new JunkCategory
         {
             Name = "Orphaned Windows Installer Packages",
-            Description = "MSI/MSP payloads in %WINDIR%\\Installer not referenced by active products",
-            ReportOnlyHint = "Report only. Removing the wrong package breaks repairs, patches and uninstalls, so DeepPurge doesn't delete them.",
+            Description = "Cached MSI/MSP files in %WINDIR%\\Installer that no installed product or patch uses. " +
+                          "They're moved to DeepPurge's installer package backup, and Deletion Recovery puts them back",
+            Files = scan.Files.ToList(),
             IsSelected = false,
+            IsOptIn = true,
+            MovesToInstallerBackup = true,
         };
-
-        var installerDir = Path.Combine(WinDir, "Installer");
-        if (!Directory.Exists(installerDir)) return cat;
-
-        var referenced = GetReferencedWindowsInstallerPackages();
-        var cutoff = DateTime.Now - InstallerPackageAge;
-
-        try
+        if (scan.BlockedReason is { } reason)
         {
-            foreach (var pattern in new[] { "*.msi", "*.msp" })
-            {
-                foreach (var file in Directory.EnumerateFiles(installerDir, pattern, SearchOption.TopDirectoryOnly))
-                {
-                    try
-                    {
-                        var full = Path.GetFullPath(file);
-                        if (referenced.Contains(full)) continue;
-
-                        var fi = new FileInfo(full);
-                        if (fi.LastWriteTime > cutoff) continue;
-                        cat.Files.Add(new JunkFile { Path = full, Size = fi.Length });
-                    }
-                    catch (Exception ex) { Log.Warn($"Windows Installer package scan failed for '{file}': {ex.Message}"); }
-                }
-            }
+            cat.Description = "Cached MSI/MSP files in %WINDIR%\\Installer that no installed product or patch uses. " +
+                              $"Report only for now. {reason}";
+            cat.IsReportOnly = true;
         }
-        catch (Exception ex) { Log.Warn($"Windows Installer orphan scan failed: {ex.Message}"); }
-
         return cat;
-    }
-
-    private static HashSet<string> GetReferencedWindowsInstallerPackages()
-    {
-        var packages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            using var key = global::Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
-                @"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData");
-            CollectLocalPackageValues(key, packages, depth: 0);
-        }
-        catch (Exception ex) { Log.Warn($"Windows Installer HKLM reference scan failed: {ex.Message}"); }
-
-        try
-        {
-            using var key = UserContext.Current.Hive.OpenSubKey(
-                @"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData");
-            CollectLocalPackageValues(key, packages, depth: 0);
-        }
-        catch (Exception ex) { Log.Warn($"Windows Installer HKCU reference scan failed: {ex.Message}"); }
-
-        return packages;
-    }
-
-    private static void CollectLocalPackageValues(
-        global::Microsoft.Win32.RegistryKey? key,
-        HashSet<string> packages,
-        int depth)
-    {
-        if (key == null || depth > 10) return;
-
-        try
-        {
-            if (key.GetValue("LocalPackage") is string localPackage &&
-                IsWindowsInstallerPackage(localPackage))
-            {
-                packages.Add(Path.GetFullPath(localPackage));
-            }
-        }
-        catch (Exception ex) { Log.Warn($"Windows Installer LocalPackage read failed: {ex.Message}"); }
-
-        string[] subKeys;
-        try { subKeys = key.GetSubKeyNames(); }
-        catch (Exception ex)
-        {
-            Log.Warn($"Windows Installer subkey enumeration failed: {ex.Message}");
-            return;
-        }
-
-        foreach (var subKeyName in subKeys)
-        {
-            try
-            {
-                using var subKey = key.OpenSubKey(subKeyName);
-                CollectLocalPackageValues(subKey, packages, depth + 1);
-            }
-            catch (Exception ex) { Log.Warn($"Windows Installer subkey scan failed for '{subKeyName}': {ex.Message}"); }
-        }
-    }
-
-    private static bool IsWindowsInstallerPackage(string path)
-    {
-        var ext = Path.GetExtension(path);
-        return ext.Equals(".msi", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".msp", StringComparison.OrdinalIgnoreCase);
     }
 
     // ─── APP CACHES ───
