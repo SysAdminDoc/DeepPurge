@@ -8,6 +8,25 @@ using DeepPurge.Core.Safety;
 
 namespace DeepPurge.Core.Firewall;
 
+/// <summary>A firewall rule as Windows holds it, read right before a change.</summary>
+internal sealed record FirewallRuleDefinition(
+    string Name,
+    string DisplayName,
+    string Description,
+    string Group,
+    string Direction,
+    string Action,
+    string Enabled,
+    string Profile,
+    string Program,
+    string Service,
+    string Protocol,
+    IReadOnlyList<string> IcmpType,
+    IReadOnlyList<string> LocalPort,
+    IReadOnlyList<string> RemotePort,
+    IReadOnlyList<string> LocalAddress,
+    IReadOnlyList<string> RemoteAddress);
+
 public class FirewallRuleEntry : INotifyPropertyChanged
 {
     private bool _isSelected;
@@ -196,17 +215,18 @@ public static class FirewallRuleScanner
                 "Present",
                 "Protected Windows firewall rule.");
 
-        var before = JsonSerializer.Serialize(new
-        {
-            rule.Name,
-            rule.DisplayName,
-            rule.Direction,
-            rule.Action,
-            rule.Program,
-            rule.Enabled,
-            rule.Profile,
-        });
-        var rollback = BuildRollbackCommand(rule);
+        // The scan keeps only a few fields, and New-NetFirewallRule defaults
+        // the rest to Any, so read the whole rule now. Without it the rule
+        // can't be put back as it was, so it stays.
+        var definition = CaptureRule(rule.Name, out var captureError);
+        if (definition is null)
+            return AdministrativeMutationPolicy.Failed(
+                operation,
+                target,
+                "Present",
+                $"DeepPurge couldn't read the rule's full definition, so it wasn't deleted: {captureError}");
+        var before = JsonSerializer.Serialize(definition);
+        var rollback = BuildRollbackCommand(definition);
 
         if (dryRun)
             return AdministrativeMutationPolicy.Preview(
@@ -322,18 +342,120 @@ public static class FirewallRuleScanner
     private static string EscapePs(string s) =>
         string.IsNullOrEmpty(s) ? "" : s.Replace("\0", "").Replace("'", "''");
 
-    private static string BuildRollbackCommand(FirewallRuleEntry rule)
+    /// <summary>
+    /// Reads one rule with its port, address, application and service
+    /// filters, or returns null with the reason.
+    /// </summary>
+    internal static FirewallRuleDefinition? CaptureRule(string name, out string reason)
     {
-        var command =
-            $"New-NetFirewallRule -Name '{EscapePs(rule.Name)}' " +
-            $"-DisplayName '{EscapePs(rule.DisplayName)}' " +
-            $"-Direction '{EscapePs(rule.Direction)}' " +
-            $"-Action '{EscapePs(rule.Action)}' " +
-            $"-Enabled '{EscapePs(rule.Enabled)}' " +
-            $"-Profile '{EscapePs(rule.Profile)}'";
-        if (!string.IsNullOrWhiteSpace(rule.Program) && rule.Program != "Any" && rule.Program != "*")
-            command += $" -Program '{EscapePs(rule.Program)}'";
-        return command;
+        var quoted = $"'{EscapePs(name)}'";
+        var script =
+            $"$r = Get-NetFirewallRule -Name {quoted} -ErrorAction Stop; " +
+            "$p = $r | Get-NetFirewallPortFilter; " +
+            "$a = $r | Get-NetFirewallAddressFilter; " +
+            "$app = $r | Get-NetFirewallApplicationFilter; " +
+            "$s = $r | Get-NetFirewallServiceFilter; " +
+            "[pscustomobject]@{ " +
+            "Name = $r.Name; DisplayName = $r.DisplayName; Description = $r.Description; Group = $r.Group; " +
+            "Direction = $r.Direction.ToString(); Action = $r.Action.ToString(); " +
+            "Enabled = $r.Enabled.ToString(); Profile = $r.Profile.ToString(); " +
+            "Program = $app.Program; Service = $s.Service; Protocol = [string]$p.Protocol; " +
+            "IcmpType = @($p.IcmpType); LocalPort = @($p.LocalPort); RemotePort = @($p.RemotePort); " +
+            "LocalAddress = @($a.LocalAddress); RemoteAddress = @($a.RemoteAddress) } | ConvertTo-Json -Compress";
+        try
+        {
+            var result = ExternalProcessRunner.Run(PowerShellCommand(script, TimeSpan.FromSeconds(30)));
+            if (!result.Success || string.IsNullOrWhiteSpace(result.Output))
+            {
+                reason = string.IsNullOrWhiteSpace(result.CombinedOutput) ? result.Status.ToString() : result.CombinedOutput.Trim();
+                return null;
+            }
+            using var doc = JsonDocument.Parse(result.Output);
+            reason = "";
+            return ParseDefinition(doc.RootElement);
+        }
+        catch (Exception ex)
+        {
+            reason = ex.Message;
+            return null;
+        }
+    }
+
+    internal static FirewallRuleDefinition ParseDefinition(JsonElement el) => new(
+        GetStr(el, "Name"),
+        GetStr(el, "DisplayName"),
+        GetStr(el, "Description"),
+        GetStr(el, "Group"),
+        GetStr(el, "Direction"),
+        GetStr(el, "Action"),
+        GetStr(el, "Enabled"),
+        GetStr(el, "Profile"),
+        GetStr(el, "Program"),
+        GetStr(el, "Service"),
+        GetStr(el, "Protocol"),
+        GetList(el, "IcmpType"),
+        GetList(el, "LocalPort"),
+        GetList(el, "RemotePort"),
+        GetList(el, "LocalAddress"),
+        GetList(el, "RemoteAddress"));
+
+    /// <summary>
+    /// The New-NetFirewallRule command that puts the rule back. A value left
+    /// at Any is left out, since that's the cmdlet's default.
+    /// </summary>
+    internal static string BuildRollbackCommand(FirewallRuleDefinition rule)
+    {
+        var command = new System.Text.StringBuilder(
+            $"New-NetFirewallRule -Name {Quote(rule.Name)} " +
+            $"-DisplayName {Quote(rule.DisplayName)} " +
+            $"-Direction {Quote(rule.Direction)} " +
+            $"-Action {Quote(rule.Action)} " +
+            $"-Enabled {Quote(rule.Enabled)} " +
+            $"-Profile {Quote(rule.Profile)}");
+        AddValue(command, "Description", rule.Description);
+        AddValue(command, "Group", rule.Group);
+        AddValue(command, "Program", rule.Program);
+        AddValue(command, "Service", rule.Service);
+        AddValue(command, "Protocol", rule.Protocol);
+        AddList(command, "IcmpType", rule.IcmpType);
+        AddList(command, "LocalPort", rule.LocalPort);
+        AddList(command, "RemotePort", rule.RemotePort);
+        AddList(command, "LocalAddress", rule.LocalAddress);
+        AddList(command, "RemoteAddress", rule.RemoteAddress);
+        return command.ToString();
+    }
+
+    private static string Quote(string value) => $"'{EscapePs(value)}'";
+
+    private static bool IsAny(string value) =>
+        string.IsNullOrWhiteSpace(value) ||
+        value.Equals("Any", StringComparison.OrdinalIgnoreCase) ||
+        value == "*";
+
+    private static void AddValue(System.Text.StringBuilder command, string parameter, string value)
+    {
+        if (!IsAny(value)) command.Append($" -{parameter} {Quote(value)}");
+    }
+
+    private static void AddList(System.Text.StringBuilder command, string parameter, IReadOnlyList<string> values)
+    {
+        var kept = values.Where(v => !IsAny(v)).ToList();
+        if (kept.Count > 0) command.Append($" -{parameter} {string.Join(",", kept.Select(Quote))}");
+    }
+
+    private static IReadOnlyList<string> GetList(JsonElement el, string prop)
+    {
+        if (!el.TryGetProperty(prop, out var val)) return Array.Empty<string>();
+        return val.ValueKind switch
+        {
+            JsonValueKind.Array => val.EnumerateArray()
+                .Select(item => item.ValueKind == JsonValueKind.String ? item.GetString() ?? "" : item.ToString())
+                .Where(item => item.Length > 0)
+                .ToList(),
+            JsonValueKind.String => new[] { val.GetString() ?? "" },
+            JsonValueKind.Number => new[] { val.ToString() },
+            _ => Array.Empty<string>(),
+        };
     }
 
     public static string EncodePsCommand(string script) =>
