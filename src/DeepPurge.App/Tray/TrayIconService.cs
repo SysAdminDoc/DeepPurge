@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using DeepPurge.App.ViewModels;
+using DeepPurge.Core.App;
 using DeepPurge.Core.Diagnostics;
 using DeepPurge.Core.Schedule;
 
@@ -15,10 +16,6 @@ namespace DeepPurge.App.Tray;
 internal sealed class TrayIconService : IDisposable
 {
     private const int TrayIconId = 1;
-    private const int WmTrayIcon = 0x800 + 42;
-    private const int WmLButtonDblClk = 0x0203;
-    private const int WmRButtonUp = 0x0205;
-    private const int WmContextMenu = 0x007B;
     private const int NimAdd = 0x00000000;
     private const int NimModify = 0x00000001;
     private const int NimDelete = 0x00000002;
@@ -38,6 +35,7 @@ internal sealed class TrayIconService : IDisposable
     private readonly IntPtr _icon;
     private readonly bool _ownsIcon;
     private readonly HwndSource? _source;
+    private readonly TrayMessageRouter _router;
     private readonly ContextMenu _menu;
     private readonly MenuItem _scheduleStatusItem;
     private readonly MenuItem _previewItem;
@@ -58,6 +56,11 @@ internal sealed class TrayIconService : IDisposable
         _exitApplication = exitApplication;
         _showToast = showToast;
         _hwnd = new WindowInteropHelper(owner).Handle;
+        _router = new TrayMessageRouter(TrayIconId, TrayMessageRouter.RegisterTaskbarCreated());
+        if (_router.TaskbarCreatedMessage == 0)
+            Log.Warn($"TaskbarCreated registration failed: Win32 {Marshal.GetLastWin32Error()}; the tray icon won't return after Explorer restarts");
+        else if (!_router.AllowFromShell(_hwnd))
+            Log.Warn($"Allowing TaskbarCreated through UIPI failed: Win32 {Marshal.GetLastWin32Error()}");
         _source = HwndSource.FromHwnd(_hwnd);
         _source?.AddHook(WndProc);
         _icon = ExtractSmallIcon(Environment.ProcessPath, out _ownsIcon);
@@ -110,7 +113,7 @@ internal sealed class TrayIconService : IDisposable
     {
         var data = CreateNotifyIconData();
         data.uFlags = NifMessage | NifIcon | NifTip;
-        data.uCallbackMessage = WmTrayIcon;
+        data.uCallbackMessage = TrayMessageRouter.CallbackMessage;
         data.hIcon = _icon;
         data.szTip = "DeepPurge";
         NotifyIcon(NimAdd, ref data, "add");
@@ -128,18 +131,20 @@ internal sealed class TrayIconService : IDisposable
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg != WmTrayIcon || wParam.ToInt32() != TrayIconId) return IntPtr.Zero;
-
-        var mouseMessage = lParam.ToInt32();
-        if (mouseMessage == WmLButtonDblClk)
+        switch (_router.Route(msg, wParam, lParam))
         {
-            _openMainWindow();
-            handled = true;
-        }
-        else if (mouseMessage is WmRButtonUp or WmContextMenu)
-        {
-            ShowContextMenu();
-            handled = true;
+            case TrayAction.AddIconAgain when !_disposed:
+                Log.Info("Explorer restarted; adding the tray icon again");
+                AddTrayIcon();
+                break;
+            case TrayAction.OpenMainWindow:
+                _openMainWindow();
+                handled = true;
+                break;
+            case TrayAction.ShowMenu:
+                ShowContextMenu();
+                handled = true;
+                break;
         }
 
         return IntPtr.Zero;
