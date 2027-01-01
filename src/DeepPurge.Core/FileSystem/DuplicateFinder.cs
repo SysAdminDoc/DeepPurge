@@ -821,7 +821,7 @@ public class DuplicateFinder
     {
         LoadCache();
         _cloudOnly.Clear();
-        var dirs = new List<(string Path, long Size, int FileCount, string Fingerprint)>();
+        var dirs = new List<(string Path, DirectoryFingerprint Fingerprint)>();
 
         int scanned = 0;
         foreach (var root in roots.Where(r => !string.IsNullOrEmpty(r) && Directory.Exists(r)))
@@ -832,21 +832,44 @@ public class DuplicateFinder
                 scanned++;
                 if (scanned % 100 == 0) progress?.Report($"Scanning directories: {scanned:N0}...");
 
-                var fingerprint = await ComputeDirectoryFingerprintAsync(dir, ct);
+                var fingerprint = await ComputeDirectoryFingerprintAsync(dir, readLargeFilesFully: false, ct);
                 if (fingerprint == null || fingerprint.FileCount < minFiles) continue;
-                dirs.Add((dir, fingerprint.TotalSize, fingerprint.FileCount, fingerprint.Hash));
+                dirs.Add((dir, fingerprint));
             }
         }
 
         progress?.Report($"Grouping {dirs.Count} directories...");
 
-        var groups = dirs
-            .GroupBy(d => d.Fingerprint)
-            .Where(g => g.Count() >= 2)
+        var matches = new List<List<(string Path, DirectoryFingerprint Fingerprint)>>();
+        foreach (var candidate in dirs.GroupBy(d => d.Fingerprint.Hash).Where(g => g.Count() >= 2))
+        {
+            if (!candidate.Any(d => d.Fingerprint.HasLargeFile))
+            {
+                matches.Add(candidate.ToList());
+                continue;
+            }
+
+            // The first pass only read each file's first 1 MB. Folders that
+            // hold a bigger file have those files read to the end before
+            // they're called identical.
+            progress?.Report($"Reading large files in {candidate.Count()} matching folders...");
+            var confirmed = new List<(string Path, DirectoryFingerprint Fingerprint)>();
+            foreach (var (path, _) in candidate)
+            {
+                var full = await ComputeDirectoryFingerprintAsync(path, readLargeFilesFully: true, ct);
+                if (full != null && full.FileCount >= minFiles) confirmed.Add((path, full));
+            }
+            matches.AddRange(confirmed
+                .GroupBy(d => d.Fingerprint.Hash)
+                .Where(g => g.Count() >= 2)
+                .Select(g => g.ToList()));
+        }
+
+        var groups = matches
             .Select(g => new DuplicateDirectoryGroup
             {
-                TotalSize = g.First().Size,
-                FileCount = g.First().FileCount,
+                TotalSize = g[0].Fingerprint.TotalSize,
+                FileCount = g[0].Fingerprint.FileCount,
                 MatchPercent = 100,
                 Paths = g.Select(d => d.Path).ToList(),
             })
@@ -857,14 +880,24 @@ public class DuplicateFinder
         return groups;
     }
 
-    private record DirectoryFingerprint(string Hash, long TotalSize, int FileCount);
+    private record DirectoryFingerprint(string Hash, long TotalSize, int FileCount, bool HasLargeFile);
 
-    private async Task<DirectoryFingerprint?> ComputeDirectoryFingerprintAsync(string dir, CancellationToken ct)
+    /// <summary>
+    /// Hashes a folder's names, sizes and contents. Files up to 1 MB are read
+    /// whole either way; bigger ones only to 1 MB unless
+    /// <paramref name="readLargeFilesFully"/>, and then a large file that
+    /// can't be read leaves the folder unmatched.
+    /// </summary>
+    private async Task<DirectoryFingerprint?> ComputeDirectoryFingerprintAsync(
+        string dir,
+        bool readLargeFilesFully,
+        CancellationToken ct)
     {
         try
         {
             var entries = new SortedList<string, (long Size, ulong Hash)>(StringComparer.OrdinalIgnoreCase);
             long totalSize = 0;
+            var hasLargeFile = false;
 
             foreach (var file in SafeEnumerate(dir, ct))
             {
@@ -876,8 +909,17 @@ public class DuplicateFinder
                 catch { continue; }
                 totalSize += size;
 
-                var hash = await HashHeadAsync(file, ct);
-                if (hash == null) continue;
+                var large = size > FirstChunkBytes;
+                hasLargeFile |= large;
+                var readFully = large && readLargeFilesFully;
+                var hash = readFully
+                    ? await HashFullAsync(file, ct)
+                    : await HashHeadAsync(file, ct);
+                if (hash == null)
+                {
+                    if (readFully) return null;
+                    continue;
+                }
                 entries[relativePath] = (size, hash.Value);
             }
 
@@ -895,8 +937,10 @@ public class DuplicateFinder
             return new DirectoryFingerprint(
                 combinedHash.GetCurrentHashAsUInt64().ToString("X16"),
                 totalSize,
-                entries.Count);
+                entries.Count,
+                hasLargeFile);
         }
+        catch (OperationCanceledException) { throw; }
         catch { return null; }
     }
 

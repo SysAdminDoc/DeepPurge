@@ -51,6 +51,35 @@ public class DuplicateFinderTests : IDisposable
     }
 
     [Fact]
+    public async Task Folders_whose_large_files_differ_past_the_first_megabyte_are_not_duplicates()
+    {
+        var big = new byte[2 * 1024 * 1024];
+        new Random(7).NextBytes(big);
+        var changedTail = (byte[])big.Clone();
+        changedTail[^1] ^= 0xFF;
+        var other = new byte[big.Length];
+        new Random(9).NextBytes(other);
+        var notes = new byte[8 * 1024];
+        new Random(8).NextBytes(notes);
+
+        Write("differ/a/big.bin", big);
+        Write("differ/a/notes.txt", notes);
+        Write("differ/b/big.bin", changedTail);
+        Write("differ/b/notes.txt", notes);
+        Write("same/c/big.bin", other);
+        Write("same/c/notes.txt", notes);
+        Write("same/d/big.bin", other);
+        Write("same/d/notes.txt", notes);
+
+        var groups = await new DuplicateFinder().FindDuplicateDirectoriesAsync(new[] { _root });
+
+        var group = Assert.Single(groups);
+        Assert.Equal(
+            new[] { "c", "d" },
+            group.Paths.Select(Path.GetFileName).OrderBy(name => name).ToArray());
+    }
+
+    [Fact]
     public async Task Cloud_only_files_are_never_read_and_are_listed()
     {
         var payload = new byte[12 * 1024];
