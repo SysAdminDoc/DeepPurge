@@ -1881,6 +1881,7 @@
                             <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Drivers">
                                 <Binding Path="CurrentPanel"/>
                                 <Binding Path="DriverPackages.Count"/>
+                                <Binding Path="IsBusy"/>
                             </MultiBinding>
                         </Border.Visibility>
                         <StackPanel>
@@ -1917,6 +1918,7 @@
                             <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="StartupImpact">
                                 <Binding Path="CurrentPanel"/>
                                 <Binding Path="StartupImpacts.Count"/>
+                                <Binding Path="IsBusy"/>
                             </MultiBinding>
                         </Border.Visibility>
                         <StackPanel>
@@ -1949,6 +1951,7 @@
                             <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Shortcuts">
                                 <Binding Path="CurrentPanel"/>
                                 <Binding Path="BrokenShortcuts.Count"/>
+                                <Binding Path="IsBusy"/>
                             </MultiBinding>
                         </Border.Visibility>
                         <StackPanel>
@@ -1998,6 +2001,7 @@
                             <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Duplicates">
                                 <Binding Path="CurrentPanel"/>
                                 <Binding Path="DuplicateGroups.Count"/>
+                                <Binding Path="IsBusy"/>
                             </MultiBinding>
                         </Border.Visibility>
                         <StackPanel>

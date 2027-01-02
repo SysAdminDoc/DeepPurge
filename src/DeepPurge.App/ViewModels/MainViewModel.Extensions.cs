@@ -41,6 +41,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ScanDriversAsync()
     {
+        IsBusy = true;
         StatusText = "Listing driver packages...";
         try
         {
@@ -60,6 +61,7 @@ public partial class MainViewModel
             Log.Error("ScanDriversAsync", ex);
             StatusText = $"Driver scan failed: {ex.Message}";
         }
+        finally { IsBusy = false; }
     }
 
     // ═══════════════════════════════════════════════════════
@@ -70,6 +72,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ScanStartupImpactAsync()
     {
+        IsBusy = true;
         StatusText = "Reading Windows boot traces...";
         try
         {
@@ -88,6 +91,7 @@ public partial class MainViewModel
             });
         }
         catch (Exception ex) { Log.Error("ScanStartupImpactAsync", ex); StatusText = $"Startup scan failed: {ex.Message}"; }
+        finally { IsBusy = false; }
     }
 
     // ═══════════════════════════════════════════════════════
@@ -98,6 +102,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ScanShortcutsAsync()
     {
+        IsBusy = true;
         StatusText = "Scanning desktop and Start menu shortcuts...";
         try
         {
@@ -114,6 +119,7 @@ public partial class MainViewModel
             });
         }
         catch (Exception ex) { Log.Error("ScanShortcutsAsync", ex); StatusText = $"Shortcut scan failed: {ex.Message}"; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
@@ -148,6 +154,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ScanDuplicatesAsync()
     {
+        IsBusy = true;
         StatusText = "Scanning for duplicates...";
         try
         {
@@ -170,6 +177,7 @@ public partial class MainViewModel
             });
         }
         catch (Exception ex) { Log.Error("ScanDuplicatesAsync", ex); StatusText = $"Duplicate scan failed: {ex.Message}"; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
@@ -295,6 +303,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task LoadWinapp2Async()
     {
+        IsBusy = true;
         var localIni = Winapp2Updater.LocalPath;
         try
         {
@@ -371,6 +380,7 @@ public partial class MainViewModel
             Log.Error("LoadWinapp2Async", ex);
             StatusText = $"winapp2 load failed: {ex.Message}";
         }
+        finally { IsBusy = false; }
     }
 
     private static string FormatWinapp2Provenance(Winapp2Provenance provenance)
@@ -1169,6 +1179,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ScanOrphansAsync()
     {
+        IsBusy = true;
         StatusText = "Scanning for orphaned artifacts (services, tasks, firewall, PATH)...";
         try
         {
@@ -1219,6 +1230,7 @@ public partial class MainViewModel
             Log.Error("ScanOrphansAsync", ex);
             StatusText = $"Orphan scan failed: {ex.Message}";
         }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]

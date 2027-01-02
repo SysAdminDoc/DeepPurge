@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using DeepPurge.App;
 using DeepPurge.App.ViewModels;
 using DeepPurge.App.Views;
 
@@ -181,10 +182,21 @@ internal static class Program
         {
             if (theme is not null)
             {
-                Application.Current.Resources.MergedDictionaries[0] = new ResourceDictionary
+                // Switch through the sidebar picker, the way a user does, so the picker shows
+                // the theme in the capture. A name the picker doesn't list swaps the palette directly.
+                var index = ThemeManager.AvailableThemes.ToList().FindIndex(t =>
+                    t.FileName.Equals(theme + ".xaml", StringComparison.OrdinalIgnoreCase));
+                if (index >= 0 && window.FindName("cmbTheme") is ComboBox picker)
                 {
-                    Source = new Uri($"pack://application:,,,/DeepPurge;component/Themes/Colors/{theme}.xaml"),
-                };
+                    picker.SelectedIndex = index;
+                }
+                else
+                {
+                    Application.Current.Resources.MergedDictionaries[0] = new ResourceDictionary
+                    {
+                        Source = new Uri($"pack://application:,,,/DeepPurge;component/Themes/Colors/{theme}.xaml"),
+                    };
+                }
             }
 
             foreach (var panel in options.Panels)

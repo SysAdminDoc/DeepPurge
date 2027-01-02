@@ -71,7 +71,7 @@ public static class ThemeManager
 
         var dict = new ResourceDictionary
         {
-            Source = new Uri($"pack://application:,,,/Themes/Colors/{Themes[index].FileName}", UriKind.Absolute)
+            Source = new Uri($"pack://application:,,,/DeepPurge;component/Themes/Colors/{Themes[index].FileName}", UriKind.Absolute)
         };
 
         var merged = app.Resources.MergedDictionaries;

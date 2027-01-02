@@ -382,6 +382,8 @@ public partial class MainWindow : Window
         var tag = rb.Tag as string ?? "";
         _currentPanel = tag;
         _vm.CurrentPanel = tag;
+        // Panels opened from code (a Health next step, a toast) keep their nav item in view.
+        rb.BringIntoView();
 
         foreach (var p in AllPanels) p.Visibility = Visibility.Collapsed;
 
