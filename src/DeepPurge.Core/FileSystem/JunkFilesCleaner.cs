@@ -293,7 +293,7 @@ public static class JunkFilesCleaner
 
     private static JunkCategory ScanUserTemp()
     {
-        var cat = new JunkCategory { Name = "User Temp Files", Description = "%TEMP% - installer residue, app scratch data" };
+        var cat = new JunkCategory { Name = "User Temp Files", Description = "Installer leftovers and app scratch files in %TEMP%" };
         ScanTempDir(cat, UserContext.Current.Temp);
         return cat;
     }
@@ -429,7 +429,7 @@ public static class JunkFilesCleaner
         var cat = new JunkCategory
         {
             Name = "Delivery Optimization Cache",
-            Description = "P2P update delivery cache",
+            Description = "Peer-to-peer update delivery cache",
             ReportOnlyHint = "Report only. Clear it in Settings > System > Storage > Temporary files > Delivery Optimization Files.",
         };
         AddDirIfExists(cat, Path.Combine(WinDir, "ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization", "Cache"));
@@ -477,7 +477,7 @@ public static class JunkFilesCleaner
         var cat = new JunkCategory
         {
             Name = "Prefetch Files",
-            Description = "App launch prefetch data (30+ days old)",
+            Description = "App launch prefetch data older than 30 days",
         };
         var prefetchDir = Path.Combine(WinDir, "Prefetch");
         if (!Directory.Exists(prefetchDir)) return cat;
@@ -505,7 +505,7 @@ public static class JunkFilesCleaner
         var cat = new JunkCategory
         {
             Name = "Log Files",
-            Description = "System, setup, and application logs (7+ days old)",
+            Description = "System, setup and app logs older than 7 days",
         };
         var cutoff = DateTime.Now - LogAge;
         var paths = new[] { Path.Combine(WinDir, "Logs"), Path.Combine(WinDir, "Panther"), Path.Combine(WinDir, "inf"), Path.Combine(WinDir, "Debug") };
@@ -552,7 +552,7 @@ public static class JunkFilesCleaner
         var cat = new JunkCategory
         {
             Name = "Crash Dumps",
-            Description = "Application & kernel crash dump files",
+            Description = "App and kernel crash dumps",
         };
         AddDirFilesIfExists(cat,
             Path.Combine(UserContext.Current.LocalAppData, "CrashDumps"),
@@ -568,7 +568,7 @@ public static class JunkFilesCleaner
         var cat = new JunkCategory
         {
             Name = "Windows Error Reports",
-            Description = "WER error reporting queue and history",
+            Description = "Windows Error Reporting queue and history",
         };
         AddDirIfExists(cat, Path.Combine(ProgramData, "Microsoft", "Windows", "WER", "ReportQueue"));
         AddDirIfExists(cat, Path.Combine(UserContext.Current.LocalAppData,

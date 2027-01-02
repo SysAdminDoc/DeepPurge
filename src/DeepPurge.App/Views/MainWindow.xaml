@@ -2022,10 +2022,12 @@
                         <Border Grid.Row="0" Padding="24,14" Background="{DynamicResource MantleBrush}">
                             <StackPanel>
                                 <TextBlock FontSize="12" Foreground="{DynamicResource SubtextBrush}"
+                                           Visibility="{Binding Winapp2Source, Converter={StaticResource BadgeVisConverter}}"
                                            Text="{Binding Winapp2Source, StringFormat=Rules file: {0}}"/>
                                 <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource TextBrush}"
                                            Text="{Binding CleanerValidationSummary}"/>
                                 <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource SubtextBrush}"
+                                           Visibility="{Binding CleanerUpdateDiff, Converter={StaticResource BadgeVisConverter}}"
                                            Text="{Binding CleanerUpdateDiff, StringFormat=Changed in the last update: {0}}"/>
                             </StackPanel>
                         </Border>
@@ -2082,7 +2084,7 @@
                         <Border Grid.Row="0" Padding="24,16,24,8">
                             <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource SubtextBrush}" FontSize="12.5" LineHeight="20">
                                 Integrity and cache-rebuild tools that wrap Microsoft utilities. Each command streams its
-                                output below. Long runs (DISM, chkdsk) can take several minutes — leave the window open.
+                                output below. DISM and chkdsk can take several minutes, so leave the window open.
                             </TextBlock>
                         </Border>
                         <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="24,4,24,14">
@@ -2132,9 +2134,9 @@
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" Padding="24,16">
                             <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource SubtextBrush}" FontSize="12.5" LineHeight="20">
-                                Scheduled jobs run a content-addressed DeepPurgeCli copy from an administrator-owned ProgramData folder.
-                                Task definitions in <Run FontWeight="SemiBold">\DeepPurge\</Run> separate executable and arguments, use constrained presets,
-                                and expose their principal, action, and protection status below.
+                                Each job runs its own copy of the DeepPurge command-line tool, kept in a ProgramData folder only
+                                administrators can change, with one of the presets below. Task Scheduler lists the jobs under
+                                <Run FontWeight="SemiBold">\DeepPurge\</Run>.
                             </TextBlock>
                         </Border>
                         <GroupBox Grid.Row="1" Header="New scheduled cleanup" Margin="24,0,24,16">

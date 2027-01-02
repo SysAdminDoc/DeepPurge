@@ -685,7 +685,7 @@ public partial class MainViewModel : ObservableObject
         {
             var cats = await Task.Run(JunkFilesCleaner.ScanForJunk);
             ApplyJunkResults(cats);
-            StatusText = $"Found {cats.Sum(c => c.Files.Count)} junk items, {FormatSize(_totalJunkBytes)}";
+            StatusText = $"Found {Plural.Of(cats.Sum(c => c.Files.Count), "junk item")}, {FormatSize(_totalJunkBytes)}";
         }
         finally { IsBusy = false; }
     }

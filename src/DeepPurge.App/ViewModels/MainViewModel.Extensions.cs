@@ -41,7 +41,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ScanDriversAsync()
     {
-        StatusText = "Enumerating driver packages...";
+        StatusText = "Listing driver packages...";
         try
         {
             var pkgs = await new DriverStoreScanner().EnumerateAsync();
@@ -51,7 +51,7 @@ public partial class MainViewModel
                 foreach (var p in pkgs.OrderByDescending(p => p.SizeBytes)) DriverPackages.Add(p);
                 var old = pkgs.Count(p => p.IsOldVersion);
                 DriverBadge = old > 0 ? $"{old} old" : "";
-                DriverSummary = $"{pkgs.Count} packages, {old} old versions, {FormatSize(pkgs.Sum(p => p.SizeBytes))} total";
+                DriverSummary = $"{Plural.Of(pkgs.Count, "package")}, {Plural.Of(old, "old version")}, {FormatSize(pkgs.Sum(p => p.SizeBytes))} in total";
                 StatusText = DriverSummary;
             });
         }
@@ -70,7 +70,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ScanStartupImpactAsync()
     {
-        StatusText = "Parsing WDI startup traces...";
+        StatusText = "Reading Windows boot traces...";
         try
         {
             var impacts = await Task.Run(() => new StartupImpactCalculator().CalculateForCurrentUser());
@@ -83,8 +83,8 @@ public partial class MainViewModel
                     StartupImpacts.Add(e);
                 var high = impacts.Values.Count(e => e.Impact == StartupImpact.High);
                 StatusText = impacts.Count == 0
-                    ? "No WDI startup traces yet (reboot Windows and retry)"
-                    : $"{impacts.Count} startup processes, {high} high-impact";
+                    ? "Windows hasn't recorded a boot trace yet. Restart the PC, then scan again."
+                    : $"{Plural.Of(impacts.Count, "startup process", "startup processes")}, {high:N0} with high impact";
             });
         }
         catch (Exception ex) { Log.Error("ScanStartupImpactAsync", ex); StatusText = $"Startup scan failed: {ex.Message}"; }
@@ -98,7 +98,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ScanShortcutsAsync()
     {
-        StatusText = "Scanning Desktop + Start Menu shortcuts...";
+        StatusText = "Scanning desktop and Start menu shortcuts...";
         try
         {
             var scanner = new ShortcutRepairScanner();
@@ -109,7 +109,7 @@ public partial class MainViewModel
                 BrokenShortcuts.Clear();
                 foreach (var s in broken) BrokenShortcuts.Add(s);
                 var pins = broken.Count(s => s.IsTaskbarPin);
-                StatusText = $"{broken.Count} broken / {all.Count} total shortcuts" +
+                StatusText = $"{Plural.Of(broken.Count, "broken shortcut")} out of {all.Count:N0}" +
                     (pins > 0 ? $" ({Plural.Of(pins, "dead taskbar pin")}, listed only)" : "");
             });
         }
@@ -320,12 +320,12 @@ public partial class MainViewModel
                     _dispatcher.Invoke(Winapp2Entries.Clear);
                     return;
                 }
-                CleanerUpdateDiff = update.Diff?.Summary ?? "No target diff available";
+                CleanerUpdateDiff = update.Diff?.Summary ?? "No changes recorded";
                 provenance = await Winapp2Updater.GetProvenanceAsync();
             }
             else
             {
-                CleanerUpdateDiff = provenance.LocalMetadata?.TargetDiff?.Summary ?? "No recorded update diff";
+                CleanerUpdateDiff = provenance.LocalMetadata?.TargetDiff?.Summary ?? "No changes recorded";
             }
 
             Winapp2Source = FormatWinapp2Provenance(provenance);
@@ -355,11 +355,11 @@ public partial class MainViewModel
                     i.Field.Equals("SchemaVersion", StringComparison.OrdinalIgnoreCase) ||
                     i.Field.Equals("Schema", StringComparison.OrdinalIgnoreCase)));
                 CleanerValidationSummary = reports.Count == 0
-                    ? "Custom JSON cleaners: none found"
-                    : $"Custom JSON cleaners: {ready} ready, {blocked} blocked" +
+                    ? "No custom cleaners found"
+                    : $"Custom cleaners: {ready:N0} ready, {blocked:N0} blocked" +
                       (schemaWarnings > 0 ? $", {Plural.Of(schemaWarnings, "schema warning")}" : "");
 
-                StatusText = $"{replacedNote}{Winapp2Entries.Count} applicable / {entries.Count} winapp2 cleaners; {CleanerValidationSummary}";
+                StatusText = $"{replacedNote}{Plural.Of(Winapp2Entries.Count, "winapp2 rule")} of {entries.Count:N0} apply to this PC. {CleanerValidationSummary}.";
             });
         }
         catch (TaskCanceledException)
@@ -709,7 +709,7 @@ public partial class MainViewModel
                     DeletionManifestEntries.Clear();
                     DeletionRestoreDetails.Clear();
                     SetDeletionRestoreCounts(new RestoreResult(0, 0, 0, new()));
-                    DeletionManifestSummary = "No deletion manifests found. Cleanup runs will appear here once they record rollback data.";
+                    DeletionManifestSummary = "";
                     DeletionRestoreSummary = "";
                     StatusText = "No deletion manifests found.";
                     return;
@@ -983,14 +983,19 @@ public partial class MainViewModel
                 HealthTrendDisplay = report.Trend != HealthTrend.Unknown
                     ? $"{trendIcon} {trendText} since last check"
                     : "";
-                HealthSummary = $"Overall: {report.Grade} ({report.OverallScore}/100)" +
-                               (string.IsNullOrEmpty(HealthTrendDisplay) ? "" : $" — {HealthTrendDisplay}") +
-                               $" — {report.StatusDisplay}";
-                StatusText = HealthSummary +
+                HealthSummary = (report.OverallScore switch
+                {
+                    >= 80 => "In good shape.",
+                    >= 60 => "A few things are worth a look. Start with the lowest score below.",
+                    _ => "Needs attention. Start with the lowest score below.",
+                }) + (report.IsDegraded
+                    ? $" Some checks didn't finish ({report.StatusDisplay.ToLowerInvariant()}), so the score may be off."
+                    : "");
+                StatusText = $"Health score {report.OverallScore} of 100, grade {report.Grade}" +
                     (report.FailedSources is { Count: > 0 }
-                        ? $"; sources: {string.Join(", ", report.FailedSources.Select(issue => issue.Source).Take(3))}"
+                        ? $". Couldn't check {string.Join(", ", report.FailedSources.Select(issue => issue.Source).Take(3))}"
                         : report.Warnings is { Count: > 0 }
-                            ? $"; {report.Warnings[0]}"
+                            ? $". {report.Warnings[0]}"
                             : "");
             });
         }
@@ -1066,8 +1071,8 @@ public partial class MainViewModel
     public string DataRootDisplay => DataPaths.Root;
 
     public string PortableStatusDisplay => DataPaths.IsPortable
-        ? "ON — settings live next to the exe in the Data\\ folder."
-        : "OFF — settings live in %LocalAppData%\\DeepPurge\\. Drop a file named 'DeepPurge.portable' next to the exe and restart to switch.";
+        ? "On. Settings live in the Data folder next to the exe."
+        : "Off. Settings live in %LocalAppData%\\DeepPurge. To switch, put a file named DeepPurge.portable next to the exe and restart.";
 
     // ═══════════════════════════════════════════════════════
     [ObservableProperty] public partial string ExecutablePathDisplay { get; set; } = "Open About to inspect the running executable.";
@@ -1146,7 +1151,7 @@ public partial class MainViewModel
         SignatureStatus.Signed => string.IsNullOrWhiteSpace(signature.Subject)
             ? "Signed."
             : $"Signed by {signature.Subject}.",
-        SignatureStatus.Unsigned => "Unsigned. Expected for local development builds; verify release hashes before installing.",
+        SignatureStatus.Unsigned => "Unsigned. That's expected for a local build. Check the release hash before you install a downloaded copy.",
         SignatureStatus.Invalid => "Invalid signature. Do not trust this executable until the source is verified.",
         SignatureStatus.ChainInvalid => "Signed, but the certificate chain is not trusted.",
         SignatureStatus.Revoked => "Revoked signature. Do not trust this executable.",
@@ -1197,8 +1202,8 @@ public partial class MainViewModel
                 // results should merge: we flag the orphaned count on the Orphans panel.)
                 var total = orphanedSvcs.Count + orphanedTasks.Count + fwRules.Count + pathEntries.Count;
                 OrphanBadge = total > 0 ? total.ToString() : "";
-                OrphanSummary = $"{orphanedSvcs.Count} services, {orphanedTasks.Count} tasks, " +
-                                $"{fwRules.Count} firewall rules, {pathEntries.Count} PATH entries";
+                OrphanSummary = $"{Plural.Of(orphanedSvcs.Count, "service")}, {Plural.Of(orphanedTasks.Count, "task")}, " +
+                                $"{Plural.Of(fwRules.Count, "firewall rule")}, {Plural.Of(pathEntries.Count, "PATH entry", "PATH entries")}";
                 var degraded = new[]
                 {
                     ScanConfidenceSuffix(fwScan),
@@ -1206,7 +1211,7 @@ public partial class MainViewModel
                     ScanConfidenceSuffix(serviceScan),
                     ScanConfidenceSuffix(taskScan),
                 }.FirstOrDefault(suffix => !string.IsNullOrEmpty(suffix)) ?? "";
-                StatusText = $"Orphan scan: {total} orphaned artifacts — {OrphanSummary}{degraded}";
+                StatusText = $"Found {Plural.Of(total, "orphaned item")} ({OrphanSummary}){degraded}";
             });
         }
         catch (Exception ex)

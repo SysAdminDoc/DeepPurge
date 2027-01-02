@@ -117,7 +117,7 @@ public static class HealthScorer
         var outcomes = new List<HealthCategoryResult>
         {
             await RunWithTimeoutAsync(AssessJunk, "Junk files", ct),
-            await RunWithTimeoutAsync(AssessPrivacy, "Privacy", ct),
+            await RunWithTimeoutAsync(AssessPrivacy, "Usage traces", ct),
             await RunWithTimeoutAsync(AssessStartup, "Startup", ct),
             RunImmediate(AssessDisk, "Disk space", ct),
         };
@@ -130,7 +130,7 @@ public static class HealthScorer
         var outcomes = new List<HealthCategoryResult>
         {
             RunImmediate(AssessJunk, "Junk files"),
-            RunImmediate(AssessPrivacy, "Privacy"),
+            RunImmediate(AssessPrivacy, "Usage traces"),
             RunImmediate(AssessStartup, "Startup"),
             RunImmediate(AssessDisk, "Disk space"),
         };
@@ -281,7 +281,7 @@ public static class HealthScorer
 
             return new HealthScore("Junk files", score,
                 $"{SizeFormatter.Format(totalBytes)} across {Plural.Of(junk.Sum(c => c.Files.Count), "file")}",
-                score < 80 ? "Clean junk files" : "Clean",
+                score < 80 ? "Clean junk files" : "Nothing to do",
                 CommandTarget: "JunkCleaner");
         }
         catch (Exception ex)
@@ -308,15 +308,15 @@ public static class HealthScorer
                 _ => 30,
             };
 
-            return new HealthScore("Privacy", score,
+            return new HealthScore("Usage traces", score,
                 $"{Plural.Of(totalItems, "trace")} ({SizeFormatter.Format(totalBytes)})",
-                score < 80 ? "Clear usage traces" : "Clean",
+                score < 80 ? "Clear usage traces" : "Nothing to do",
                 CommandTarget: "EvidenceRemover");
         }
         catch (Exception ex)
         {
             Log.Warn($"Health privacy assessment: {ex.Message}");
-            return new HealthScore("Privacy", 50, "Could not assess", "Clear usage traces", CommandTarget: "EvidenceRemover");
+            return new HealthScore("Usage traces", 50, "Could not assess", "Clear usage traces", CommandTarget: "EvidenceRemover");
         }
     }
 
@@ -338,7 +338,7 @@ public static class HealthScorer
 
             return new HealthScore("Startup", score,
                 $"{Plural.Of(enabled, "startup entry", "startup entries")} enabled",
-                score < 80 ? "Review startup entries" : "Optimized",
+                score < 80 ? "Review startup entries" : "Nothing to do",
                 CommandTarget: "AutorunManager");
         }
         catch (Exception ex)
@@ -369,7 +369,7 @@ public static class HealthScorer
             var freeGb = driveInfo.AvailableFreeSpace / (1024.0 * 1024 * 1024);
             return new HealthScore("Disk space", score,
                 $"{freeGb:F1} GB free ({freePercent:F0}%)",
-                score < 80 ? "Free up disk space" : "Healthy",
+                score < 80 ? "Free up disk space" : "Nothing to do",
                 CommandTarget: "DiskAnalyzer");
         }
         catch (Exception ex)
