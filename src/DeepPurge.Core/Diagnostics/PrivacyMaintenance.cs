@@ -56,16 +56,17 @@ internal sealed record RedactionIdentity(
 public static class PrivacyRedactor
 {
     // Stops at whitespace: anything past a space is redacted by the profile
-    // rule or the roots before this runs.
+    // rule or the roots before this runs. Either slash counts, so C:/Users/...
+    // and file:///C:/Users/... go too.
     private static readonly Regex DrivePathRegex = new(
-        @"(?i)\b[A-Z]:\\(?:[^\s""'<>|]+\\?)*",
+        @"(?i)\b[A-Z]:[\\/](?:[^\s""'<>|]+)?",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     // A profile folder name may hold spaces ("C:\Users\First Last\..."), so
-    // the segment after Users runs to the next backslash, quote or line end,
+    // the segment after Users runs to the next slash, quote or line end,
     // and the rest of the path goes with it.
     private static readonly Regex ProfileFolderRegex = new(
-        @"(?i)\b[A-Z]:\\Users\\[^\\""'<>|\r\n]+(?:\\[^\s""'<>|]*)*",
+        @"(?i)\b[A-Z]:[\\/]Users[\\/][^\\/""'<>|\r\n]+(?:[\\/][^\s""'<>|]*)*",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     // Domain and local account SIDs (S-1-5-21-...) and Entra ID ones (S-1-12-1-...).
@@ -84,7 +85,9 @@ public static class PrivacyRedactor
                      .Where(r => !string.IsNullOrWhiteSpace(r.Path) && r.Path.TrimEnd('\\').Length > 3)
                      .OrderByDescending(r => r.Path.TrimEnd('\\').Length))
         {
-            result = result.Replace(path.TrimEnd('\\'), token, StringComparison.OrdinalIgnoreCase);
+            var root = path.TrimEnd('\\');
+            result = result.Replace(root, token, StringComparison.OrdinalIgnoreCase);
+            result = result.Replace(root.Replace('\\', '/'), token, StringComparison.OrdinalIgnoreCase);
         }
 
         result = ProfileFolderRegex.Replace(result, "<local-path>");

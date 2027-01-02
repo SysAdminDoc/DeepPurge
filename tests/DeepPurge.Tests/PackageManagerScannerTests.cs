@@ -28,6 +28,16 @@ public class PackageManagerScannerTests
     }
 
     [Fact]
+    public void Chocolatey_2_lists_without_local_only_and_1_keeps_it()
+    {
+        Assert.Equal(new[] { "list", "--limit-output", "--no-color" },
+            PackageManagerScanner.ChocolateyListArguments("2.8.0\r\n"));
+        Assert.Equal(new[] { "list", "--local-only", "--limit-output", "--no-color" },
+            PackageManagerScanner.ChocolateyListArguments("1.4.0"));
+        Assert.Contains("--local-only", PackageManagerScanner.ChocolateyListArguments(""));
+    }
+
+    [Fact]
     public void Package_source_parsers_tolerate_bad_output()
     {
         Assert.Empty(PackageManagerScanner.ParseWingetTable("not a winget table"));

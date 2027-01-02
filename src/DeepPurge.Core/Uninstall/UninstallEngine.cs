@@ -23,6 +23,59 @@ public class UninstallEngine
     private readonly FileLeftoverScanner _fileScanner = new();
 
     private static readonly HashSet<int> UninstallerSuccessCodes = new() { 0, 1641, 3010 };
+
+    // One inventory read per batch for the install-folder guard, not one per program.
+    private List<InstalledProgram>? _batchInventory;
+
+    public const string SecurityProductSkipReason =
+        Security.SecurityProductCatalog.Reason +
+        ". DeepPurge doesn't remove it silently, in a batch, from the command line or by force; start its own uninstaller from the Programs list.";
+
+    /// <summary>
+    /// Why an uninstall can't start from a non-elevated command line, or empty.
+    /// A machine-wide entry's uninstaller fails without administrator rights
+    /// (Windows Installer says 1730), so the CLI stops before launching it.
+    /// </summary>
+    public static string ElevationPreflight(InstalledProgram program)
+        => ElevationPreflight(program, UserIdentity.IsProcessElevated || UserIdentity.IsSmaaElevated);
+
+    internal static string ElevationPreflight(InstalledProgram program, bool elevated)
+    {
+        if (elevated) return string.Empty;
+        var machineWide = program.Source is RegistrySource.HKLM_Uninstall or RegistrySource.HKLM_WOW64_Uninstall ||
+                          program.RegistryPath.StartsWith(@"HKLM\", StringComparison.OrdinalIgnoreCase);
+        return machineWide
+            ? $"{program.DisplayName} is installed for all users, so removing it needs administrator rights. Run deeppurgecli from an elevated prompt."
+            : string.Empty;
+    }
+
+    /// <summary>
+    /// Why a forced uninstall of this name or folder is refused, or empty.
+    /// Force-deleting a security product's files can leave a broken filter driver.
+    /// </summary>
+    public static string ForcedUninstallRefusal(string programName, string? installFolder)
+    {
+        var product = Security.SecurityProductCatalog.Match(
+            programName, installFolder, Security.SecurityProductCatalog.Registered());
+        return product == null
+            ? string.Empty
+            : $"{product.DisplayName} is a security product. Use the vendor's removal tool; forced removal can leave a broken filter driver.";
+    }
+
+    /// <summary>
+    /// The install folder Forced Uninstall may start from for a program, or
+    /// empty when there's none or it's a drive root, a Windows or profile
+    /// folder, or a folder holding another installed program. In that case
+    /// <paramref name="reason"/> says why, and the forced scan runs by name.
+    /// </summary>
+    public static string ForcedScanFolder(InstalledProgram program, IEnumerable<InstalledProgram> inventory, out string reason)
+    {
+        var list = inventory as IReadOnlyCollection<InstalledProgram> ?? inventory.ToList();
+        reason = UninstallLaunchPolicy.ForcedFolderProblem(program, list);
+        if (reason.Length > 0) return string.Empty;
+        return UninstallLaunchPolicy.TryNormalizeFolder(program.InstallLocation, out var folder) ? folder : string.Empty;
+    }
+
     public static TimeSpan UninstallerTimeout { get; set; } = TimeSpan.FromMinutes(30);
 
     public async Task<UninstallResult> UninstallAsync(InstalledProgram program, ScanMode scanMode,
@@ -39,9 +92,29 @@ public class UninstallEngine
             // scan. Re-evaluate the capability and trust facts immediately
             // before any restore point, backup, or elevated process launch.
             RemovalCapabilityInspector.Populate(program, silent);
+            if (program.RemovalCapability == RemovalCapability.NativeUninstaller &&
+                program.UninstallerTrust.IsActionAvailable &&
+                !program.IsWindowsInstaller &&
+                !string.IsNullOrWhiteSpace(program.InstallLocation))
+            {
+                RemovalCapabilityInspector.ApplyInstallFolderGuard(
+                    program,
+                    _batchInventory ?? InstalledProgramScanner.GetAllInstalledPrograms());
+            }
+            program.IsSecurityProduct = Security.SecurityProductCatalog.Match(program) != null;
             result.Capability = program.RemovalCapability;
             result.TrustFacts = program.UninstallerTrust;
             result.CapabilityReason = program.UninstallerTrust.Reason;
+
+            if (program.IsSecurityProduct && silent)
+            {
+                result.Outcome = UninstallOutcome.Skipped;
+                result.Success = false;
+                result.UninstallerSkipped = true;
+                result.ErrorOutput = SecurityProductSkipReason;
+                StatusChanged?.Invoke($"Skipping {program.DisplayName}: {result.ErrorOutput}");
+                return result;
+            }
 
             if (dryRun)
             {
@@ -107,9 +180,13 @@ public class UninstallEngine
 
             // The admin-owned store keeps the Uninstall key from before the
             // uninstaller ran; the per-user data folder never holds it.
-            var snapshot = RegistryDeletion.SnapshotKeyTree(program.RegistryPath, "uninstall-entry-snapshot");
-            if (snapshot.Status != RegistryDeletionStatus.Snapshotted)
-                StatusChanged?.Invoke($"Couldn't save the Uninstall entry first ({snapshot.Status}{(snapshot.ErrorMessage is { } why ? $": {why}" : "")}).");
+            // An unregistered uninstaller found in a folder has no entry to keep.
+            if (!string.IsNullOrWhiteSpace(program.RegistryPath))
+            {
+                var snapshot = RegistryDeletion.SnapshotKeyTree(program.RegistryPath, "uninstall-entry-snapshot");
+                if (snapshot.Status != RegistryDeletionStatus.Snapshotted)
+                    StatusChanged?.Invoke($"Couldn't save the Uninstall entry first ({snapshot.Status}{(snapshot.ErrorMessage is { } why ? $": {why}" : "")}).");
+            }
             ProgressChanged?.Invoke(15);
 
             var nativePackageUninstaller = TryBuildNativePackageUninstaller(
@@ -120,7 +197,8 @@ public class UninstallEngine
 
             if (nativePackageUninstaller != null)
             {
-                StatusChanged?.Invoke($"Running {program.PackageManager} uninstall for {program.DisplayName}...");
+                var managerName = program.WinGetProductCode.Length > 0 ? "winget" : program.PackageManager;
+                StatusChanged?.Invoke($"Running {managerName} uninstall for {program.DisplayName}...");
                 ProgressChanged?.Invoke(20);
 
                 var (exitCode, output, error) = await RunProcessAsync(nativePackageUninstaller, ct)
@@ -134,7 +212,7 @@ public class UninstallEngine
                     : UninstallOutcome.Failed;
 
                 DeepPurge.Core.Diagnostics.Log.Info(
-                    $"Package uninstall {program.PackageManager}/{program.PackageId} exit={exitCode} command={nativeCommand}");
+                    $"Package uninstall {managerName}/{(program.WinGetProductCode.Length > 0 ? program.WinGetProductCode : program.PackageId)} exit={exitCode} command={nativeCommand}");
             }
             else if (program.HasUninstaller)
             {
@@ -205,6 +283,17 @@ public class UninstallEngine
                 result.RestorePoint = RestorePointManager.Complete(pendingPoint, systemChanged: !result.UninstallerSkipped);
                 pendingPoint = null;
                 RecordRestorePoint(program, result.RestorePoint);
+            }
+
+            // Saved before the leftover scan: after 1641 Windows is already
+            // restarting and may end DeepPurge partway through it.
+            if (result.Success && !result.UninstallerSkipped)
+            {
+                History.RemovalHistoryStore.Default.RecordRemoval(
+                    program, result.ExitCode, scanMode, DateTime.UtcNow, History.BootIdentity.Current());
+                if (result.RebootRequested)
+                    StatusChanged?.Invoke(
+                        "The uninstaller needs a restart to finish. Choose Restart (Shut down can leave it unfinished); DeepPurge offers to finish the cleanup the next time it opens.");
             }
 
             StatusChanged?.Invoke("Scanning for leftover registry entries...");
@@ -518,6 +607,9 @@ public class UninstallEngine
     public async Task<ScanResult> ForcedScanAsync(string programName, string? installFolder, ScanMode scanMode,
         CancellationToken ct = default)
     {
+        var refusal = ForcedUninstallRefusal(programName, installFolder);
+        if (refusal.Length > 0) throw new InvalidOperationException(refusal);
+
         var fakeProgram = new InstalledProgram
         {
             DisplayName = programName,
@@ -660,58 +752,85 @@ public class UninstallEngine
     {
         var results = new List<UninstallResult>(programs.Count);
         var batchPoint = new BatchRestorePoint(createRestorePoint);
-
-        for (int i = 0; i < programs.Count; i++)
+        _batchInventory = InstalledProgramScanner.GetAllInstalledPrograms();
+        var running = RunningProcessSnapshot.Capture();
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            var program = programs[i];
-
-            if (program.IsProtected || App.ProtectedPrograms.IsProtected(program.DisplayName))
+            for (int i = 0; i < programs.Count; i++)
             {
-                RemovalCapabilityInspector.Populate(program, silent: true);
-                var protectedResult = new UninstallResult
+                ct.ThrowIfCancellationRequested();
+                var program = programs[i];
+
+                if (program.IsProtected || App.ProtectedPrograms.IsProtected(program.DisplayName))
                 {
-                    Success = false,
-                    Outcome = UninstallOutcome.Unsupported,
-                    Capability = program.RemovalCapability,
-                    TrustFacts = program.UninstallerTrust,
-                    CapabilityReason = "The program is protected by the application safety policy.",
-                    ErrorOutput = "The program is protected by the application safety policy.",
-                    UninstallerSkipped = true,
-                };
-                StatusChanged?.Invoke($"[{i + 1}/{programs.Count}] Skipping protected: {program.DisplayName}");
-                results.Add(protectedResult);
+                    RemovalCapabilityInspector.Populate(program, silent: true);
+                    var protectedResult = new UninstallResult
+                    {
+                        Success = false,
+                        Outcome = UninstallOutcome.Unsupported,
+                        Capability = program.RemovalCapability,
+                        TrustFacts = program.UninstallerTrust,
+                        CapabilityReason = "The program is protected by the application safety policy.",
+                        ErrorOutput = "The program is protected by the application safety policy.",
+                        UninstallerSkipped = true,
+                    };
+                    StatusChanged?.Invoke($"[{i + 1}/{programs.Count}] Skipping protected: {program.DisplayName}");
+                    results.Add(protectedResult);
+                    progress?.Report(new DeleteProgress(
+                        i + 1,
+                        programs.Count,
+                        0,
+                        program.DisplayName,
+                        Skipped: true));
+                    continue;
+                }
+
+                // A batch never closes programs for the user; a running one is
+                // listed in the summary and left for an uninstall on its own.
+                var busy = RunningProgramGuard.ProcessesOf(program, running);
+                if (busy.Count > 0)
+                {
+                    RemovalCapabilityInspector.Populate(program, silent: true);
+                    var reason = RunningProgramGuard.BatchSkipReason(busy);
+                    results.Add(new UninstallResult
+                    {
+                        Success = false,
+                        Outcome = UninstallOutcome.Skipped,
+                        Capability = program.RemovalCapability,
+                        TrustFacts = program.UninstallerTrust,
+                        CapabilityReason = program.UninstallerTrust.Reason,
+                        ErrorOutput = reason,
+                        UninstallerSkipped = true,
+                    });
+                    StatusChanged?.Invoke($"[{i + 1}/{programs.Count}] Skipping {program.DisplayName}: {reason}");
+                    progress?.Report(new DeleteProgress(i + 1, programs.Count, 0, program.DisplayName, Skipped: true));
+                    continue;
+                }
+
+                StatusChanged?.Invoke($"[{i + 1}/{programs.Count}] {(dryRun ? "Previewing" : "Uninstalling")} {program.DisplayName}...");
+
+                // Always run silent in a batch; otherwise the user has to click
+                // through every installer.
+                var result = await UninstallAsync(
+                    program,
+                    scanMode,
+                    createRestorePoint: batchPoint.Needed,
+                    runBuiltInUninstaller: true,
+                    silent: true,
+                    dryRun: dryRun,
+                    ct: ct).ConfigureAwait(false);
+
+                batchPoint.Observe(result);
+                results.Add(result);
                 progress?.Report(new DeleteProgress(
                     i + 1,
                     programs.Count,
                     0,
                     program.DisplayName,
-                    Skipped: true));
-                continue;
+                    Skipped: !result.Success));
             }
-
-            StatusChanged?.Invoke($"[{i + 1}/{programs.Count}] {(dryRun ? "Previewing" : "Uninstalling")} {program.DisplayName}...");
-
-            // Always run silent in a batch; otherwise the user has to click
-            // through every installer.
-            var result = await UninstallAsync(
-                program,
-                scanMode,
-                createRestorePoint: batchPoint.Needed,
-                runBuiltInUninstaller: true,
-                silent: true,
-                dryRun: dryRun,
-                ct: ct).ConfigureAwait(false);
-
-            batchPoint.Observe(result);
-            results.Add(result);
-            progress?.Report(new DeleteProgress(
-                i + 1,
-                programs.Count,
-                0,
-                program.DisplayName,
-                Skipped: !result.Success));
         }
+        finally { _batchInventory = null; }
 
         return results;
     }
@@ -921,6 +1040,24 @@ public class UninstallEngine
     {
         command = "";
         error = null;
+
+        if (program.RemovalCapability == RemovalCapability.PackageManager &&
+            !string.IsNullOrEmpty(program.WinGetProductCode))
+        {
+            var machineScope = !UninstallLaunchPolicy.IsPerUser(program);
+            try
+            {
+                command = PackageManagerCommandBuilder.DescribeWingetProductCodeUninstallCommand(
+                    program.WinGetProductCode, machineScope, silent);
+                return PackageManagerCommandBuilder.CreateWingetProductCodeUninstallCommand(
+                    program.WinGetProductCode, machineScope, silent);
+            }
+            catch (ArgumentException ex)
+            {
+                error = $"winget uninstall blocked for {program.DisplayName}: {ex.Message}";
+                return null;
+            }
+        }
 
         if (string.IsNullOrWhiteSpace(program.PackageManager) ||
             string.IsNullOrWhiteSpace(program.PackageId))

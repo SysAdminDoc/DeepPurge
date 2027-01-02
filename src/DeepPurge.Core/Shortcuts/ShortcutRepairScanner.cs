@@ -17,6 +17,15 @@ public class ShortcutEntry
     public string Description{ get; set; } = "";
     public long   SizeBytes  { get; set; }
     public ShortcutStatus Status { get; set; }
+    /// <summary>
+    /// A taskbar pin. Its target can be gone, but it's listed only: Windows
+    /// has no documented way to unpin, and deleting the pin's .lnk may leave
+    /// a blank button on the taskbar.
+    /// </summary>
+    public bool IsTaskbarPin { get; set; }
+    public string Note => IsTaskbarPin && Status == ShortcutStatus.Broken
+        ? "Dead taskbar pin. Right-click it on the taskbar and choose Unpin. DeepPurge doesn't remove pins."
+        : "";
 }
 
 /// <summary>
@@ -90,7 +99,7 @@ public class ShortcutRepairScanner
     {
         var executor = new DeletionExecutor();
         int n = 0;
-        foreach (var s in broken.Where(x => x.Status == ShortcutStatus.Broken))
+        foreach (var s in broken.Where(x => x.Status == ShortcutStatus.Broken && !x.IsTaskbarPin))
         {
             var result = executor.Execute(
                 new DeletionRequest(
@@ -132,8 +141,33 @@ public class ShortcutRepairScanner
                 if (entry != null) results.Add(entry);
             }
         }
+
+        var pins = TaskbarPinFolder();
+        if (Directory.Exists(pins))
+        {
+            try
+            {
+                foreach (var lnk in Directory.EnumerateFiles(pins, "*.lnk", SearchOption.TopDirectoryOnly))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var entry = InspectOne(lnk);
+                    if (entry == null) continue;
+                    entry.IsTaskbarPin = true;
+                    results.Add(entry);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn($"Taskbar pins '{pins}': {ex.Message}");
+            }
+        }
         return results;
     }
+
+    /// <summary>Where Explorer keeps the desktop user's taskbar pins.</summary>
+    public static string TaskbarPinFolder()
+        => Path.Combine(UserContext.Current.RoamingAppData,
+            "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar");
 
     private static ShortcutEntry? InspectOne(string lnkPath)
     {

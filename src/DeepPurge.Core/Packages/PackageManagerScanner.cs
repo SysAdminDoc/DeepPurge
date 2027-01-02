@@ -131,6 +131,8 @@ public static class PackageManagerScanner
 
         foreach (var program in programs)
             RemovalCapabilityInspector.Populate(program);
+        foreach (var program in programs)
+            RemovalCapabilityInspector.ApplyInstallFolderGuard(program, programs);
 
         try
         {
@@ -381,13 +383,28 @@ public static class PackageManagerScanner
     {
         try
         {
-            var output = RunPackageManager("chocolatey",
-                new[] { "list", "--local-only", "--limit-output", "--no-color" }, ct);
+            var version = RunPackageManagerDetailed("chocolatey", new[] { "--version" }, ct, timeoutMs: 5_000);
+            var output = RunPackageManager("chocolatey", ChocolateyListArguments(version.Output), ct);
             if (!string.IsNullOrWhiteSpace(output))
                 return ParseChocolateyLimitOutput(output);
         }
         catch (Exception ex) { Log.Warn($"Chocolatey query failed: {ex.Message}"); }
         return new();
+    }
+
+    /// <summary>
+    /// Chocolatey 2.x lists only local packages and dropped <c>--local-only</c>
+    /// (ignored with a warning today, an error in a later release). 1.x still
+    /// needs it, or <c>choco list</c> searches the remote feed, so an unreadable
+    /// version keeps it too.
+    /// </summary>
+    internal static string[] ChocolateyListArguments(string? versionOutput)
+    {
+        var match = Regex.Match(versionOutput ?? "", @"^\s*(\d+)\.\d+", RegexOptions.Multiline);
+        var major = match.Success && int.TryParse(match.Groups[1].Value, out var parsed) ? parsed : 0;
+        return major >= 2
+            ? new[] { "list", "--limit-output", "--no-color" }
+            : new[] { "list", "--local-only", "--limit-output", "--no-color" };
     }
 
     internal static List<ChocolateyEntry> ParseChocolateyLimitOutput(string output)
@@ -514,8 +531,8 @@ public static class PackageManagerScanner
             return new("chocolatey", SelfTestStatus.Warn, "Not found in a known Chocolatey installation root", "", location.ExecutablePath, 0, version.Error,
                 "Install Chocolatey for the desktop user or set ChocolateyInstall to its absolute installation root.");
 
-        var output = RunPackageManagerDetailed("chocolatey",
-            new[] { "list", "--local-only", "--limit-output", "--no-color" }, ct, timeoutMs: 10_000);
+        var listArguments = ChocolateyListArguments(version.Output);
+        var output = RunPackageManagerDetailed("chocolatey", listArguments, ct, timeoutMs: 10_000);
         if (output.ExitCode == 0 && !string.IsNullOrWhiteSpace(output.Output))
         {
             var entries = ParseChocolateyLimitOutput(output.Output);
@@ -523,7 +540,7 @@ public static class PackageManagerScanner
         }
 
         return new("chocolatey", SelfTestStatus.Warn, $"Installed, but local package list failed; {location.ExecutionContext}", FirstLine(version.OutputAndError), location.ExecutablePath, 0, Shorten(output.OutputAndError),
-            "Run `choco list --local-only --limit-output --no-color` as the affected desktop user and inspect the error.");
+            $"Run `choco {string.Join(' ', listArguments)}` as the affected desktop user and inspect the error.");
     }
 
     internal enum NameMatch { NoProgram, Matched, Ambiguous, Unverified, OwnIdentity }

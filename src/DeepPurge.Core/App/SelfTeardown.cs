@@ -59,6 +59,7 @@ public sealed class SelfTeardown
             new Store("Scheduled CLI copies", DataPaths.ScheduledTaskExecutables, BacksUndo: false),
             new Store("Cleaner approvals", DataPaths.CleanerApprovals, BacksUndo: false),
             new Store("Windows Installer logs", DataPaths.InstallerLogs, BacksUndo: false),
+            new Store("Removal history", DataPaths.RemovalHistory, BacksUndo: false),
             new Store("Install traces", DataPaths.InstallTraces, BacksUndo: true),
             new Store("Service start history", DataPaths.ServiceStartHistory, BacksUndo: true),
             new Store("Registry backups", DataPaths.RegistryBackups, BacksUndo: true),

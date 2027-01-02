@@ -90,6 +90,15 @@ public static class DataPaths
         "DeepPurge",
         "ServiceStartHistory");
     /// <summary>
+    /// Administrator-owned record of the programs DeepPurge removed, the
+    /// cleanup a restart still owes for each, and the last two inventory
+    /// snapshots the Programs view's Changed filter compares.
+    /// </summary>
+    public static string RemovalHistory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "DeepPurge",
+        "RemovalHistory");
+    /// <summary>
     /// Administrator-owned copies of the cached Windows Installer packages
     /// the Junk Cleaner moved out of %WINDIR%\Installer, one folder per run,
     /// so a restore can put them back.

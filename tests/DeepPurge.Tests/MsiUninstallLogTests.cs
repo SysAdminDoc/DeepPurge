@@ -37,6 +37,7 @@ public sealed class MsiUninstallLogTests
             MsiUninstallLog.Explain(1603, CustomActionLog));
         Assert.Equal("Windows Installer hit a fatal error (1603) while removing it.", MsiUninstallLog.Explain(1603, null));
         Assert.StartsWith("Another installation is already running", MsiUninstallLog.Explain(1618, null));
+        Assert.Equal(MsiUninstallLog.ElevationMessage, MsiUninstallLog.Explain(1730, CustomActionLog));
         Assert.Null(MsiUninstallLog.Explain(1, "nothing useful"));
     }
 

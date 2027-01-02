@@ -1,4 +1,5 @@
 using DeepPurge.Core.Models;
+using DeepPurge.Core.Safety;
 using Xunit;
 
 namespace DeepPurge.Tests;
@@ -23,6 +24,60 @@ public sealed class OwnershipConflictTests
         var conflict = Assert.Single(decision.Conflicts);
         Assert.Equal("Other", conflict.OwnerDisplayName);
         Assert.Contains("install root", conflict.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Candidate_holding_another_install_root_is_review_only()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"deeppurge-owner-{Guid.NewGuid():N}");
+        var suite = Program("Suite", Path.Combine(root, "Suite"), @"HKLM\Software\Suite");
+        var editor = Program("Editor", Path.Combine(root, "Suite", "Editor"), @"HKLM\Software\Editor");
+
+        var decision = LeftoverOwnershipGate.Evaluate(
+            suite,
+            suite.InstallLocation,
+            new[] { suite, editor },
+            new[] { new LeftoverEvidence("InstallLocation", suite.InstallLocation, EvidenceStrength.Strong) });
+
+        Assert.False(decision.AutoRemovalEligible);
+        var conflict = Assert.Single(decision.Conflicts);
+        Assert.Equal("Editor", conflict.OwnerDisplayName);
+        Assert.Contains("contains another", conflict.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Running_programs_folders_are_review_only_but_the_targets_own_are_not()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"deeppurge-owner-{Guid.NewGuid():N}");
+        var target = Program("Target", Path.Combine(root, "Target"), @"HKCU\Software\Target");
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var portable = new RunningProcessInfo(100, Path.Combine(root, "Tools", "Foo", "foo.exe"), "Foo Portable", "Foo Inc");
+        var own = new RunningProcessInfo(101, Path.Combine(target.InstallLocation, "bin", "target.exe"), "", "");
+        var unrelated = new RunningProcessInfo(102, Path.Combine(root, "Elsewhere", "bar.exe"), "Bar", "Bar Inc");
+        var processes = new[] { portable, own, unrelated };
+
+        var imageFolder = Evaluate(target, Path.Combine(root, "Tools", "Foo", "settings.ini"), processes);
+        var holdsImage = Evaluate(target, Path.Combine(root, "Tools"), processes);
+        var dataFolder = Evaluate(target, Path.Combine(appData, "Foo", "credentials.json"), processes);
+        var ownFolder = Evaluate(target, Path.Combine(target.InstallLocation, "bin", "target.log"), processes);
+        var plain = Evaluate(target, Path.Combine(appData, "Target", "cache"), processes);
+
+        Assert.Equal("Foo Portable", Assert.Single(imageFolder.Conflicts).OwnerDisplayName);
+        Assert.Single(holdsImage.Conflicts);
+        Assert.Contains("data folder", Assert.Single(dataFolder.Conflicts).Reason);
+        Assert.False(dataFolder.AutoRemovalEligible);
+        Assert.Empty(ownFolder.Conflicts);
+        Assert.Empty(plain.Conflicts);
+        Assert.True(plain.AutoRemovalEligible);
+
+        static LeftoverOwnershipDecision Evaluate(
+            InstalledProgram target, string candidate, IEnumerable<RunningProcessInfo> processes)
+            => LeftoverOwnershipGate.Evaluate(
+                target,
+                candidate,
+                Array.Empty<InstalledProgram>(),
+                new[] { new LeftoverEvidence("Signature", "fixture", EvidenceStrength.Strong) },
+                processes);
     }
 
     [Fact]

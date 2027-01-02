@@ -78,4 +78,59 @@ public sealed class UninstallLaunchPolicyTests
         Assert.Equal($@"HKU\{OtherAdmin}\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\App", registryPath);
         Assert.Single(registryPath.Split('\\'), part => part == OtherAdmin);
     }
+
+    [Fact]
+    public void Uninstallers_that_would_delete_a_shared_folder_are_refused()
+    {
+        var suite = new InstalledProgram
+        {
+            DisplayName = "Suite",
+            RegistryPath = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Suite",
+            InstallLocation = @"D:\Apps\Suite",
+        };
+        var editor = new InstalledProgram
+        {
+            DisplayName = "Editor",
+            RegistryPath = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Editor",
+            InstallLocation = @"D:\Apps\Suite\Editor\",
+        };
+        var atRoot = new InstalledProgram
+        {
+            DisplayName = "Rooted",
+            RegistryPath = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Rooted",
+            InstallLocation = "\"C:\"",
+        };
+        var inventory = new[] { suite, editor, atRoot };
+
+        Assert.Contains("Editor", UninstallLaunchPolicy.InstallFolderRefusal(suite, inventory));
+        Assert.Contains(@"drive root C:\", UninstallLaunchPolicy.InstallFolderRefusal(atRoot, inventory));
+        Assert.Equal(string.Empty, UninstallLaunchPolicy.InstallFolderRefusal(editor, inventory));
+        Assert.Equal(string.Empty, UninstallLaunchPolicy.InstallFolderRefusal(
+            new InstalledProgram { DisplayName = "Msi", InstallLocation = @"C:\", IsWindowsInstaller = true },
+            inventory));
+    }
+
+    [Fact]
+    public void Broken_entries_are_flagged_and_forced_uninstall_gets_only_their_own_folder()
+    {
+        var broken = new InstalledProgram
+        {
+            DisplayName = "Gone",
+            RegistryPath = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Gone",
+            InstallLocation = @"D:\Apps\Gone",
+            UninstallString = $"\"D:\\Apps\\Gone\\missing-{Guid.NewGuid():N}\\unins000.exe\"",
+        };
+        RemovalCapabilityInspector.Populate(broken);
+        Assert.True(broken.UninstallerMissing);
+
+        var suite = new InstalledProgram { DisplayName = "Suite", InstallLocation = @"D:\Apps\Suite", IsWindowsInstaller = true };
+        var editor = new InstalledProgram { DisplayName = "Editor", InstallLocation = @"D:\Apps\Suite\Editor" };
+        var inventory = new[] { broken, suite, editor };
+
+        Assert.Equal(@"D:\Apps\Gone", UninstallEngine.ForcedScanFolder(broken, inventory, out var none));
+        Assert.Equal(string.Empty, none);
+        // Windows Installer entries get the guard too: the forced scan treats the whole folder as theirs.
+        Assert.Equal(string.Empty, UninstallEngine.ForcedScanFolder(suite, inventory, out var why));
+        Assert.Contains("Editor", why);
+    }
 }

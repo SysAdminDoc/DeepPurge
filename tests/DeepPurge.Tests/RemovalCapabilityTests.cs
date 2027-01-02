@@ -19,6 +19,19 @@ public sealed class RemovalCapabilityTests
     }
 
     [Fact]
+    public void Msi_rows_name_the_uninstaller_not_the_product_as_signed()
+    {
+        var msiexec = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
+        var signed = new DeepPurge.Core.Security.SignatureInfo(
+            DeepPurge.Core.Security.SignatureStatus.Signed, "Microsoft Windows", msiexec);
+        var vendor = new DeepPurge.Core.Security.SignatureInfo(
+            DeepPurge.Core.Security.SignatureStatus.Signed, "Contoso Ltd", @"C:\Program Files\Contoso\unins000.exe");
+
+        Assert.Equal("Windows Installer (msiexec)", RemovalCapabilityInspector.TrustPublisher(msiexec, signed, "Adobe Inc."));
+        Assert.Equal("Contoso Ltd", RemovalCapabilityInspector.TrustPublisher(vendor.FilePath, vendor, "Contoso"));
+    }
+
+    [Fact]
     public void Native_uninstaller_exposes_command_and_trust_facts()
     {
         var root = Path.Combine(Path.GetTempPath(), $"DeepPurge_Uninstaller_{Guid.NewGuid():N}");

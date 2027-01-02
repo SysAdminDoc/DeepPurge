@@ -21,18 +21,42 @@ public class ServiceEntry : INotifyPropertyChanged
     public string DisplayName { get; set; } = "";
     public string Description { get; set; } = "";
     public string ImagePath { get; set; } = "";
+
+    private Uninstall.ProgramOwner? _owner;
+    /// <summary>The installed program whose folder holds the service's executable, if one does.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Uninstall.ProgramOwner? Owner
+    {
+        get => _owner;
+        set { _owner = value; OnPropertyChanged(); OnPropertyChanged(nameof(OwnerDisplay)); }
+    }
+    public string OwnerDisplay => Owner?.DisplayName ?? "";
     public string StartType { get; set; } = "";
     public string Status { get; set; } = "";
     public bool IsOrphaned { get; set; }
     public string StatusDisplay => IsOrphaned ? "Orphaned" : Status;
     public bool IsProtected => !SafetyGuard.IsServiceSafeToModify(Name);
-    public bool MutationSupported => !string.IsNullOrWhiteSpace(Name) && !IsProtected;
+    public bool MutationSupported => !string.IsNullOrWhiteSpace(Name) && !IsProtected && PerUserRefusal.Length == 0;
     public bool DeletionSupported => false;
+
+    /// <summary>The service's Type value from the registry.</summary>
+    public int ServiceType { get; set; }
+    /// <summary>A per-user service template, which Windows copies into one instance per signed-in user.</summary>
+    public bool IsPerUserTemplate => ServiceScanner.IsPerUserTemplate(ServiceType);
+    public bool IsPerUserInstance => ServiceScanner.IsPerUserInstance(ServiceType);
+    /// <summary>For a per-user instance, the template it was made from (its name before the last '_').</summary>
+    public string TemplateName { get; set; } = "";
+    public string SignerSubject { get; set; } = "";
+    public string KindDisplay => IsPerUserInstance
+        ? $"Per-user instance of {TemplateName}"
+        : IsPerUserTemplate ? "Per-user template" : "";
+    /// <summary>Why this per-user service can't be changed here, or empty.</summary>
+    public string PerUserRefusal => ServiceScanner.PerUserRefusal(ServiceType, SignatureStatus, SignerSubject);
 
     public SignatureStatus SignatureStatus
     {
         get => _signatureStatus;
-        set { _signatureStatus = value; OnPropertyChanged(); }
+        set { _signatureStatus = value; OnPropertyChanged(); OnPropertyChanged(nameof(MutationSupported)); }
     }
 
     public string SignatureDisplay
@@ -55,8 +79,52 @@ public class ServiceEntry : INotifyPropertyChanged
 public static class ServiceScanner
 {
     // Only include Win32 services: own-process (16), share-process (32),
-    // interactive own (272), interactive share (288). Drivers and adapters excluded.
-    private static readonly HashSet<int> Win32ServiceTypes = new() { 16, 32, 272, 288 };
+    // interactive own (272), interactive share (288), and per-user service
+    // templates (0x50, 0x60) with their per-session instances (0xD0, 0xE0).
+    // Drivers and adapters excluded.
+    private static readonly HashSet<int> Win32ServiceTypes = new() { 16, 32, 272, 288, 0x50, 0x60, 0xD0, 0xE0 };
+
+    private const int UserServiceFlag = 0x40;
+    private const int UserServiceInstanceFlag = 0x80;
+
+    internal static bool IsPerUserTemplate(int type)
+        => (type & UserServiceFlag) != 0 && (type & UserServiceInstanceFlag) == 0;
+
+    internal static bool IsPerUserInstance(int type)
+        => (type & UserServiceFlag) != 0 && (type & UserServiceInstanceFlag) != 0;
+
+    /// <summary>
+    /// Instances follow their template and Windows recreates them at each
+    /// sign-in, so only the template can change. A template Microsoft signed
+    /// is Windows' own, and turning those off is debloat, so it's read-only.
+    /// </summary>
+    internal static string PerUserRefusal(int type, SignatureStatus status, string signer)
+    {
+        if (IsPerUserInstance(type))
+            return "A per-user service instance follows its template. Change the template instead.";
+        if (IsPerUserTemplate(type) && status == SignatureStatus.Signed &&
+            signer.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase))
+            return "This per-user service template is part of Windows, so it's read-only here.";
+        return "";
+    }
+
+    /// <summary>Orders per-user instances right under their template.</summary>
+    internal static List<ServiceEntry> GroupPerUserInstances(IEnumerable<ServiceEntry> entries)
+    {
+        var list = entries.ToList();
+        var templates = list.Where(e => e.IsPerUserTemplate)
+            .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().DisplayName, StringComparer.OrdinalIgnoreCase);
+        string GroupKey(ServiceEntry e) => e.IsPerUserInstance && templates.TryGetValue(e.TemplateName, out var display)
+            ? display
+            : e.DisplayName;
+        return list
+            .OrderByDescending(e => e.IsOrphaned)
+            .ThenBy(GroupKey, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(e => e.IsPerUserInstance)
+            .ThenBy(e => e.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
 
     private static readonly string SystemRoot =
         Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -139,6 +207,10 @@ public static class ServiceScanner
                             Status = status,
                             IsOrphaned = isOrphaned,
                             IsSelected = false,
+                            ServiceType = type,
+                            TemplateName = IsPerUserInstance(type) && name.LastIndexOf('_') is > 0 and var cut
+                                ? name[..cut]
+                                : "",
                         });
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -163,7 +235,7 @@ public static class ServiceScanner
         }
 
         PopulateSignatures(entries);
-        var ordered = entries.OrderByDescending(e => e.IsOrphaned).ThenBy(e => e.DisplayName).ToList();
+        var ordered = GroupPerUserInstances(entries);
         var result = ScanResult<ServiceEntry>.Create(
             "services",
             ordered,
@@ -192,6 +264,7 @@ public static class ServiceScanner
                 if (!File.Exists(path)) return;
 
                 var info = DigitalSignatureInspector.Inspect(path);
+                entry.SignerSubject = info.Subject ?? "";
                 entry.SignatureStatus = info.Status;
                 entry.SignatureDisplay = info.Display;
             }
@@ -510,7 +583,31 @@ public static class ServiceScanner
                 entry.Name,
                 "Present",
                 "Protected Windows service.");
+        // Read live, not from the entry: a caller can build one with only a name.
+        var perUser = LivePerUserRefusal(entry.Name);
+        if (perUser.Length > 0)
+            return AdministrativeMutationPolicy.Skipped(operation, entry.Name, "Present", perUser);
         return null;
+    }
+
+    private static string LivePerUserRefusal(string serviceName)
+    {
+        try
+        {
+            using var key = global::Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                $@"SYSTEM\CurrentControlSet\Services\{serviceName}");
+            if (key?.GetValue("Type") is not int type || (type & UserServiceFlag) == 0) return "";
+            if (IsPerUserInstance(type)) return PerUserRefusal(type, SignatureStatus.Unknown, "");
+            var image = StripServiceArguments(key.GetValue("ImagePath")?.ToString() ?? "");
+            var signature = image.Length > 0 && File.Exists(image)
+                ? DigitalSignatureInspector.Inspect(image)
+                : SignatureInfo.Missing;
+            return PerUserRefusal(type, signature.Status, signature.Subject ?? "");
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return "";
+        }
     }
 
     private static string EscapeSc(string value) =>

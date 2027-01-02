@@ -21,6 +21,11 @@ internal static partial class MsiUninstallLog
         "This uninstaller needs VBScript. Turn on the VBScript optional feature " +
         "(Settings, System, Optional features), then try again.";
 
+    // Windows Installer 1730: "You must be an Administrator to remove this application."
+    internal const string ElevationMessage =
+        "Windows Installer needs administrator rights to remove this program. " +
+        "Run DeepPurge as administrator, or deeppurgecli from an elevated prompt, and try again.";
+
     private const int KeepLogs = 20;
     private const long MaxReadBytes = 8 * 1024 * 1024;
 
@@ -109,6 +114,8 @@ internal static partial class MsiUninstallLog
         {
             case 1618:
                 return "Another installation is already running. Let it finish, or restart Windows, then try again.";
+            case 1730:
+                return ElevationMessage;
             case 1605:
                 return "Windows Installer says this product isn't installed anymore, so it had nothing to remove.";
             case 1602:

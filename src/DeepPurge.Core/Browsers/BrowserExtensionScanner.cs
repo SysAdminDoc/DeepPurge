@@ -28,6 +28,11 @@ public class BrowserExtension : INotifyPropertyChanged
     public string InstallLocation { get; set; } = "";
     public bool IsRemovable { get; set; }
     public string RemovalReason { get; set; } = "";
+    /// <summary>The profile syncs extensions, so a removed one can come back from another device.</summary>
+    public bool ProfileSyncs { get; set; }
+    public string SyncNote => ProfileSyncs
+        ? $"Sync is on in this {Browser} profile, so it can come back from another device. Turn off extension sync first."
+        : "";
     public bool IsEnabled { get; set; } = true;
     public long SizeBytes { get; set; }
 
@@ -256,6 +261,9 @@ public static class BrowserExtensionScanner
                 {
                     var prefsJson = File.ReadAllText(prefsPath);
                     using var prefsDoc = JsonDocument.Parse(prefsJson);
+                    if (ChromiumProfileSyncs(prefsDoc.RootElement))
+                        foreach (var e in extensions.Where(e => e.Browser == browserName && e.ProfileName == profileName))
+                            e.ProfileSyncs = true;
                     if (prefsDoc.RootElement.TryGetProperty("extensions", out var extNode) &&
                         extNode.TryGetProperty("settings", out var settings))
                     {
@@ -377,6 +385,10 @@ public static class BrowserExtensionScanner
                 ExtensionRiskClassifier.Classify(ffExt);
                 extensions.Add(ffExt);
             }
+
+            var prefs = Path.Combine(profileDir, "prefs.js");
+            if (extensions.Count > 0 && File.Exists(prefs) && FirefoxProfileSyncs(File.ReadAllText(prefs)))
+                foreach (var e in extensions) e.ProfileSyncs = true;
         }
         catch (Exception ex)
         {
@@ -384,6 +396,30 @@ public static class BrowserExtensionScanner
         }
 
         return extensions;
+    }
+
+    /// <summary>
+    /// A Chromium profile (Chrome, Edge, Brave) that finished sync setup and
+    /// hasn't turned extension sync off, so a removed extension can come back
+    /// from another signed-in device.
+    /// </summary>
+    internal static bool ChromiumProfileSyncs(JsonElement preferences)
+    {
+        if (preferences.ValueKind != JsonValueKind.Object ||
+            !preferences.TryGetProperty("sync", out var sync) || sync.ValueKind != JsonValueKind.Object)
+            return false;
+        if (!GetJsonBool(sync, "has_setup_completed") && !GetJsonBool(sync, "requested")) return false;
+        var everything = !sync.TryGetProperty("keep_everything_synced", out var all) || all.ValueKind != JsonValueKind.False;
+        var extensions = !sync.TryGetProperty("extensions", out var ext) || ext.ValueKind != JsonValueKind.False;
+        return everything || extensions;
+    }
+
+    /// <summary>A Firefox profile signed in to sync with add-on sync left on.</summary>
+    internal static bool FirefoxProfileSyncs(string prefsJs)
+    {
+        var signedIn = Regex.IsMatch(prefsJs, @"user_pref\(""services\.sync\.username"",\s*""[^""]+""\)");
+        var addonsOff = Regex.IsMatch(prefsJs, @"user_pref\(""services\.sync\.engine\.addons"",\s*false\)");
+        return signedIn && !addonsOff;
     }
 
     private static JsonDocument? TryParseJson(string file)

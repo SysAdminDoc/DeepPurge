@@ -68,4 +68,26 @@ public sealed class RegistryLeftoverScannerTests
         Assert.NotEqual(LeftoverConfidence.Safe, item.Confidence);
         Assert.True(RegistryDeletion.TryParseKeyPath(item.RegistryKeyPath, out _));
     }
+
+    [Fact]
+    public void Services_match_their_image_folder_on_a_boundary_only()
+    {
+        Assert.True(RegistryLeftoverScanner.ServiceBelongsTo(
+            "\"C:\\Apps\\Foo\\svc host.exe\" -k run --port 80", @"C:\Apps\Foo"));
+        Assert.True(RegistryLeftoverScanner.ServiceBelongsTo(@"C:\Apps\Foo\bin\agent.exe /service", @"C:\Apps\Foo\"));
+        Assert.True(RegistryLeftoverScanner.ServiceBelongsTo(@"\??\C:\Apps\Foo\drv\foo.sys", @"C:\Apps\Foo"));
+        Assert.False(RegistryLeftoverScanner.ServiceBelongsTo(@"C:\Apps\FooBar\x.exe", @"C:\Apps\Foo"));
+        Assert.False(RegistryLeftoverScanner.ServiceBelongsTo(@"C:\Apps\Foo\x.exe", @"C:\"));
+
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        Assert.Equal(Path.Combine(windows, @"System32\drivers\foo.sys"),
+            RegistryLeftoverScanner.ServiceExecutable(@"\SystemRoot\System32\drivers\foo.sys"));
+        Assert.Equal(@"C:\Program Files\Foo Suite\svc.exe",
+            RegistryLeftoverScanner.ServiceExecutable(@"C:\Program Files\Foo Suite\svc.exe -k netsvcs"));
+
+        var boot = RegistryLeftoverScanner.DescribeService(@"\??\C:\Apps\Foo\drv\foo.sys", type: 1, start: 0, byImage: true);
+        Assert.StartsWith("Kernel driver, boot start.", boot);
+        Assert.Contains("stop Windows from booting", boot);
+        Assert.Contains("remove it from Services, or with the vendor's tool", boot);
+    }
 }

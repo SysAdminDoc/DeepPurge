@@ -26,4 +26,23 @@ public static class BulkUninstallSelection
             1 => " 1 ticked program hidden by the search was left alone.",
             _ => $" {hiddenTicked} ticked programs hidden by the search were left alone.",
         };
+
+    /// <summary>
+    /// Names each program the batch skipped without launching anything, with
+    /// its reason (running, security product, shared install folder and the like).
+    /// </summary>
+    public static string SkippedNote(IReadOnlyList<InstalledProgram> programs, IReadOnlyList<UninstallResult> results)
+    {
+        var skipped = results
+            .Select((result, index) => (result, index))
+            .Where(x => x.index < programs.Count &&
+                        !x.result.Success &&
+                        x.result.UninstallerSkipped &&
+                        !x.result.IsPreview)
+            .Select(x => string.IsNullOrWhiteSpace(x.result.ErrorOutput)
+                ? programs[x.index].DisplayName
+                : $"{programs[x.index].DisplayName} ({x.result.ErrorOutput.Trim().TrimEnd('.')})")
+            .ToList();
+        return skipped.Count == 0 ? string.Empty : $" Skipped {string.Join("; ", skipped)}.";
+    }
 }

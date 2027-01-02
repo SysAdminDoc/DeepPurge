@@ -113,6 +113,29 @@ public class PrivacyMaintenanceTests
     }
 
     [Fact]
+    public void Forward_slash_and_file_url_profile_paths_are_redacted()
+    {
+        var identity = new RedactionIdentity(
+            new[] { (@"C:\Users\ayşe.CORP", "%USERPROFILE%") },
+            new[] { "ayse" },
+            "DESK-1");
+        var text = string.Join("\n",
+            "Config C:/Users/ayşe.CORP/AppData/x.json",
+            "Opened file:///C:/Users/İlker/Downloads/report.html",
+            @"Mixed C:\Users\Jane Roe/Desktop\y.lnk",
+            "Tool D:/Tools/bin/app.exe");
+
+        var redacted = PrivacyRedactor.RedactPaths(text, identity);
+
+        Assert.DoesNotContain("ayşe", redacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("İlker", redacted);
+        Assert.DoesNotContain("Jane Roe", redacted);
+        Assert.DoesNotContain("D:/Tools", redacted);
+        Assert.Contains("%USERPROFILE%/AppData/x.json", redacted);
+        Assert.Contains("file:///<local-path>", redacted);
+    }
+
+    [Fact]
     public void A_bundle_for_a_profile_with_a_space_keeps_no_name_machine_or_sid()
     {
         var identity = new RedactionIdentity(

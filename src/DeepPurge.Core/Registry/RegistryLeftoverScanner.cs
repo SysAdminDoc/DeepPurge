@@ -94,9 +94,12 @@ public class RegistryLeftoverScanner
         // 4. Scan App Paths
         ScanAppPaths(program, leftovers);
 
-        // 5. Scan file associations
+        // 5. Scan file associations, and the tray icon settings Windows keeps per program
         if (mode >= ScanMode.Moderate)
+        {
             ScanFileAssociations(program, leftovers);
+            ScanNotifyIconSettings(program, leftovers);
+        }
 
         // 6. Scan startup entries
         ScanStartupEntries(leftovers);
@@ -524,40 +527,105 @@ public class RegistryLeftoverScanner
     private void ScanFileAssociations(InstalledProgram program, List<LeftoverItem> leftovers)
     {
         if (string.IsNullOrEmpty(program.InstallLocation)) return;
-        var installPath = program.InstallLocation.ToLowerInvariant();
 
         try
         {
-            using var classesRoot = global::Microsoft.Win32.Registry.ClassesRoot;
-            foreach (var name in classesRoot.GetSubKeyNames())
-            {
-                if (!name.StartsWith(".")) continue;
-                try
-                {
-                    using var extKey = classesRoot.OpenSubKey(name);
-                    var progId = extKey?.GetValue(null) as string;
-                    if (string.IsNullOrEmpty(progId) || !MatchesProgram(progId)) continue;
-
-                    // Check if the open command points to our install location
-                    using var cmdKey = classesRoot.OpenSubKey($@"{progId}\shell\open\command");
-                    var cmdValue = cmdKey?.GetValue(null) as string ?? "";
-                    if (cmdValue.ToLowerInvariant().Contains(installPath))
-                    {
-                        leftovers.Add(new LeftoverItem
-                        {
-                            Path = $@"HKCR\{progId}",
-                            DisplayPath = $@"HKCR\{progId} (handles {name})",
-                            Type = LeftoverType.RegistryKey,
-                            Confidence = LeftoverConfidence.Moderate,
-                            IsSelected = false,
-                            Details = $"File association: {name} -> {cmdValue}"
-                        });
-                    }
-                }
-                catch (Exception ex) { Log.Warn($"Registry scan: {ex.Message}"); }
-            }
+            using var hives = AssociationHives.OpenForDesktopUser();
+            leftovers.AddRange(FileAssociationLeftovers.Scan(
+                hives, program.InstallLocation, ProgramExecutables(program)));
+            leftovers.AddRange(NavigationPaneLeftovers.Scan(hives, program.InstallLocation, program.DisplayName));
         }
         catch (Exception ex) { Log.Warn($"Registry scan: {ex.Message}"); }
+    }
+
+    private const string NotifyIconSettingsKey = @"Control Panel\NotifyIconSettings";
+
+    private static void ScanNotifyIconSettings(InstalledProgram program, List<LeftoverItem> leftovers)
+    {
+        if (string.IsNullOrEmpty(program.InstallLocation)) return;
+        try
+        {
+            using var root = UserContext.Current.Hive.OpenSubKey(NotifyIconSettingsKey);
+            leftovers.AddRange(NotifyIconLeftovers(root, $@"HKCU\{NotifyIconSettingsKey}", program.InstallLocation));
+        }
+        catch (Exception ex) { Log.Warn($"Registry scan: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// Windows 11 keeps one key per tray icon under <c>NotifyIconSettings</c>,
+    /// with the program's path in <c>ExecutablePath</c>, often written as a
+    /// known-folder GUID plus the rest of the path. A key whose program ran
+    /// from the removed folder is a leftover.
+    /// </summary>
+    internal static List<LeftoverItem> NotifyIconLeftovers(RegistryKey? root, string prefix, string installFolder)
+    {
+        var found = new List<LeftoverItem>();
+        if (root is null) return found;
+        foreach (var id in root.GetSubKeyNames())
+        {
+            try
+            {
+                using var entry = root.OpenSubKey(id);
+                if (entry?.GetValue("ExecutablePath") is not string stored || stored.Length == 0) continue;
+                var executable = ResolveKnownFolderPrefix(stored);
+                if (!ServiceBelongsTo($"\"{executable}\"", installFolder)) continue;
+                found.Add(new LeftoverItem
+                {
+                    Path = $@"{prefix}\{id}",
+                    DisplayPath = $@"{prefix}\{id} ({Path.GetFileName(executable)})",
+                    Type = LeftoverType.RegistryKey,
+                    Confidence = LeftoverConfidence.Moderate,
+                    IsSelected = false,
+                    Details = $"Tray icon settings for {executable}",
+                });
+            }
+            catch (Exception ex) { Log.Warn($"Registry scan: {prefix}\\{id}: {ex.Message}"); }
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// Turns <c>{GUID}\rest</c> into a real path. The per-user folders come
+    /// from the desktop user's profile, since an elevated process would get
+    /// its own account's folders from the shell.
+    /// </summary>
+    internal static string ResolveKnownFolderPrefix(string path)
+    {
+        if (path.Length < 38 || path[0] != '{' || path[37] != '}' || !Guid.TryParse(path[..38], out var id))
+            return path;
+        var rest = path[38..];
+        var user = UserContext.Current;
+        var perUser = id.ToString("D").ToUpperInvariant() switch
+        {
+            "F1B32785-6FBA-4FCF-9D55-7B8E7F157091" => user.LocalAppData,
+            "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D" => user.RoamingAppData,
+            "5CD7AEE2-2219-4A67-B85D-6C9CE15660CB" => Path.Combine(user.LocalAppData, "Programs"),
+            _ => null,
+        };
+        if (perUser is not null) return perUser + rest;
+        var hr = SHGetKnownFolderPath(id, 0, IntPtr.Zero, out var buffer);
+        try { return hr == 0 ? Marshal.PtrToStringUni(buffer) + rest : path; }
+        finally { Marshal.FreeCoTaskMem(buffer); }
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint flags, IntPtr token, out IntPtr path);
+
+    /// <summary>The program's icon executable and, while its folder is still there, the executables at its top level.</summary>
+    private static IEnumerable<string> ProgramExecutables(InstalledProgram program)
+    {
+        var paths = new List<string>();
+        if (!string.IsNullOrEmpty(program.DisplayIconPath)) paths.Add(program.DisplayIconPath);
+        try
+        {
+            if (Directory.Exists(program.InstallLocation))
+                paths.AddRange(Directory.EnumerateFiles(program.InstallLocation, "*.exe").Take(50));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Registry scan: {program.InstallLocation}: {ex.Message}");
+        }
+        return paths;
     }
 
     private void ScanStartupEntries(List<LeftoverItem> leftovers)
@@ -597,11 +665,16 @@ public class RegistryLeftoverScanner
         }
     }
 
+    /// <summary>
+    /// Services and drivers left behind by the program, report-only: the SCM
+    /// owns that database and DeepPurge doesn't delete services yet. A match
+    /// needs the service's executable inside the install folder (a folder
+    /// boundary, so C:\Apps\FooBar isn't C:\Apps\Foo) or, failing that, the
+    /// service's name matching the program.
+    /// </summary>
     private void ScanServices(InstalledProgram program, List<LeftoverItem> leftovers)
     {
-        if (string.IsNullOrEmpty(program.InstallLocation)) return;
-        var installPath = program.InstallLocation.ToLowerInvariant();
-
+        var installFolder = program.InstallLocation;
         try
         {
             using var servicesKey = global::Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");
@@ -612,24 +685,70 @@ public class RegistryLeftoverScanner
                 try
                 {
                     using var svcKey = servicesKey.OpenSubKey(serviceName);
-                    var imagePath = svcKey?.GetValue("ImagePath") as string ?? "";
-                    if (imagePath.ToLowerInvariant().Contains(installPath) || MatchesProgram(serviceName))
+                    if (svcKey == null) continue;
+                    var imagePath = svcKey.GetValue("ImagePath") as string ?? "";
+                    var byImage = !string.IsNullOrEmpty(installFolder) && ServiceBelongsTo(imagePath, installFolder);
+                    if (!byImage && !MatchesProgram(serviceName)) continue;
+
+                    var type = svcKey.GetValue("Type") is int t ? t : 0;
+                    var start = svcKey.GetValue("Start") is int s ? s : -1;
+                    leftovers.Add(new LeftoverItem
                     {
-                        leftovers.Add(new LeftoverItem
-                        {
-                            Path = $@"HKLM\SYSTEM\CurrentControlSet\Services\{serviceName}",
-                            DisplayPath = $@"Service: {serviceName}",
-                            Type = LeftoverType.Service,
-                            Confidence = LeftoverConfidence.Moderate,
-                            IsSelected = false,
-                            Details = $"Service executable: {imagePath}"
-                        });
-                    }
+                        Path = $@"HKLM\SYSTEM\CurrentControlSet\Services\{serviceName}",
+                        DisplayPath = $@"Service: {serviceName}",
+                        Type = LeftoverType.Service,
+                        Confidence = IsEarlyStartDriver(type, start) || !byImage
+                            ? LeftoverConfidence.Risky
+                            : LeftoverConfidence.Moderate,
+                        IsSelected = false,
+                        Details = DescribeService(imagePath, type, start, byImage),
+                    });
                 }
                 catch (Exception ex) { Log.Warn($"Registry scan: {ex.Message}"); }
             }
         }
         catch (Exception ex) { Log.Warn($"Registry scan: {ex.Message}"); }
+    }
+
+    internal static bool ServiceBelongsTo(string imagePath, string installFolder)
+    {
+        var exe = ServiceExecutable(imagePath);
+        if (exe.Length == 0 || !Uninstall.UninstallLaunchPolicy.TryNormalizeFolder(installFolder, out var folder))
+            return false;
+        // A drive root or known folder isn't a program's own folder.
+        if (string.Equals(Path.GetPathRoot(folder), folder, StringComparison.OrdinalIgnoreCase) ||
+            Safety.KnownFolders.IsKnownFolder(folder))
+            return false;
+        return exe.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The executable a service ImagePath runs, as a full path, or empty.</summary>
+    internal static string ServiceExecutable(string? imagePath)
+        => Execution.CommandImage.ExecutableOf(imagePath);
+
+    private static bool IsEarlyStartDriver(int type, int start)
+        => (type & 0x3) != 0 && start is 0 or 1;
+
+    internal static string DescribeService(string imagePath, int type, int start, bool byImage)
+    {
+        var kind = (type & 0x1) != 0 ? "Kernel driver"
+            : (type & 0x2) != 0 ? "File system driver"
+            : (type & 0x40) != 0 ? "Per-user service"
+            : "Service";
+        var startText = start switch
+        {
+            0 => "boot start",
+            1 => "system start",
+            2 => "automatic start",
+            3 => "manual start",
+            4 => "disabled",
+            _ => "unknown start",
+        };
+        var warning = IsEarlyStartDriver(type, start)
+            ? " Windows loads this driver while starting, so removing it the wrong way can stop Windows from booting."
+            : "";
+        var match = byImage ? "" : " Matched by name only.";
+        return $"{kind}, {startText}. Image: {imagePath}.{match} DeepPurge doesn't remove services: remove it from Services, or with the vendor's tool.{warning}";
     }
 
     private void ScanFirewallRules(InstalledProgram program, List<LeftoverItem> leftovers)

@@ -118,4 +118,65 @@ public sealed class RegistryBackupStoreTests : IDisposable
                 out var scopeReason));
         Assert.Contains("scope", scopeReason, StringComparison.OrdinalIgnoreCase);
     }
+
+    // A 2026 registry cleaner's restore turned REG_BINARY bytes 0x80 to 0xFF
+    // into 0x3F ('?') by passing them through a text encoding. A backup has to
+    // give back every byte, including a REG_SZ written without its terminator.
+    [Fact]
+    public void Backup_and_reg_import_give_back_binary_and_unterminated_string_bytes_exactly()
+    {
+        var allBytes = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray();
+        var unterminated = Encoding.Unicode.GetBytes("no-terminator");
+        using (var key = Registry.CurrentUser.CreateSubKey(_subKey))
+        {
+            key.SetValue("AllBytes", allBytes, RegistryValueKind.Binary);
+            Assert.Equal(0, RegSetValueExW(key.Handle, "Unterminated", 0, RegSz, unterminated, unterminated.Length));
+        }
+
+        Assert.True(RegistryDeletion.TryParseKeyPath($@"HKCU\{_subKey}", out var target));
+        Assert.Equal(RegistryOpenStatus.Opened, RegistryNative.TryOpenForKeyDeletion(target, out var chain));
+        RegistryObjectSnapshot snapshot;
+        using (chain)
+            snapshot = RegistryNative.CaptureTree(target, chain!.Target);
+        var artifact = new RegistryBackupStore(_backupRoot, requireTrustedAcl: false).Create(snapshot);
+        Assert.NotNull(artifact);
+
+        Registry.CurrentUser.DeleteSubKeyTree(_subKey);
+        var import = DeepPurge.Core.Execution.ExternalProcessRunner.Run(
+            new DeepPurge.Core.Execution.ExternalProcessCommand(Path.Combine(Environment.SystemDirectory, "reg.exe"))
+            {
+                Arguments = new[] { "import", artifact!.BackupPath },
+                Timeout = TimeSpan.FromSeconds(15),
+            });
+        Assert.True(import.Success, import.Status.ToString());
+
+        using var restored = Registry.CurrentUser.OpenSubKey(_subKey);
+        Assert.NotNull(restored);
+        var binary = ReadRaw(restored!, "AllBytes");
+        Assert.Equal(RegBinary, binary.Kind);
+        Assert.Equal(allBytes, binary.Data);
+        var text = ReadRaw(restored!, "Unterminated");
+        Assert.Equal(RegSz, text.Kind);
+        Assert.Equal(unterminated, text.Data);
+    }
+
+    private const int RegSz = 1;
+    private const int RegBinary = 3;
+
+    private static (int Kind, byte[] Data) ReadRaw(RegistryKey key, string name)
+    {
+        var size = 0;
+        Assert.Equal(0, RegQueryValueExW(key.Handle, name, IntPtr.Zero, out var kind, null, ref size));
+        var data = new byte[size];
+        Assert.Equal(0, RegQueryValueExW(key.Handle, name, IntPtr.Zero, out kind, data, ref size));
+        return (kind, data[..size]);
+    }
+
+    [System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int RegSetValueExW(
+        Microsoft.Win32.SafeHandles.SafeRegistryHandle key, string name, int reserved, int type, byte[] data, int size);
+
+    [System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int RegQueryValueExW(
+        Microsoft.Win32.SafeHandles.SafeRegistryHandle key, string name, IntPtr reserved, out int type, byte[]? data, ref int size);
 }

@@ -35,6 +35,7 @@ public static class SelfTest
         results.Add(CheckWdiStartupInfo());
         results.Add(CheckRegistryAccess());
         results.Add(CheckShortcutsRoots());
+        results.Add(CheckMappedDrives());
         results.AddRange(CheckPackageManagers());
         results.Add(CheckSchtasks());
         results.Add(CheckDriverStoreRepo());
@@ -272,6 +273,16 @@ public static class SelfTest
             return new("Registry access", SelfTestStatus.Fail, ex.Message,
                 Hint: "Relaunch elevated and confirm registry access is not blocked by policy.");
         }
+    }
+
+    private static SelfTestResult CheckMappedDrives()
+    {
+        var hidden = MappedDrives.HiddenFromThisProcess();
+        return hidden.Count == 0
+            ? new("Mapped drives", SelfTestStatus.Ok, "no mapped drive is hidden from this process")
+            : new("Mapped drives", SelfTestStatus.Warn,
+                $"not visible here: {string.Join(", ", hidden.Select(d => $"{d.Letter}: ({d.RemotePath})"))}",
+                "Drives mapped in your own session aren't visible to an elevated process. Scan the UNC path instead.");
     }
 
     private static SelfTestResult CheckShortcutsRoots()

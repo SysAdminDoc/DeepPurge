@@ -156,7 +156,8 @@ public static class LeftoverOwnershipGate
         InstalledProgram targetProgram,
         string candidatePath,
         IEnumerable<InstalledProgram> installedPrograms,
-        IEnumerable<LeftoverEvidence>? evidence = null)
+        IEnumerable<LeftoverEvidence>? evidence = null,
+        IEnumerable<RunningProcessInfo>? runningProcesses = null)
     {
         var signals = evidence?.ToList() ?? new List<LeftoverEvidence>();
         var conflicts = new List<OwnershipConflict>();
@@ -191,13 +192,35 @@ public static class LeftoverOwnershipGate
                 if (string.IsNullOrWhiteSpace(other.InstallLocation) ||
                     !TryNormalizePath(other.InstallLocation, out var otherInstall))
                     continue;
-                if (!IsUnder(normalizedCandidate, otherInstall)) continue;
+                if (IsUnder(normalizedCandidate, otherInstall))
+                {
+                    conflicts.Add(new OwnershipConflict(
+                        other.DisplayName,
+                        other.RegistryPath,
+                        candidatePath,
+                        $"Candidate is inside another installed product's install root: {otherInstall}"));
+                }
+                else if (IsUnder(otherInstall, normalizedCandidate))
+                {
+                    // Deleting a parent folder takes the other product with it
+                    // (a Forced Uninstall pointed at D:\Apps when D:\Apps\Editor is installed).
+                    conflicts.Add(new OwnershipConflict(
+                        other.DisplayName,
+                        other.RegistryPath,
+                        candidatePath,
+                        $"Candidate contains another installed product's install root: {otherInstall}"));
+                }
+            }
 
+            foreach (var process in runningProcesses ?? Array.Empty<RunningProcessInfo>())
+            {
+                var reason = RunningProcessConflict(targetProgram, normalizedCandidate, process);
+                if (reason.Length == 0) continue;
                 conflicts.Add(new OwnershipConflict(
-                    other.DisplayName,
-                    other.RegistryPath,
+                    process.Label,
+                    process.ImagePath,
                     candidatePath,
-                    $"Candidate is inside another installed product's install root: {otherInstall}"));
+                    reason));
             }
         }
         else
@@ -247,6 +270,66 @@ public static class LeftoverOwnershipGate
             reviewReason);
     }
 
+    private static readonly string[] DataRoots =
+    {
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+    };
+
+    // Image folder names too generic to stand for a program in AppData.
+    private static readonly HashSet<string> GenericFolderNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bin", "app", "apps", "application", "current", "x64", "x86", "amd64", "win64", "win32", "program", "programs",
+    };
+
+    /// <summary>
+    /// Why a running program makes this candidate unsafe, or empty. A candidate
+    /// is in use when it is, holds, or sits inside the program's image folder,
+    /// or sits in an AppData or ProgramData folder named after it (an app run
+    /// from C:\Tools\Foo keeps its credentials in %APPDATA%\Foo). The target's
+    /// own processes don't count; the running-program warning covers them.
+    /// </summary>
+    internal static string RunningProcessConflict(
+        InstalledProgram targetProgram,
+        string normalizedCandidate,
+        RunningProcessInfo process)
+    {
+        if (!TryNormalizePath(process.Folder, out var processFolder)) return string.Empty;
+        if (IsTargetProcess(targetProgram, processFolder, process)) return string.Empty;
+
+        if (IsUnder(normalizedCandidate, processFolder) || IsUnder(processFolder, normalizedCandidate))
+            return $"Used by running {process.Label}, which runs from {processFolder}";
+
+        var names = new[] { Path.GetFileName(processFolder), process.ExeName, process.ProductName.Trim() }
+            .Where(n => n.Length >= 3 && !GenericFolderNames.Contains(n))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var root in DataRoots)
+        {
+            if (string.IsNullOrEmpty(root) || !TryNormalizePath(root, out var normalizedRoot)) continue;
+            if (!normalizedCandidate.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                continue;
+            // First or second level covers both %APPDATA%\Foo and %LOCALAPPDATA%\Vendor\Foo.
+            var segments = normalizedCandidate[(normalizedRoot.Length + 1)..]
+                .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            var match = segments.Take(2).FirstOrDefault(names.Contains);
+            if (match != null)
+                return $"Used by running {process.Label}: its data folder {Path.Combine(normalizedRoot, match)} matches the running program";
+        }
+        return string.Empty;
+    }
+
+    private static bool IsTargetProcess(InstalledProgram target, string processFolder, RunningProcessInfo process)
+    {
+        if (!string.IsNullOrWhiteSpace(target.InstallLocation) &&
+            TryNormalizePath(target.InstallLocation.Trim().Trim('"'), out var targetInstall) &&
+            IsUnder(processFolder, targetInstall))
+            return true;
+        return !string.IsNullOrWhiteSpace(process.ProductName) &&
+               !string.IsNullOrWhiteSpace(target.DisplayName) &&
+               process.ProductName.Trim().Equals(target.DisplayName.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool SameIdentity(InstalledProgram left, InstalledProgram right)
     {
         if (!string.IsNullOrWhiteSpace(left.RegistryPath) &&
@@ -284,8 +367,12 @@ public static class LeftoverOwnershipGate
     private static bool IsUnder(string path, string root)
     {
         if (!TryNormalizePath(root, out var normalizedRoot)) return false;
+        // A drive root keeps its separator ("C:\"), so don't add a second one.
+        var prefix = Path.EndsInDirectorySeparator(normalizedRoot)
+            ? normalizedRoot
+            : normalizedRoot + Path.DirectorySeparatorChar;
         return path.Equals(normalizedRoot, StringComparison.OrdinalIgnoreCase) ||
-               path.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+               path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsSystemPath(string path)
@@ -322,6 +409,8 @@ public class UninstallResult
     public UninstallerTrustFacts TrustFacts { get; set; } = UninstallerTrustFacts.Empty;
     public string CapabilityReason { get; set; } = string.Empty;
     public int ExitCode { get; set; }
+    /// <summary>The uninstaller finished but needs a restart (3010), or started one (1641).</summary>
+    public bool RebootRequested => Success && ExitCode is 3010 or 1641;
     public string Output { get; set; } = string.Empty;
     public string ErrorOutput { get; set; } = string.Empty;
     /// <summary>Why a failed uninstall failed, in plain words, when the uninstaller said (Windows Installer only).</summary>

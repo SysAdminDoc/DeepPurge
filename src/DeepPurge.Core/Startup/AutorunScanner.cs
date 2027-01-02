@@ -29,6 +29,16 @@ public class AutorunEntry : INotifyPropertyChanged
     public string Publisher { get; set; } = "";
     public string Description { get; set; } = "";
     public bool IsRunning { get; set; }
+
+    private Uninstall.ProgramOwner? _owner;
+    /// <summary>The installed program whose folder holds the entry's executable, if one does.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Uninstall.ProgramOwner? Owner
+    {
+        get => _owner;
+        set { _owner = value; OnPropertyChanged(); OnPropertyChanged(nameof(OwnerDisplay)); }
+    }
+    public string OwnerDisplay => Owner?.DisplayName ?? "";
     public bool IsProtected => AutorunSafety.IsProtected(this);
     public bool MutationSupported => !IsProtected && Type != AutorunType.ScheduledTask;
 
@@ -44,6 +54,14 @@ public class AutorunEntry : INotifyPropertyChanged
         get => _signatureDisplay;
         set { _signatureDisplay = value; OnPropertyChanged(); }
     }
+
+    /// <summary>The signing certificate's subject when the signature checked out.</summary>
+    public string SignerSubject { get; set; } = "";
+
+    /// <summary>A valid signature from Microsoft: what "Hide Microsoft-signed" hides.</summary>
+    public bool IsMicrosoftSigned =>
+        SignatureStatus == SignatureStatus.Signed &&
+        SignerSubject.StartsWith("Microsoft ", StringComparison.OrdinalIgnoreCase);
 
     public bool IsSelected
     {
@@ -63,6 +81,14 @@ public enum AutorunType
     StartupFolder,
     Service,
     ScheduledTask,
+    // Report-only locations Sysinternals Autoruns also checks. AutorunSafety
+    // treats them as protected, so nothing toggles or deletes them.
+    ImageHijack,
+    Winlogon,
+    AppInitDll,
+    ActiveSetup,
+    BootExecute,
+    WmiEventConsumer,
 }
 
 internal static class AutorunSafety
@@ -112,6 +138,10 @@ public static class AutorunScanner
             ScanServices(entries, procSet, failures, warnings, ct);
             ct.ThrowIfCancellationRequested();
             ScanScheduledTasks(entries, procSet, failures, warnings, ct);
+            ct.ThrowIfCancellationRequested();
+            entries.AddRange(ExtraAutorunLocations.ReadRegistry(
+                global::Microsoft.Win32.Registry.LocalMachine, "HKLM", failures));
+            entries.AddRange(ExtraAutorunLocations.ReadWmiConsumers(failures));
             ct.ThrowIfCancellationRequested();
             PopulateSignatures(entries);
         }
@@ -185,17 +215,35 @@ public static class AutorunScanner
                 var exePath = ExtractExePath(entry.Command);
                 if (string.IsNullOrEmpty(exePath)) return;
 
-                var expanded = UserContext.Current.ExpandVariables(exePath);
+                var expanded = ResolveOnSystemPath(UserContext.Current.ExpandVariables(exePath));
                 if (!File.Exists(expanded)) return;
 
                 var info = DigitalSignatureInspector.Inspect(expanded);
                 entry.SignatureStatus = info.Status;
                 entry.SignatureDisplay = info.Display;
+                if (info.IsTrusted) entry.SignerSubject = info.Subject ?? "";
                 if (info.IsTrusted && string.IsNullOrEmpty(entry.Publisher) && !string.IsNullOrEmpty(info.Subject))
                     entry.Publisher = info.Subject;
             }
             catch { /* never fail the scan because a signature check failed */ }
         });
+    }
+
+    /// <summary>
+    /// A bare name such as Winlogon's "explorer.exe" or BootExecute's
+    /// "autocheck" resolves against System32, then the Windows folder, the
+    /// way Windows starts them.
+    /// </summary>
+    private static string ResolveOnSystemPath(string path)
+    {
+        if (Path.IsPathFullyQualified(path) || path.Contains('\\') || path.Contains('/')) return path;
+        var name = Path.HasExtension(path) ? path : path + ".exe";
+        foreach (var folder in new[] { Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows) })
+        {
+            var candidate = Path.Combine(folder, name);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return path;
     }
 
     // ═══════════════════════════════════════════════════════

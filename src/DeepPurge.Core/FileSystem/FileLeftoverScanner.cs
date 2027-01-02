@@ -25,6 +25,7 @@ public class FileLeftoverScanner
     private HashSet<string> _otherProgramFolders = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _sharedParentDirs = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<InstalledProgram> _otherInstalledPrograms = new();
+    private IReadOnlyList<Safety.RunningProcessInfo> _runningProcesses = Array.Empty<Safety.RunningProcessInfo>();
 
     private static readonly HashSet<string> SystemProtectedFolders = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -98,6 +99,7 @@ public class FileLeftoverScanner
         // 1. Check install location still exists
         if (!string.IsNullOrEmpty(program.InstallLocation))
             ScanInstallLocation(program.InstallLocation, leftovers);
+        ScanWingetLinks(program, leftovers);
 
         // 2. Scan ProgramData
         ScanDirectory(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), leftovers, "ProgramData");
@@ -248,6 +250,8 @@ public class FileLeftoverScanner
             }
         }
         catch (Exception ex) { Log.Warn($"Failed to build cross-reference from installed programs: {ex.Message}"); }
+
+        _runningProcesses = Safety.RunningProcessSnapshot.Capture();
     }
 
     private void ApplyOwnershipGates(
@@ -260,7 +264,8 @@ public class FileLeftoverScanner
                 targetProgram,
                 item.Path,
                 _otherInstalledPrograms,
-                BuildEvidence(targetProgram, item));
+                BuildEvidence(targetProgram, item),
+                _runningProcesses);
             item.Evidence = decision.Evidence.ToList();
             item.OwnershipConflicts = decision.Conflicts.ToList();
             item.IsAutoRemovalEligible = decision.AutoRemovalEligible;
@@ -429,6 +434,69 @@ public class FileLeftoverScanner
             IsSelected = true,
             Details = "Program install directory (still exists after uninstall)"
         });
+    }
+
+    /// <summary>
+    /// winget portable packages put a symlink in WinGet\Links that points into
+    /// WinGet\Packages\&lt;product code&gt;. One left behind is listed for review
+    /// with its target. Deletion skips reparse points, so it stays report-only.
+    /// </summary>
+    private static void ScanWingetLinks(InstalledProgram program, List<LeftoverItem> leftovers)
+    {
+        if (string.IsNullOrEmpty(program.WinGetProductCode)) return;
+        foreach (var (linksDir, packageDir) in WingetFolders(program))
+            leftovers.AddRange(FindWingetLinks(linksDir, packageDir, program.InstallLocation));
+    }
+
+    internal static IEnumerable<(string Links, string Package)> WingetFolders(InstalledProgram program)
+    {
+        var roots = Uninstall.UninstallLaunchPolicy.IsPerUser(program)
+            ? new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet") }
+            : new[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinGet"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "WinGet"),
+            };
+        return roots
+            .Where(r => !string.IsNullOrEmpty(r))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(r => (Path.Combine(r, "Links"), Path.Combine(r, "Packages", program.WinGetProductCode)));
+    }
+
+    internal static List<LeftoverItem> FindWingetLinks(string linksDir, string packageDir, string installLocation)
+    {
+        var found = new List<LeftoverItem>();
+        if (!Directory.Exists(linksDir)) return found;
+        try
+        {
+            foreach (var link in Directory.EnumerateFiles(linksDir))
+            {
+                var info = new FileInfo(link);
+                if ((info.Attributes & FileAttributes.ReparsePoint) == 0 || string.IsNullOrEmpty(info.LinkTarget))
+                    continue;
+                var target = Path.GetFullPath(info.LinkTarget, linksDir);
+                if (!IsInsideFolder(target, packageDir) && !IsInsideFolder(target, installLocation))
+                    continue;
+                found.Add(new LeftoverItem
+                {
+                    Path = link,
+                    DisplayPath = link,
+                    Type = LeftoverType.File,
+                    Confidence = LeftoverConfidence.Risky,
+                    IsSelected = false,
+                    Details = $"winget command link to {target}. Report-only: DeepPurge doesn't delete links, so remove it with winget or by hand",
+                });
+            }
+        }
+        catch (Exception ex) { Log.Warn($"Couldn't read winget links in {linksDir}: {ex.Message}"); }
+        return found;
+    }
+
+    private static bool IsInsideFolder(string path, string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return false;
+        var root = Path.TrimEndingDirectorySeparator(folder.Trim().Trim('"'));
+        return path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     private void ScanDirectory(string basePath, List<LeftoverItem> leftovers, string label)

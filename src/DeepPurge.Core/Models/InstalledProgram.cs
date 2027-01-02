@@ -17,6 +17,7 @@ public class InstalledProgram : INotifyPropertyChanged
     private bool _isSuspectedBundleware;
     private int _oemBloatScore;
     private string _oemBloatReason = string.Empty;
+    private bool _isSecurityProduct;
 
     public string RegistryKeyName { get; set; } = string.Empty;
     public string RegistryPath { get; set; } = string.Empty;
@@ -54,6 +55,17 @@ public class InstalledProgram : INotifyPropertyChanged
     /// with that user's token, never the admin one.
     /// </summary>
     public string OwnerSid { get; set; } = string.Empty;
+
+    /// <summary>winget's package id from the entry's own WinGetPackageIdentifier value; empty when winget didn't write one.</summary>
+    public string WinGetPackageIdentifier { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The Uninstall key name, set only when winget provably registered the
+    /// entry (it wrote WinGetPackageIdentifier, or the uninstall string is
+    /// exactly <c>winget uninstall --product-code</c> with this key's name).
+    /// Every entry has a key name, so the name alone proves nothing.
+    /// </summary>
+    public string WinGetProductCode { get; set; } = string.Empty;
 
     /// <summary>The executable a portable app was found by.</summary>
     public string PortableExePath { get; set; } = string.Empty;
@@ -184,10 +196,48 @@ public class InstalledProgram : INotifyPropertyChanged
         UninstallerTrust.IsActionAvailable;
     public bool CanUninstall => RemovalSupported;
     public string RemovalStatus => RemovalSupported
-        ? UninstallerTrust.Risk is global::DeepPurge.Core.Models.UninstallerRisk.Low
-            ? "Ready"
-            : $"Review: {UninstallerTrust.RiskDisplay}"
+        ? IsSecurityProduct
+            ? Security.SecurityProductCatalog.Reason
+            : UninstallerTrust.Risk is global::DeepPurge.Core.Models.UninstallerRisk.Low
+                ? "Ready"
+                : $"Review: {UninstallerTrust.RiskDisplay}"
         : $"Unsupported: {UninstallerTrust.Reason}";
+
+    /// <summary>
+    /// True when the program is an antivirus product registered with Windows
+    /// Security Center. Its own uninstaller still runs when started on its
+    /// own, interactively; batch, silent, CLI and forced removal skip it.
+    /// </summary>
+    public bool IsSecurityProduct
+    {
+        get => _isSecurityProduct;
+        set
+        {
+            if (_isSecurityProduct == value) return;
+            _isSecurityProduct = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(RemovalStatus));
+        }
+    }
+
+    /// <summary>
+    /// The registered uninstaller executable isn't on disk, so the entry can
+    /// only be cleaned up through Forced Uninstall. The Programs view's Broken
+    /// filter lists these.
+    /// </summary>
+    public bool UninstallerMissing { get; set; }
+
+    private string _changeNote = string.Empty;
+    /// <summary>
+    /// "Came back after removal on ...", "New since ..." or "Updated from ...",
+    /// from the removal history and the last inventory snapshot; empty when
+    /// nothing changed. The Programs view's Changed filter lists these.
+    /// </summary>
+    public string ChangeNote
+    {
+        get => _changeNote;
+        set { _changeNote = value ?? string.Empty; OnPropertyChanged(); }
+    }
 
     internal void OnRemovalFactsChanged()
     {

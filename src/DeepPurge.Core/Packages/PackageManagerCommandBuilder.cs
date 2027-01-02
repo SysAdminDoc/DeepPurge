@@ -87,6 +87,50 @@ public static class PackageManagerCommandBuilder
             timeout: TimeSpan.FromHours(2));
     }
 
+    /// <summary>
+    /// <c>winget uninstall --product-code</c> for an entry winget registered
+    /// itself (portable packages). User-scope entries run as the signed-in
+    /// user; machine-scope ones run with this process's (elevated) token.
+    /// </summary>
+    public static ExternalProcessCommand CreateWingetProductCodeUninstallCommand(
+        string productCode,
+        bool machineScope,
+        bool silent = false)
+    {
+        if (!IsSafePackageId(productCode))
+            throw new ArgumentException("Invalid winget product code.", nameof(productCode));
+
+        var args = new List<string>
+        {
+            "uninstall",
+            "--product-code",
+            productCode,
+            "--exact",
+            "--scope",
+            machineScope ? "machine" : "user",
+            "--disable-interactivity",
+            "--accept-source-agreements",
+        };
+        if (silent) args.Add("--silent");
+        var command = PackageManagerExecutableResolver.CreateCommand(
+            "winget",
+            args,
+            timeout: TimeSpan.FromHours(2));
+        return machineScope
+            ? command with { ExecutionContext = ExternalProcessExecutionContext.CurrentProcess }
+            : command;
+    }
+
+    public static string DescribeWingetProductCodeUninstallCommand(
+        string productCode,
+        bool machineScope,
+        bool silent = false)
+    {
+        var command = CreateWingetProductCodeUninstallCommand(productCode, machineScope, silent);
+        var launcherArgumentCount = PackageManagerExecutableResolver.Resolve("winget").LauncherArguments.Count;
+        return $"winget {string.Join(" ", command.Arguments.Skip(launcherArgumentCount))}";
+    }
+
     private static ExternalProcessCommand CreateScoopUninstallCommand(string packageId)
         => PackageManagerExecutableResolver.CreateCommand(
             "scoop",

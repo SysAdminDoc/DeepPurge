@@ -453,6 +453,62 @@ public static class FastDiskAnalyzer
 
     // ───── FindFirstFileExW fallback (still fast) ───────────────
 
+    /// <summary>
+    /// Threads for the folder walk. A drive that reports a seek penalty (a
+    /// hard disk) gets 2, since parallel walks there mostly add head seeks.
+    /// An SSD, or a drive that doesn't answer, keeps up to 8.
+    /// </summary>
+    internal static int WalkThreads(string rootPath) => WalkThreads(HasSeekPenalty(rootPath));
+
+    internal static int WalkThreads(bool? seekPenalty)
+        => seekPenalty == true ? 2 : Math.Min(Environment.ProcessorCount, 8);
+
+    private const uint IoctlStorageQueryProperty = 0x002D1400;
+    private const int StorageDeviceSeekPenaltyProperty = 7;
+
+    /// <summary>
+    /// Asks the volume's device whether it incurs a seek penalty
+    /// (<c>IOCTL_STORAGE_QUERY_PROPERTY</c>, no admin rights needed), or
+    /// null when it can't say: a network path, or a failed query.
+    /// </summary>
+    internal static bool? HasSeekPenalty(string rootPath)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(rootPath));
+            if (string.IsNullOrEmpty(root) || root.StartsWith(@"\\", StringComparison.Ordinal) || root.Length < 2 || root[1] != ':')
+                return null;
+            using var device = CreateFileW($@"\\.\{root[..2]}", 0, 0x1 | 0x2, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (device.IsInvalid) return null;
+
+            // STORAGE_PROPERTY_QUERY: PropertyId, QueryType (standard), AdditionalParameters[1].
+            // DEVICE_SEEK_PENALTY_DESCRIPTOR: Version, Size, IncursSeekPenalty.
+            var query = Marshal.AllocHGlobal(12);
+            var answer = Marshal.AllocHGlobal(12);
+            try
+            {
+                Marshal.WriteInt32(query, 0, StorageDeviceSeekPenaltyProperty);
+                Marshal.WriteInt32(query, 4, 0);
+                Marshal.WriteInt32(query, 8, 0);
+                Marshal.WriteInt64(answer, 0, 0);
+                Marshal.WriteInt32(answer, 8, 0);
+                if (!DeviceIoControl(device, IoctlStorageQueryProperty, query, 12, answer, 12, out var returned, IntPtr.Zero) ||
+                    returned < 9)
+                    return null;
+                return Marshal.ReadByte(answer, 8) != 0;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(query);
+                Marshal.FreeHGlobal(answer);
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException)
+        {
+            return null;
+        }
+    }
+
     public static List<DiskFolderInfo> AnalyzeFolderFast(string rootPath, CancellationToken ct)
     {
         if (!Directory.Exists(rootPath)) return new();
@@ -467,7 +523,7 @@ public static class FastDiskAnalyzer
         // speedup up to the disk's IOPS ceiling.
         Parallel.ForEach(topDirs, new ParallelOptions
         {
-            MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8),
+            MaxDegreeOfParallelism = WalkThreads(rootPath),
             CancellationToken = ct,
         }, dir =>
         {
@@ -501,7 +557,7 @@ public static class FastDiskAnalyzer
 
         Parallel.ForEach(topDirs, new ParallelOptions
         {
-            MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8),
+            MaxDegreeOfParallelism = WalkThreads(rootPath),
             CancellationToken = ct,
         }, dir =>
         {

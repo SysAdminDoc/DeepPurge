@@ -70,6 +70,13 @@ public static class InstalledProgramScanner
 
         FlagSuspectedBundleware(programs);
         ScoreOemBloat(programs);
+        var securityProducts = Security.SecurityProductCatalog.Registered();
+        foreach (var program in programs)
+        {
+            program.IsSecurityProduct = Security.SecurityProductCatalog.Match(
+                program.DisplayName, program.InstallLocation, securityProducts) != null;
+            RemovalCapabilityInspector.ApplyInstallFolderGuard(program, programs);
+        }
         return programs.OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -239,7 +246,9 @@ public static class InstalledProgramScanner
                     IsWindowsInstaller = (int)(subKey.GetValue("WindowsInstaller") ?? 0) == 1,
                     ParentKeyName = parentKey,
                     Source = source,
+                    WinGetPackageIdentifier = (subKey.GetValue("WinGetPackageIdentifier") as string ?? "").Trim(),
                 };
+                program.WinGetProductCode = WinGetProductCodeFor(program);
 
                 RemovalCapabilityInspector.Populate(program);
                 programs.Add(program);
@@ -248,10 +257,34 @@ public static class InstalledProgramScanner
         }
     }
 
+    /// <summary>
+    /// The key name as a winget product code, only with positive provenance:
+    /// winget wrote WinGetPackageIdentifier, or the uninstall string is exactly
+    /// <c>winget uninstall --product-code &lt;this key's name&gt;</c>.
+    /// </summary>
+    internal static string WinGetProductCodeFor(InstalledProgram program)
+    {
+        var keyName = program.RegistryKeyName;
+        if (string.IsNullOrWhiteSpace(keyName)) return string.Empty;
+        if (program.WinGetPackageIdentifier.Length > 0) return keyName;
+
+        var parts = program.UninstallString.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 4 &&
+               (parts[0].Equals("winget", StringComparison.OrdinalIgnoreCase) ||
+                parts[0].Equals("winget.exe", StringComparison.OrdinalIgnoreCase)) &&
+               parts[1].Equals("uninstall", StringComparison.OrdinalIgnoreCase) &&
+               parts[2].Equals("--product-code", StringComparison.OrdinalIgnoreCase) &&
+               parts[3].Equals(keyName, StringComparison.OrdinalIgnoreCase)
+            ? keyName
+            : string.Empty;
+    }
+
     private static string NormalizePath(string path)
     {
         if (string.IsNullOrEmpty(path)) return path;
-        return path.TrimEnd('\\', '/');
+        var trimmed = path.TrimEnd('\\', '/');
+        // "C:\" trimmed to "C:" would mean "the current folder on C:".
+        return trimmed.Length == 2 && trimmed[1] == ':' ? trimmed + '\\' : trimmed;
     }
 
     /// <summary>

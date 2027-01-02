@@ -82,6 +82,14 @@ public static class RemovalCapabilityInspector
     {
         if (program == null) throw new ArgumentNullException(nameof(program));
 
+        // winget's own registration comes first: its product code names this
+        // exact entry, where a name-matched package id could name another.
+        if (PackageManagerCommandBuilder.IsSafePackageId(program.WinGetProductCode))
+        {
+            ApplyWingetProductCode(program, silent);
+            return;
+        }
+
         if (PackageManagerCommandBuilder.IsSupportedNativeUninstallManager(program.PackageManager) &&
             PackageManagerCommandBuilder.IsSafePackageId(program.PackageId))
         {
@@ -116,6 +124,31 @@ public static class RemovalCapabilityInspector
             UninstallerTrustFacts.Empty with
             {
                 Reason = "No supported package-manager, native, portable-folder, or game-launcher action was discovered.",
+            });
+    }
+
+    /// <summary>
+    /// Blocks a native uninstaller whose install folder is a drive root, a
+    /// known folder or the parent of another program's install. Needs the
+    /// whole inventory, so it runs after <see cref="Populate"/> wherever the
+    /// full program list is known, and again right before execution.
+    /// </summary>
+    public static void ApplyInstallFolderGuard(InstalledProgram program, IEnumerable<InstalledProgram> inventory)
+    {
+        if (program.RemovalCapability != RemovalCapability.NativeUninstaller ||
+            !program.UninstallerTrust.IsActionAvailable)
+            return;
+        var refusal = Uninstall.UninstallLaunchPolicy.InstallFolderRefusal(program, inventory);
+        if (refusal.Length == 0) return;
+        Apply(
+            program,
+            program.RemovalCapability,
+            program.RemovalSourceIdentity,
+            program.UninstallerTrust with
+            {
+                Risk = UninstallerRisk.Blocked,
+                IsActionAvailable = false,
+                Reason = refusal,
             });
     }
 
@@ -160,6 +193,57 @@ public static class RemovalCapabilityInspector
                 {
                     Risk = UninstallerRisk.Blocked,
                     Reason = $"Package-manager action is unavailable: {ex.Message}",
+                });
+        }
+    }
+
+    private static void ApplyWingetProductCode(InstalledProgram program, bool silent)
+    {
+        var identity = $"winget-product-code:{program.WinGetProductCode}";
+        var machineScope = !Uninstall.UninstallLaunchPolicy.IsPerUser(program);
+        try
+        {
+            var command = PackageManagerCommandBuilder.CreateWingetProductCodeUninstallCommand(
+                program.WinGetProductCode,
+                machineScope,
+                silent);
+            var installed = PackageManagerExecutableResolver.Resolve("winget").Exists;
+            var (route, refusal) = Uninstall.UninstallLaunchPolicy.Choose(program);
+            var available = installed &&
+                            Path.IsPathFullyQualified(command.FileName) &&
+                            route != Uninstall.UninstallLaunchRoute.Refused;
+            var reason = route == Uninstall.UninstallLaunchRoute.Refused
+                ? refusal
+                : !installed
+                    ? "winget registered this program, but winget isn't installed on this machine."
+                    : machineScope
+                        ? "winget registered this program for all users, so winget removes it by its product code with administrator rights."
+                        : "winget registered this program for the signed-in user, so winget removes it by its product code as that user.";
+            var signature = DigitalSignatureInspector.Inspect(command.FileName);
+            Apply(
+                program,
+                RemovalCapability.PackageManager,
+                identity,
+                new UninstallerTrustFacts(
+                    command.FileName,
+                    string.Join(' ', command.Arguments),
+                    TryGetOwner(command.FileName),
+                    signature.Subject ?? "",
+                    signature.Status,
+                    available ? UninstallerRisk.Low : UninstallerRisk.Blocked,
+                    available,
+                    reason));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            ApplyUnsupported(
+                program,
+                RemovalCapability.PackageManager,
+                identity,
+                UninstallerTrustFacts.Empty with
+                {
+                    Risk = UninstallerRisk.Blocked,
+                    Reason = $"winget uninstall is unavailable: {ex.Message}",
                 });
         }
     }
@@ -244,6 +328,7 @@ public static class RemovalCapabilityInspector
             var startInfo = UninstallEngine.BuildUninstallerStartInfo(command, silent: false);
             var executable = Path.GetFullPath(startInfo.FileName);
             var exists = File.Exists(executable);
+            program.UninstallerMissing = !exists;
             var reparse = exists && (File.GetAttributes(executable) & FileAttributes.ReparsePoint) != 0;
             var signature = exists
                 ? DigitalSignatureInspector.Inspect(executable)
@@ -283,7 +368,7 @@ public static class RemovalCapabilityInspector
                     executable,
                     startInfo.Arguments,
                     owner,
-                    signature.Subject ?? program.Publisher,
+                    TrustPublisher(executable, signature, program.Publisher),
                     signature.Status,
                     risk,
                     available,
@@ -301,6 +386,19 @@ public static class RemovalCapabilityInspector
                     Reason = $"Registered uninstaller was rejected: {ex.Message}",
                 });
         }
+    }
+
+    /// <summary>
+    /// For an MSI entry the signature checked is msiexec's, which Microsoft
+    /// signs whatever the product, so the label names the uninstaller instead
+    /// of implying the product is Microsoft-signed.
+    /// </summary>
+    internal static string TrustPublisher(string executable, SignatureInfo signature, string productPublisher)
+    {
+        if (Path.GetFileName(executable).Equals("msiexec.exe", StringComparison.OrdinalIgnoreCase) &&
+            signature.Status == SignatureStatus.Signed)
+            return "Windows Installer (msiexec)";
+        return signature.Subject ?? productPublisher;
     }
 
     private static bool IsSafeManagerCommand(
