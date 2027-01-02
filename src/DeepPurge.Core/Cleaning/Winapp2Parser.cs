@@ -25,7 +25,40 @@ public class Winapp2Entry
 {
     public string Section       { get; set; } = "";
     public string LangSecRef    { get; set; } = "";
+    public string Group         { get; set; } = "";           // Section=Games (named group, used instead of LangSecRef)
     public string Default       { get; set; } = "false";
+
+    // CCleaner's numeric groups, as used by the current winapp2.ini. Codes
+    // not listed here are shown as the number itself.
+    private static readonly Dictionary<string, string> LangSecRefNames = new(StringComparer.Ordinal)
+    {
+        ["3006"] = "Microsoft Edge",
+        ["3021"] = "Applications",
+        ["3022"] = "Internet",
+        ["3023"] = "Multimedia",
+        ["3024"] = "Utilities",
+        ["3025"] = "Windows",
+        ["3026"] = "Firefox",
+        ["3027"] = "Opera",
+        ["3029"] = "Google Chrome",
+        ["3030"] = "Thunderbird",
+        ["3032"] = "CCleaner Browser",
+        ["3033"] = "Vivaldi",
+        ["3034"] = "Brave",
+        ["3035"] = "Opera GX",
+        ["3036"] = "Spotify",
+        ["3037"] = "Avast Secure Browser",
+        ["3038"] = "AVG Secure Browser",
+        ["3039"] = "Arc",
+        ["3043"] = "Norton Secure Browser",
+        ["3044"] = "Avira Secure Browser",
+    };
+
+    /// <summary>Readable group name: the Section= name, else the LangSecRef's name, else the raw code.</summary>
+    public string CategoryName =>
+        !string.IsNullOrWhiteSpace(Group) ? Group
+        : LangSecRefNames.TryGetValue(LangSecRef, out var name) ? name
+        : LangSecRef;
     public string DetectOS      { get; set; } = "";           // "10.0|"
     public string SpecialDetect { get; set; } = "";           // DET_CHROME, DET_FIREFOX, ...
     public List<string> Detect    { get; } = new();           // reg keys (presence gate)
@@ -192,6 +225,7 @@ public static class Winapp2Parser
             // Order matters: longest/most-specific prefixes first so
             // "DetectFile" doesn't get vacuumed into "Detect".
             if      (Eq(key, "LangSecRef"))    cur.LangSecRef    = val;
+            else if (Eq(key, "Section"))        cur.Group         = val;
             else if (Eq(key, "Default"))        cur.Default       = val;
             else if (Eq(key, "DetectOS"))       cur.DetectOS      = val;
             else if (Eq(key, "SpecialDetect"))  cur.SpecialDetect = val;

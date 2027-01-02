@@ -29,7 +29,28 @@ SpecialDetect=DET_CHROME
 [Bar]
 LangSecRef=3022
 FileKey1=%AppData%\Bar|*.bak
+
+[Baz *]
+Section=Games
+FileKey1=%AppData%\Baz|*.log
+
+[Qux *]
+LangSecRef=3099
+FileKey1=%AppData%\Qux|*.log
 ";
+
+    [Fact]
+    public void Category_name_reads_section_then_langsecref_then_raw_code()
+    {
+        using var reader = new StringReader(SampleIni);
+        var entries = Winapp2Parser.Parse(reader);
+
+        Assert.Equal("Applications", entries[0].CategoryName);
+        Assert.Equal("Internet", entries[1].CategoryName);
+        Assert.Equal("Games", entries[2].Group);
+        Assert.Equal("Games", entries[2].CategoryName);
+        Assert.Equal("3099", entries[3].CategoryName);
+    }
 
     [Fact]
     public void Parses_all_bucket_families_correctly()
@@ -37,7 +58,7 @@ FileKey1=%AppData%\Bar|*.bak
         using var reader = new StringReader(SampleIni);
         var entries = Winapp2Parser.Parse(reader);
 
-        Assert.Equal(2, entries.Count);
+        Assert.Equal(4, entries.Count);
         var foo = entries[0];
 
         Assert.Equal("Foo *", foo.Section);
