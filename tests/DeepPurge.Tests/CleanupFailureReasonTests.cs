@@ -42,7 +42,6 @@ public class CleanupFailureReasonTests
         var deniedPath = Path.Combine(dir, "denied.tmp");
         Directory.CreateDirectory(dir);
         File.WriteAllText(deniedPath, "locked");
-        File.SetAttributes(deniedPath, FileAttributes.ReadOnly);
 
         try
         {
@@ -52,11 +51,17 @@ public class CleanupFailureReasonTests
                 Files = { new JunkFile { Path = deniedPath, Size = 6 } },
             };
 
-            var summary = JunkFilesCleaner.DeleteJunkSafe(
-                new[] { category },
-                DeleteOptions.Default,
-                progress: null,
-                TestContext.Current.CancellationToken);
+            // Deletes clear the read-only bit first, so the denial comes from a handle
+            // that doesn't share delete access, the way an app holding the file open does.
+            DeleteSummary summary;
+            using (new FileStream(deniedPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                summary = JunkFilesCleaner.DeleteJunkSafe(
+                    new[] { category },
+                    DeleteOptions.Default,
+                    progress: null,
+                    TestContext.Current.CancellationToken);
+            }
 
             Assert.Equal(0, summary.ItemsDeleted);
             Assert.Equal(1, summary.ItemsSkipped);
