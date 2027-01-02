@@ -54,7 +54,7 @@ public sealed class Winapp2TrustStore
         try
         {
             var full = Path.GetFullPath(filePath);
-            var records = (_store.Read() ?? new())
+            var records = _store.ReadForUpdate(() => new())
                 .Where(r => !r.Path.Equals(full, StringComparison.OrdinalIgnoreCase))
                 .Append(new Winapp2TrustRecord(full, sha256, commitSha, DateTime.UtcNow))
                 .OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase)

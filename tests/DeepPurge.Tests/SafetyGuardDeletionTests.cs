@@ -22,6 +22,26 @@ public class SafetyGuardDeletionTests : IDisposable
     }
 
     [Fact]
+    public void Permanent_delete_removes_read_only_files_and_folders()
+    {
+        var folder = Path.Combine(_testRoot, "leftover");
+        var inner = Path.Combine(folder, "inner");
+        Directory.CreateDirectory(inner);
+        var single = Path.Combine(_testRoot, "single.dat");
+        var nested = Path.Combine(inner, "nested.dat");
+        File.WriteAllText(single, "x");
+        File.WriteAllText(nested, "y");
+        File.SetAttributes(single, FileAttributes.ReadOnly);
+        File.SetAttributes(nested, FileAttributes.ReadOnly);
+        new DirectoryInfo(inner).Attributes |= FileAttributes.ReadOnly;
+
+        Assert.True(HandleBoundFileOperations.DeleteFile(single, out var fileReason), fileReason);
+        Assert.True(HandleBoundFileOperations.DeleteDirectoryTree(folder, out var treeReason), treeReason);
+        Assert.False(File.Exists(single));
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
     public void SafeDeleteFile_Deletes_Normal_File()
     {
         var file = Path.Combine(_testRoot, "test.txt");
@@ -93,6 +113,31 @@ public class SafetyGuardDeletionTests : IDisposable
         finally
         {
             File.Delete(@"\\?\" + twin);
+        }
+    }
+
+    // BleachBit CVE-2026-55567: an elevated delete followed a junction on a
+    // parent folder and removed a file outside the folder it was cleaning.
+    [Fact]
+    public void SafeDeleteFile_Refuses_A_File_Reached_Through_A_Parent_Junction()
+    {
+        var parent = Path.Combine(_testRoot, "A");
+        var outside = Path.Combine(_testRoot, "outside-parent");
+        Directory.CreateDirectory(parent);
+        Directory.CreateDirectory(outside);
+        var target = Path.Combine(outside, "file");
+        File.WriteAllText(target, "preserve");
+        var junction = Path.Combine(parent, "J");
+        CreateJunction(junction, outside);
+
+        try
+        {
+            Assert.False(SafetyGuard.SafeDeleteFile(Path.Combine(junction, "file")));
+            Assert.Equal("preserve", File.ReadAllText(target));
+        }
+        finally
+        {
+            RemoveJunction(junction);
         }
     }
 

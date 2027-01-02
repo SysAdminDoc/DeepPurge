@@ -54,7 +54,7 @@ public sealed class CleanerApprovals
             throw new InvalidOperationException("Approving a cleaner for elevated runs needs an elevated DeepPurge.");
 
         var full = Path.GetFullPath(filePath);
-        var approvals = (_store.Read() ?? new())
+        var approvals = _store.ReadForUpdate(() => new())
             .Where(a => !a.Path.Equals(full, StringComparison.OrdinalIgnoreCase))
             .Append(new CleanerApproval(full, report.ContentSha256, DateTime.UtcNow))
             .OrderBy(a => a.Path, StringComparer.OrdinalIgnoreCase)
@@ -77,7 +77,7 @@ public sealed class CleanerApprovals
 
         var full = Path.GetFullPath(filePath);
         var sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
-        var approvals = (_store.Read() ?? new())
+        var approvals = _store.ReadForUpdate(() => new())
             .Where(a => !a.Path.Equals(full, StringComparison.OrdinalIgnoreCase))
             .Append(new CleanerApproval(full, sha256, DateTime.UtcNow))
             .OrderBy(a => a.Path, StringComparer.OrdinalIgnoreCase)

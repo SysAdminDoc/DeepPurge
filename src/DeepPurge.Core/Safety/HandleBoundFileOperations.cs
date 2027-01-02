@@ -44,6 +44,14 @@ internal readonly record struct FileOperationScope(string RootPath, FileOperatio
 
 internal readonly record struct FileObjectIdentity(uint VolumeSerialNumber, ulong FileIndex);
 
+internal enum IdentityDeleteOutcome
+{
+    Deleted,
+    Missing,
+    Replaced,
+    Failed,
+}
+
 /// <summary>
 /// An opened filesystem object whose reparse status, final path, type, and
 /// object identity have been validated. The handle deliberately withholds
@@ -331,7 +339,7 @@ internal static class HandleBoundFileOperations
         var size = target.SizeBytes;
         bool deleted;
         using (target)
-            deleted = target.TryDelete(out reason);
+            deleted = TryClearReadOnly(target, out reason) && target.TryDelete(out reason);
 
         if (deleted)
             Diagnostics.DeletionManifest.Record(
@@ -341,6 +349,84 @@ internal static class HandleBoundFileOperations
                 operation,
                 outcome: "PermanentlyDeleted");
         return deleted;
+    }
+
+    /// <summary>
+    /// Deletes one file only when the object at the path is still the one
+    /// recorded earlier: same volume and file ID, size and last write time,
+    /// checked on the handle that carries the delete. Anything else there is
+    /// left alone and reported as replaced.
+    /// </summary>
+    internal static IdentityDeleteOutcome DeleteFileIfIdentityMatches(
+        string path,
+        FileObjectIdentity expected,
+        long expectedSizeBytes,
+        long expectedLastWriteUtcTicks,
+        string operation,
+        out string reason)
+    {
+        if (!SafetyGuard.IsPathSafeToDelete(path))
+        {
+            reason = "The path is protected or invalid.";
+            return IdentityDeleteOutcome.Failed;
+        }
+
+        FileOperationScope scope;
+        try { scope = FileOperationScope.Exact(path); }
+        catch (Exception ex)
+        {
+            reason = ex.Message;
+            return IdentityDeleteOutcome.Failed;
+        }
+
+        if (!TryOpenValidated(
+                path,
+                expectedDirectory: false,
+                scope,
+                DeleteAccess | ReadAttributes | WriteAttributes,
+                FileShare.Read | FileShare.Write,
+                out var target,
+                out reason,
+                out var error))
+            return error is ErrorFileNotFound or ErrorPathNotFound
+                ? IdentityDeleteOutcome.Missing
+                : IdentityDeleteOutcome.Failed;
+
+        var recordedPath = target!.CurrentPath;
+        using (target)
+        {
+            if (target.Identity != expected ||
+                target.SizeBytes != expectedSizeBytes ||
+                !TryReadLastWriteTicks(target.Handle, out var lastWrite) ||
+                lastWrite != expectedLastWriteUtcTicks)
+            {
+                reason = "A different file sits at this path now.";
+                return IdentityDeleteOutcome.Replaced;
+            }
+
+            if (!TryClearReadOnly(target, out reason) || !target.TryDelete(out reason))
+                return IdentityDeleteOutcome.Failed;
+        }
+
+        // The file goes when the handle closes, so the manifest line follows it.
+        Diagnostics.DeletionManifest.Record(
+            recordedPath,
+            "file",
+            expectedSizeBytes,
+            operation,
+            outcome: "PermanentlyDeleted");
+        reason = "";
+        return IdentityDeleteOutcome.Deleted;
+    }
+
+    /// <summary>The file's last write time in UTC ticks, read from an open handle.</summary>
+    internal static bool TryReadLastWriteTicks(SafeFileHandle handle, out long utcTicks)
+    {
+        utcTicks = 0;
+        if (!GetFileInformationByHandle(handle, out var info)) return false;
+        var fileTime = ((long)info.LastWriteTime.HighDateTime << 32) | info.LastWriteTime.LowDateTime;
+        utcTicks = DateTime.FromFileTimeUtc(fileTime).Ticks;
+        return true;
     }
 
     internal static bool DeleteDirectoryTree(string path, out string reason)
@@ -724,6 +810,11 @@ internal static class HandleBoundFileOperations
             bool deleted;
             using (child)
             {
+                // A delete disposition on a read-only object fails with
+                // access denied; secure delete clears it while overwriting.
+                if ((child.IsDirectory || !secure) && !TryClearReadOnly(child, out reason))
+                    return false;
+
                 if (child.IsDirectory)
                 {
                     deleted = DeleteTree(
@@ -1009,6 +1100,41 @@ internal static class HandleBoundFileOperations
                 IntPtr.Zero);
             if (handle.IsInvalid) return false;
             return TryReadMetadata(handle, out identity, out _, out _, out _);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Reads a regular file's identity, size and last write time from one
+    /// handle that needs no sharing from whoever holds the file open, so a
+    /// locked file can still be described exactly.
+    /// </summary>
+    internal static bool TryReadFileFacts(
+        string path,
+        out FileObjectIdentity identity,
+        out long sizeBytes,
+        out long lastWriteUtcTicks)
+    {
+        identity = default;
+        sizeBytes = 0;
+        lastWriteUtcTicks = 0;
+        try
+        {
+            using var handle = CreateFileW(
+                path,
+                ReadAttributes,
+                FileShare.ReadWrite | FileShare.Delete,
+                IntPtr.Zero,
+                OpenExisting,
+                FileFlagOpenReparsePoint | FileFlagBackupSemantics,
+                IntPtr.Zero);
+            if (handle.IsInvalid) return false;
+            return TryReadMetadata(handle, out identity, out var attributes, out sizeBytes, out _) &&
+                   (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0 &&
+                   TryReadLastWriteTicks(handle, out lastWriteUtcTicks);
         }
         catch
         {

@@ -29,36 +29,59 @@ internal sealed class ProtectedJsonFile<T> where T : class
     }
 
     internal string Root => _root;
+    internal string FilePath => Path.Combine(_root, _fileName);
 
-    internal T? Read()
+    internal T? Read() => TryRead(out var value) == StoreReadStatus.Ok ? value : null;
+
+    /// <summary>
+    /// Reads the record and says why when there's none, so a caller can tell
+    /// a file that was never written from one it must not overwrite blindly.
+    /// </summary>
+    internal StoreReadStatus TryRead(out T? value)
     {
-        var file = Path.Combine(_root, _fileName);
+        value = null;
+        var file = FilePath;
         try
         {
-            if (!File.Exists(file)) return null;
+            if (!File.Exists(file)) return StoreReadStatus.Missing;
             if (_requireTrustedAcl &&
                 (!ScheduledExecutableStore.TryValidateDirectory(_root, out var reason) ||
                  !ScheduledExecutableStore.TryReadTrustedSecurity(file, out _, out _, out reason)))
             {
                 Log.Warn($"Ignoring {file}: it isn't administrator-owned. {reason}");
-                return null;
+                return StoreReadStatus.Untrusted;
             }
             if (!HandleBoundFileOperations.TryReadFileWithinScope(
                     file, _root, _maximumBytes, out var bytes, out _, out var readReason))
             {
                 Log.Warn($"{file} could not be read: {readReason}");
-                return null;
+                return StoreReadStatus.Unreadable;
             }
-            return JsonSerializer.Deserialize<T>(bytes);
+            value = JsonSerializer.Deserialize<T>(bytes);
+            return value is null ? StoreReadStatus.Unreadable : StoreReadStatus.Ok;
         }
         catch (Exception ex)
         {
             Log.Warn($"{file} could not be read: {ex.Message}");
-            return null;
+            return StoreReadStatus.Unreadable;
         }
     }
 
-    internal void Write(T value)
+    /// <summary>
+    /// The current record for a read-modify-write, or <paramref name="empty"/>
+    /// when there's none yet. A file that can't be read (corrupt, too large,
+    /// locked) is moved aside first, so the write that follows doesn't
+    /// silently destroy it. One that isn't administrator-owned is replaced.
+    /// </summary>
+    internal T ReadForUpdate(Func<T> empty)
+    {
+        var status = TryRead(out var value);
+        if (status == StoreReadStatus.Unreadable) SetAsideUnreadable();
+        return status == StoreReadStatus.Ok ? value! : empty();
+    }
+
+    /// <summary>Creates the store folder with its administrator-only ACL.</summary>
+    internal void EnsureRoot()
     {
         if (_requireTrustedAcl)
         {
@@ -73,6 +96,29 @@ internal sealed class ProtectedJsonFile<T> where T : class
         {
             Directory.CreateDirectory(_root);
         }
+    }
+
+    /// <summary>
+    /// Moves a file that can't be read out of the way, keeping one copy, so
+    /// the next write starts fresh without destroying what was there.
+    /// </summary>
+    internal void SetAsideUnreadable()
+    {
+        var file = FilePath;
+        try
+        {
+            if (File.Exists(file))
+                File.Move(file, Path.Combine(_root, Path.GetFileNameWithoutExtension(_fileName) + ".unreadable.json"), overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Couldn't move the unreadable {file} aside: {ex.Message}");
+        }
+    }
+
+    internal void Write(T value)
+    {
+        EnsureRoot();
 
         var target = Path.Combine(_root, _fileName);
         var staging = Path.Combine(_root, $"{_fileName}.{Guid.NewGuid():N}.tmp");
@@ -84,4 +130,15 @@ internal sealed class ProtectedJsonFile<T> where T : class
         }
         File.Move(staging, target, overwrite: true);
     }
+}
+
+internal enum StoreReadStatus
+{
+    Ok,
+    /// <summary>No file yet; starting empty is safe.</summary>
+    Missing,
+    /// <summary>The file or folder isn't administrator-owned, so its content is ignored.</summary>
+    Untrusted,
+    /// <summary>Corrupt, too large, or locked; never overwrite it without moving it aside first.</summary>
+    Unreadable,
 }

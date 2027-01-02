@@ -75,7 +75,7 @@ internal sealed class ServiceStartHistory
     }
 
     internal void Record(string serviceName, ServiceStartConfig prior)
-        => _store.Write(Others(serviceName)
+        => _store.Write(Others(_store.ReadForUpdate(() => new()), serviceName)
             .Append(new ServiceStartRecord(serviceName, prior.Start, prior.DelayedAutostart, DateTime.UtcNow))
             .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .ToList());
@@ -84,9 +84,9 @@ internal sealed class ServiceStartHistory
     {
         var all = _store.Read();
         if (all is null || !all.Any(r => r.Name.Equals(serviceName, StringComparison.OrdinalIgnoreCase))) return;
-        _store.Write(Others(serviceName).ToList());
+        _store.Write(Others(all, serviceName).ToList());
     }
 
-    private IEnumerable<ServiceStartRecord> Others(string serviceName)
-        => (_store.Read() ?? new()).Where(r => !r.Name.Equals(serviceName, StringComparison.OrdinalIgnoreCase));
+    private static IEnumerable<ServiceStartRecord> Others(List<ServiceStartRecord> all, string serviceName)
+        => all.Where(r => !r.Name.Equals(serviceName, StringComparison.OrdinalIgnoreCase));
 }

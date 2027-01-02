@@ -63,4 +63,26 @@ public sealed class ServiceStartRestoreTests
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public void A_history_file_that_cannot_be_read_is_set_aside_before_a_new_record_replaces_it()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"DeepPurge_SvcStart_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            File.WriteAllText(Path.Combine(root, "prior-start.json"), "{ not json");
+            var history = new ServiceStartHistory(root, requireTrustedAcl: false);
+
+            history.Record("DeepPurgeTestSvc", new ServiceStartConfig(3, false));
+
+            Assert.Equal("{ not json", File.ReadAllText(Path.Combine(root, "prior-start.unreadable.json")));
+            Assert.True(history.TryGet("DeepPurgeTestSvc", out var saved));
+            Assert.Equal(3, saved.Start);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
 }
