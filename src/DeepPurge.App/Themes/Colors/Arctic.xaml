@@ -6,7 +6,7 @@
     <Color x:Key="BaseColor">#FFFFFF</Color>
     <Color x:Key="Surface0Color">#EDF0F4</Color>
     <Color x:Key="Surface1Color">#DFE3EA</Color>
-    <Color x:Key="Surface2Color">#CDD3DC</Color>
+    <Color x:Key="Surface2Color">#B3BDCA</Color>
     <Color x:Key="OverlayColor">#8794A6</Color>
     <Color x:Key="TextColor">#1A2332</Color>
     <Color x:Key="SubtextColor">#40506A</Color>

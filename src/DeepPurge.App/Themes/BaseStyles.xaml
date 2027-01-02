@@ -42,7 +42,8 @@
         <Setter Property="Background" Value="{DynamicResource Surface0Brush}"/>
         <Setter Property="Foreground" Value="{DynamicResource SubtextBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource Surface1Brush}"/>
+        <!-- Surface2 keeps the edge visible on the toolbar in every palette (Surface1 was 1.15:1 in Arctic). -->
+        <Setter Property="BorderBrush" Value="{DynamicResource Surface2Brush}"/>
         <Setter Property="Padding" Value="18,8"/>
         <Setter Property="MinHeight" Value="36"/>
         <Setter Property="FontSize" Value="12"/>
@@ -63,7 +64,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="bd" Property="Background" Value="{DynamicResource Surface1Brush}"/>
-                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Surface2Brush}"/>
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource OverlayBrush}"/>
                             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
