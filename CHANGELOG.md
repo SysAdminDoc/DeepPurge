@@ -74,6 +74,8 @@ All notable changes to DeepPurge will be documented in this file.
 - Plain buttons in the light theme had an edge you could barely see against the toolbar. They stand out now the way they do in the dark themes.
 - Settings says why Secure delete is greyed out (it needs Expert mode) in a line under the checkbox, not only in a tooltip.
 - Community cleaners showed a bare number such as 3029 as each rule's category. It shows the group name now (Google Chrome, Utilities, Games), including the named groups the rules file uses.
+- Community cleaners cut long trust, provenance and target details mid-word. They end in an ellipsis now, the last update reads "21,114 targets added, none removed" in place of "+21,114 targets, -0 targets", and the rules file line no longer repeats it.
+- Deletion recovery listed each manifest by its full Data folder path and cut record times off mid-offset. Manifests show their file name (the full path is in the tooltip), times fit, outcomes read as words ("Permanently deleted" in place of "PermanentlyDeleted"), and the restore hint no longer asks you to select a manifest that's already selected. History's date column fits its times too.
 - Driver store cut off package names, classes and the PROTECTED label in narrow windows. Those columns keep their width now, and long class names end in an ellipsis.
 - Row checkboxes in wide lists such as Installed programs were clipped at the edge. Checkbox columns no longer shrink, and Deletion recovery drops the empty space above its list while there's nothing to summarize.
 

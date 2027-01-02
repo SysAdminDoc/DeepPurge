@@ -398,11 +398,8 @@ public partial class MainViewModel
         var backup = provenance.LocalMetadata?.BackupPath is { Length: > 0 } path
             ? $"; previous backup {Path.GetFileName(path)}"
             : "";
-        var diff = provenance.LocalMetadata?.TargetDiff is { } targetDiff
-            ? $"; last update {targetDiff.Summary}"
-            : "";
-
-        return $"{local}; {remote}{backup}{diff}";
+        // The target diff has its own "Changed in the last update" line below this one.
+        return $"{local}; {remote}{backup}";
     }
 
     private static string ShortHash(string? hash)

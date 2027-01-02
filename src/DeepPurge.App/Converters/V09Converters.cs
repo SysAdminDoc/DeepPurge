@@ -24,6 +24,26 @@ public class BytesToSizeConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>A full path shown as its file name ("deletions-2027-01-02.jsonl").</summary>
+public class FileNameConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        => value is string path && path.Length > 0 ? System.IO.Path.GetFileName(path) : "";
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>A stored outcome code read as words ("PermanentlyDeleted" becomes "Permanently deleted").</summary>
+public class OutcomeTextConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is not string code || code.Length == 0) return "";
+        var words = System.Text.RegularExpressions.Regex.Replace(code, "(?<=[a-z])(?=[A-Z])", " ");
+        return words[..1] + words[1..].ToLowerInvariant();
+    }
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>
 /// A UTC timestamp shown in local time with its offset ("2027-01-01 17:05 -05:00").
 /// A value whose Kind is Unspecified is read as UTC, since the stores write UTC.

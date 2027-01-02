@@ -68,7 +68,8 @@ public sealed record CleanerTargetDiff(
     public int AddedTargetCount => AddedTargets.Count + AddedRegistryTargets.Count;
     public int RemovedTargetCount => RemovedTargets.Count + RemovedRegistryTargets.Count;
     public string Summary => HasChanges
-        ? $"+{Plural.Of(AddedTargetCount, "target")}, -{Plural.Of(RemovedTargetCount, "target")}"
+        ? $"{Plural.Of(AddedTargetCount, "target")} added, " +
+          (RemovedTargetCount == 0 ? "none removed" : $"{RemovedTargetCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)} removed")
         : "No target changes";
 
     public static CleanerTargetDiff Empty(int previousRules = 0, int candidateRules = 0)

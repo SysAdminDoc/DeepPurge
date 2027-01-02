@@ -20,6 +20,8 @@
         <conv:CollectionEmptyToVisibilityConverter x:Key="EmptyCollectionVisConverter"/>
         <conv:PanelEmptyStateVisibilityConverter x:Key="PanelEmptyStateVisConverter"/>
         <conv:UtcToLocalTimeConverter x:Key="UtcToLocalTimeConverter"/>
+        <conv:FileNameConverter x:Key="FileNameConverter"/>
+        <conv:OutcomeTextConverter x:Key="OutcomeTextConverter"/>
         <conv:BoolToTextConverter x:Key="BoolToTextConverter"/>
         <conv:CountToTextConverter x:Key="CountToTextConverter"/>
 
@@ -1765,7 +1767,14 @@
                                 <DataGridTextColumn Binding="{Binding Date, StringFormat={}{0:yyyy-MM-dd}}" Header="DATE" Width="110"/>
                                 <DataGridTextColumn Binding="{Binding EntryCount}" Header="ENTRIES" Width="80"/>
                                 <DataGridTextColumn Binding="{Binding TotalBytes, Converter={StaticResource BytesToSizeConverter}}" Header="SIZE" Width="100"/>
-                                <DataGridTextColumn Binding="{Binding FilePath}" Header="MANIFEST" Width="*"/>
+                                <DataGridTemplateColumn Header="MANIFEST" Width="*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding FilePath, Converter={StaticResource FileNameConverter}}"
+                                                       ToolTip="{Binding FilePath}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                         <Border Grid.Row="1" Style="{StaticResource EmptyStateCard}"
@@ -1800,16 +1809,16 @@
                                   IsReadOnly="True" HeadersVisibility="Column"
                                   AutomationProperties.Name="Deletion manifest entries">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Binding="{Binding TimestampUtc, Converter={StaticResource UtcToLocalTimeConverter}}" Header="TIME" Width="165"/>
+                                <DataGridTextColumn Binding="{Binding TimestampUtc, Converter={StaticResource UtcToLocalTimeConverter}}" Header="TIME" Width="196" MinWidth="196"/>
                                 <DataGridTextColumn Binding="{Binding Type}" Header="TYPE" Width="90"/>
                                 <DataGridTextColumn Binding="{Binding Operation}" Header="OPERATION" Width="150"
                                                     ElementStyle="{StaticResource ClippedCellText}"/>
-                                <DataGridTextColumn Binding="{Binding Outcome}" Header="OUTCOME" Width="120"
+                                <DataGridTextColumn Binding="{Binding Outcome, Converter={StaticResource OutcomeTextConverter}}" Header="OUTCOME" Width="160"
                                                     ElementStyle="{StaticResource ClippedCellText}"/>
                                 <DataGridTextColumn Binding="{Binding RestoreState}" Header="RESTORE" Width="190"
                                                     ElementStyle="{StaticResource ClippedCellText}"/>
                                 <DataGridTextColumn Binding="{Binding SizeBytes, Converter={StaticResource BytesToSizeConverter}}" Header="SIZE" Width="90"/>
-                                <DataGridTextColumn Binding="{Binding Path}" Header="PATH" Width="*"/>
+                                <DataGridTextColumn Binding="{Binding Path}" Header="PATH" Width="*" ElementStyle="{StaticResource ClippedCellText}"/>
                             </DataGrid.Columns>
                         </DataGrid>
 
@@ -1827,7 +1836,7 @@
                                 Visibility="{Binding DeletionRestoreDetails.Count, Converter={StaticResource EmptyCollectionVisConverter}}"
                                 AutomationProperties.Name="No restore preview yet">
                             <StackPanel>
-                                <TextBlock Text="Select a manifest and click Preview restore to see what can come back. Nothing is restored until you click Restore selected."
+                                <TextBlock Text="Click Preview restore to see what can come back from the selected manifest. Nothing is restored until you click Restore selected."
                                            Style="{StaticResource EmptyStateBody}"/>
                             </StackPanel>
                         </Border>
@@ -2041,29 +2050,29 @@
                         <DataGrid Grid.Row="1" AutoGenerateColumns="False" ItemsSource="{Binding CleanerValidationReports}"
                                   AutomationProperties.Name="Custom JSON cleaner validation results">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Binding="{Binding FileName}" Header="FILE" Width="160"/>
+                                    <DataGridTextColumn Binding="{Binding FileName}" Header="FILE" Width="160" ElementStyle="{StaticResource ClippedCellText}"/>
                                     <DataGridTextColumn Binding="{Binding SchemaDisplay}" Header="SCHEMA" Width="100"/>
                                     <DataGridTextColumn Binding="{Binding Status}" Header="STATUS" Width="80"/>
                                     <DataGridTextColumn Binding="{Binding RiskLabel}" Header="RISK" Width="80"/>
-                                    <DataGridTextColumn Binding="{Binding TrustDisplay}" Header="TRUST" Width="120"/>
-                                    <DataGridTextColumn Binding="{Binding HashDisplay}" Header="SHA256" Width="110"/>
-                                    <DataGridTextColumn Binding="{Binding ProvenanceDisplay}" Header="PROVENANCE" Width="150"/>
+                                    <DataGridTextColumn Binding="{Binding TrustDisplay}" Header="TRUST" Width="140" ElementStyle="{StaticResource ClippedCellText}"/>
+                                    <DataGridTextColumn Binding="{Binding HashDisplay}" Header="SHA256" Width="110" ElementStyle="{StaticResource ClippedCellText}"/>
+                                    <DataGridTextColumn Binding="{Binding ProvenanceDisplay}" Header="PROVENANCE" Width="170" ElementStyle="{StaticResource ClippedCellText}"/>
                                 <DataGridTextColumn Binding="{Binding EstimatedItems}" Header="ITEMS" Width="70"/>
                                 <DataGridTextColumn Binding="{Binding EstimatedBytes, Converter={StaticResource BytesToSizeConverter}}" Header="BYTES" Width="90"/>
-                                <DataGridTextColumn Binding="{Binding RegistryScopesDisplay}" Header="REGISTRY" Width="120"/>
-                                <DataGridTextColumn Binding="{Binding ExpandedTargetsDisplay}" Header="TARGETS" Width="2*"/>
-                                <DataGridTextColumn Binding="{Binding IssuesDisplay}" Header="ISSUES" Width="2*"/>
+                                <DataGridTextColumn Binding="{Binding RegistryScopesDisplay}" Header="REGISTRY" Width="120" ElementStyle="{StaticResource ClippedCellText}"/>
+                                <DataGridTextColumn Binding="{Binding ExpandedTargetsDisplay}" Header="TARGETS" Width="2*" ElementStyle="{StaticResource ClippedCellText}"/>
+                                <DataGridTextColumn Binding="{Binding IssuesDisplay}" Header="ISSUES" Width="2*" ElementStyle="{StaticResource ClippedCellText}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <DataGrid x:Name="dgWinapp2" Grid.Row="2" AutoGenerateColumns="False" ItemsSource="{Binding Winapp2Entries}" AutomationProperties.Name="Imported winapp2 entries">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Binding="{Binding Section}" Header="ENTRY" Width="2*"/>
+                                <DataGridTextColumn Binding="{Binding Section}" Header="ENTRY" Width="2*" ElementStyle="{StaticResource ClippedCellText}"/>
                                 <DataGridTextColumn Binding="{Binding CategoryName}" Header="CATEGORY" Width="170" MinWidth="170"
                                                     ElementStyle="{StaticResource ClippedCellText}"/>
                                 <DataGridTextColumn Binding="{Binding DetectOS}" Header="OS GATE" Width="120"/>
                                 <DataGridTextColumn Binding="{Binding FileKeys, Converter={StaticResource CountConverter}}" Header="FILES" Width="70"/>
                                 <DataGridTextColumn Binding="{Binding RegKeys, Converter={StaticResource CountConverter}}"  Header="REG" Width="70"/>
-                                <DataGridTextColumn Binding="{Binding Warning, Converter={StaticResource FirstOrEmptyConverter}}" Header="WARNING" Width="*"/>
+                                <DataGridTextColumn Binding="{Binding Warning, Converter={StaticResource FirstOrEmptyConverter}}" Header="WARNING" Width="*" ElementStyle="{StaticResource ClippedCellText}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <Border Grid.Row="2" Style="{StaticResource EmptyStateCard}"
@@ -2451,7 +2460,7 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Binding="{Binding TimestampUtc, Converter={StaticResource UtcToLocalTimeConverter}}" Header="DATE" Width="165"/>
+                            <DataGridTextColumn Binding="{Binding TimestampUtc, Converter={StaticResource UtcToLocalTimeConverter}}" Header="DATE" Width="196" MinWidth="196"/>
                             <DataGridTextColumn Binding="{Binding Operation}" Header="OPERATION" Width="120"/>
                             <DataGridTextColumn Binding="{Binding Summary}" Header="SUMMARY" Width="*"/>
                             <DataGridTextColumn Binding="{Binding ItemCount}" Header="ITEMS" Width="70"/>
