@@ -28,6 +28,10 @@ All notable changes to DeepPurge will be documented in this file.
 - Community cleaners, Scheduled cleaning, Forced uninstall and Deletion recovery have icons that fit what they do (Deletion recovery used an X). The loading screen shows the DeepPurge logo.
 - The status bar chips explain themselves in tooltips, and the status icon turns into a sync mark while a job runs.
 - Remove components in System slimming stays off until Expert mode is on, and its tooltip says where to turn that on.
+- Health opens with a plain verdict ("Needs attention. Start with the lowest score below.") instead of "Overall: D (42/100), Clean". The Privacy row is called Usage traces like everywhere else, and a score that's fine says Nothing to do.
+- Counts in the status bar and on Health use a thousands separator ("12,796 junk items"), and status lines lost their dashes and jargon. Scheduled cleaning, Repair Windows and Community cleaners explain themselves in plain words.
+- Restore selected in Deletion recovery is a plain button now, since it puts things back, and Restore operation is called Restore whole run.
+- A highlighted or red button that's switched off looks like any other switched-off button. The faded red was hard to read in High Contrast.
 
 ### Fixed
 
@@ -62,6 +66,11 @@ All notable changes to DeepPurge will be documented in this file.
 - Pressing an accent or red button no longer fades its label.
 - Several themes had secondary text, status colors or filled buttons below the 4.5:1 contrast WCAG asks for normal text, Arctic most of all. All ten themes now meet it, and control edges meet 3:1.
 - List columns can be resized by dragging the edge of their header, and the sort arrow shows on the sorted column. Horizontal scroll bars no longer run backward.
+- Delete and clean buttons stayed lit on empty lists in Windows apps, Junk cleaner, Evidence remover, Empty folders, Disk analyzer, Context menu, Deletion recovery, Orphaned artifacts, Driver store, Broken shortcuts, Duplicate files and Community cleaners. They switch on once the list has rows, and their tooltip still shows while they're off.
+- Checkboxes in lists were clipped on the right. Long descriptions, categories, publishers, versions and driver names end in "..." with the full text in a tooltip, the Programs Size, Risk and Trust columns no longer cut words in half, and the Driver store columns fit the panel.
+- The day picker for a weekly scheduled cleanup showed no arrow, so it looked like a button. Every drop-down keeps room for its arrow now.
+- Driver, startup impact, shortcut, duplicate, orphan and winapp2 scans show the working icon in the status bar, and Broken shortcuts no longer says nothing was found while its scan is still running.
+- Deletion recovery no longer says it's empty twice, and Community cleaners hides its Rules file and last update lines until there's something to show.
 
 ### Tests
 
