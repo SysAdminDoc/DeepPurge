@@ -86,7 +86,9 @@ public class CollectionEmptyToVisibilityConverter : IValueConverter
 
 /// <summary>
 /// Shows an empty state only when the requested navigation panel is active and
-/// the bound collection/string has no content.
+/// the bound collection/string has no content. An optional third value is the
+/// busy flag: while a scan runs, an empty list means "not done yet", so the card
+/// stays hidden instead of claiming nothing was found.
 /// </summary>
 public class PanelEmptyStateVisibilityConverter : IMultiValueConverter
 {
@@ -102,6 +104,7 @@ public class PanelEmptyStateVisibilityConverter : IMultiValueConverter
             return Visibility.Collapsed;
         }
 
+        if (values.Length > 2 && values[2] is true) return Visibility.Collapsed;
         return HasContent(values[1]) ? Visibility.Collapsed : Visibility.Visible;
     }
 

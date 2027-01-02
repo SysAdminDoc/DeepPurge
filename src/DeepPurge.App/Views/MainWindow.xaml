@@ -20,6 +20,8 @@
         <conv:CollectionEmptyToVisibilityConverter x:Key="EmptyCollectionVisConverter"/>
         <conv:PanelEmptyStateVisibilityConverter x:Key="PanelEmptyStateVisConverter"/>
         <conv:UtcToLocalTimeConverter x:Key="UtcToLocalTimeConverter"/>
+        <conv:BoolToTextConverter x:Key="BoolToTextConverter"/>
+        <conv:CountToTextConverter x:Key="CountToTextConverter"/>
 
         <!-- A cell too narrow for its text ends in an ellipsis; the full text is
              its tooltip and what Narrator reads. -->
@@ -40,7 +42,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid>
-                            <Border x:Name="indicator" Width="2" HorizontalAlignment="Left" CornerRadius="0,2,2,0"
+                            <Border x:Name="indicator" Width="2" HorizontalAlignment="Left"
                                     Background="{DynamicResource AccentBrush}" Opacity="0" Margin="-8,7,0,7"/>
                             <Border x:Name="bg" Padding="11,8,12,8" CornerRadius="6" Background="Transparent"
                                     BorderBrush="Transparent" BorderThickness="2">
@@ -84,7 +86,6 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource Subtext0Brush}"/>
             <Setter Property="Margin" Value="18,16,0,6"/>
-            <Setter Property="Opacity" Value="0.72"/>
         </Style>
 
         <Style x:Key="NavIcon" TargetType="TextBlock">
@@ -94,7 +95,6 @@
             <Setter Property="Margin" Value="0,0,10,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="TextAlignment" Value="Center"/>
-            <Setter Property="Opacity" Value="0.7"/>
         </Style>
 
         <!-- Badge pill for nav items -->
@@ -109,7 +109,7 @@
         <Style x:Key="NavBadgeText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="9.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource Subtext0Brush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource SubtextBrush}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
@@ -151,14 +151,14 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="modeBg" Background="{TemplateBinding Background}"
-                                BorderBrush="Transparent" BorderThickness="1" CornerRadius="5"
+                                BorderBrush="Transparent" BorderThickness="1" CornerRadius="4"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="modeBg" Property="Background" Value="{DynamicResource AccentBrush}"/>
-                                <Setter Property="Foreground" Value="{StaticResource ActionForegroundBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -186,7 +186,6 @@
             <Setter Property="Foreground" Value="{DynamicResource Subtext0Brush}"/>
             <Setter Property="FontSize" Value="9.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Opacity" Value="0.8"/>
         </Style>
 
         <Style x:Key="MetricValue" TargetType="TextBlock">
@@ -241,7 +240,7 @@
         <!-- Master Checkbox Header Template -->
         <DataTemplate x:Key="MasterCheckboxHeader">
             <CheckBox x:Name="masterCb" AutomationProperties.Name="Select all rows" HorizontalAlignment="Center" VerticalAlignment="Center"
-                      Click="MasterCheckbox_Click" ToolTip="Select All / None"/>
+                      Click="MasterCheckbox_Click" ToolTip="Check or clear every row"/>
         </DataTemplate>
 
         <!-- ══ CONTEXT MENU STYLE ══ -->
@@ -393,7 +392,7 @@
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="DeepPurge" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                                     <TextBlock Text="LOCAL SYSTEM CARE" FontSize="8.5" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Subtext0Brush}" Margin="0,2,0,0" Opacity="0.75"/>
+                                               Foreground="{DynamicResource Subtext0Brush}" Margin="0,2,0,0"/>
                                 </StackPanel>
                             </StackPanel>
                         </DockPanel>
@@ -407,9 +406,9 @@
                             <Border Height="1" Background="{DynamicResource Surface0Brush}" Opacity="0.6" Margin="0,0,0,12"/>
                             <DockPanel Margin="4,0,0,6">
                                 <TextBlock DockPanel.Dock="Right" FontSize="9.5" Foreground="{DynamicResource Subtext0Brush}"
-                                           Opacity="0.55" Text="{Binding AppVersionDisplay, StringFormat=v{0}}"/>
+                                           Text="{Binding AppVersionDisplay, StringFormat=v{0}}"/>
                                 <TextBlock Text="THEME" FontSize="9.5" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource Subtext0Brush}" Margin="4,0,0,6" Opacity="0.5"/>
+                                       Foreground="{DynamicResource Subtext0Brush}" Margin="4,0,0,6"/>
                             </DockPanel>
                             <ComboBox x:Name="cmbTheme" SelectionChanged="Theme_SelectionChanged" FontSize="11.5"
                                       AutomationProperties.Name="Application theme"/>
@@ -449,8 +448,8 @@
                             <RadioButton x:Name="navForced" GroupName="nav" Tag="Forced"
                                          Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE71C;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Forced Uninstall" VerticalAlignment="Center"/>
+                                    <TextBlock Text="&#xEC91;" Style="{StaticResource NavIcon}"/>
+                                    <TextBlock Text="Forced uninstall" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
@@ -462,7 +461,7 @@
                                     </Border>
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE71D;" Style="{StaticResource NavIcon}"/>
-                                        <TextBlock Text="Windows Apps" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Windows apps" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </DockPanel>
                             </RadioButton>
@@ -506,7 +505,7 @@
                                     </Border>
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE8B7;" Style="{StaticResource NavIcon}"/>
-                                        <TextBlock Text="Empty Folders" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Empty folders" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </DockPanel>
                             </RadioButton>
@@ -514,7 +513,7 @@
                             <RadioButton GroupName="nav" Tag="Disk" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xEDA2;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Disk Analyzer" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Disk analyzer" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
@@ -541,7 +540,7 @@
                                     </Border>
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE774;" Style="{StaticResource NavIcon}"/>
-                                        <TextBlock Text="Browser Extensions" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Browser extensions" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </DockPanel>
                             </RadioButton>
@@ -554,7 +553,7 @@
                                     </Border>
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE762;" Style="{StaticResource NavIcon}"/>
-                                        <TextBlock Text="Context Menu" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Context menu" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </DockPanel>
                             </RadioButton>
@@ -581,7 +580,7 @@
                                     </Border>
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE823;" Style="{StaticResource NavIcon}"/>
-                                        <TextBlock Text="Scheduled Tasks" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Scheduled tasks" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </DockPanel>
                             </RadioButton>
@@ -591,7 +590,7 @@
                                          Visibility="{Binding ExpertMode, Converter={StaticResource BoolToVis}}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE721;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Registry Hunter" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Registry hunter" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
@@ -604,7 +603,7 @@
                                     </Border>
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE7BA;" Style="{StaticResource NavIcon}"/>
-                                        <TextBlock Text="Orphaned Artifacts" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Orphaned artifacts" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </DockPanel>
                             </RadioButton>
@@ -613,19 +612,19 @@
                             <RadioButton GroupName="nav" Tag="Restore" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE777;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Restore Points" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Restore points" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton GroupName="nav" Tag="DeletionRecovery" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE8BB;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Deletion Recovery" VerticalAlignment="Center"/>
+                                    <TextBlock Text="&#xE7A7;" Style="{StaticResource NavIcon}"/>
+                                    <TextBlock Text="Deletion recovery" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton GroupName="nav" Tag="Backups" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE7B8;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Registry Backups" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Registry backups" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
@@ -650,28 +649,28 @@
                             <RadioButton GroupName="nav" Tag="StartupImpact" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE945;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Startup Impact" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Startup impact" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
                             <RadioButton GroupName="nav" Tag="Shortcuts" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE71B;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Broken Shortcuts" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Broken shortcuts" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
                             <RadioButton GroupName="nav" Tag="Duplicates" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE8C8;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Duplicate Files" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Duplicate files" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
                             <RadioButton GroupName="nav" Tag="Winapp2" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE90F;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Community Cleaners" VerticalAlignment="Center"/>
+                                    <TextBlock Text="&#xEA86;" Style="{StaticResource NavIcon}"/>
+                                    <TextBlock Text="Community cleaners" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
@@ -684,22 +683,22 @@
 
                             <RadioButton GroupName="nav" Tag="Schedule" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE823;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Scheduled Cleaning" VerticalAlignment="Center"/>
+                                    <TextBlock Text="&#xE787;" Style="{StaticResource NavIcon}"/>
+                                    <TextBlock Text="Scheduled cleaning" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
                             <RadioButton GroupName="nav" Tag="InstallMonitor" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE8B5;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Install Monitor" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Install monitor" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
                             <RadioButton GroupName="nav" Tag="Health" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE9D9;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Health Dashboard" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Health dashboard" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
@@ -707,7 +706,7 @@
                                          Visibility="{Binding ExpertMode, Converter={StaticResource BoolToVis}}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE7F4;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="System Slimming" VerticalAlignment="Center"/>
+                                    <TextBlock Text="System slimming" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
@@ -721,7 +720,7 @@
                             <RadioButton GroupName="nav" Tag="Settings" Checked="NavButton_Checked" Style="{StaticResource NavRadioButton}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE713;" Style="{StaticResource NavIcon}"/>
-                                    <TextBlock Text="Settings / Privacy" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Settings" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </RadioButton>
 
@@ -813,7 +812,7 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Background="{DynamicResource BaseBrush}"
-                                CornerRadius="7" Height="38"
+                                CornerRadius="6" Height="38"
                                 BorderBrush="{DynamicResource Surface1Brush}" BorderThickness="1">
                             <Grid>
                                 <TextBlock Text="&#xE721;" FontFamily="{StaticResource Ico}" FontSize="14"
@@ -823,7 +822,7 @@
                                 <TextBlock x:Name="txtSearchHint" Text="Search apps, publishers, or sources"
                                            Foreground="{DynamicResource Subtext0Brush}" FontSize="12"
                                            HorizontalAlignment="Left" VerticalAlignment="Center" Margin="36,0,10,0"
-                                           IsHitTestVisible="False" Opacity="0.7"/>
+                                           IsHitTestVisible="False"/>
                                 <TextBox x:Name="txtSearch" Background="Transparent" BorderThickness="0"
                                          Padding="36,9,12,9" TextChanged="SearchBox_TextChanged" FontSize="12.5"
                                          AutomationProperties.Name="Search installed programs"
@@ -832,7 +831,7 @@
                         </Border>
 
                         <WrapPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top">
-                            <Border Background="{DynamicResource BaseBrush}" CornerRadius="7" Padding="3"
+                            <Border Background="{DynamicResource BaseBrush}" CornerRadius="8" Padding="3"
                                     Margin="0,0,8,8" BorderBrush="{DynamicResource Surface1Brush}" BorderThickness="1">
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton x:Name="rbSafe" Content="Safe" GroupName="scanMode"
@@ -856,24 +855,26 @@
                                     Style="{DynamicResource GhostButton}" Margin="0,0,6,8"
                                     ToolTip="Stop offering to finish this removal. Nothing is deleted."
                                     Visibility="{Binding HasRemovalToFinish, Converter={StaticResource BoolToVis}}"/>
-                            <Button x:Name="btnChangedFilter" Content="Show changed" Click="ToggleChangedFilter_Click"
-                                    Style="{DynamicResource GhostButton}" Margin="0,0,6,8"
-                                    ToolTip="List programs that are new, updated, or back after DeepPurge removed them, since the earlier inventory."/>
-                            <Button x:Name="btnBrokenFilter" Content="Show broken" Click="ToggleBrokenFilter_Click"
-                                    Style="{DynamicResource GhostButton}" Margin="0,0,6,8"
-                                    ToolTip="List only programs whose uninstaller is missing. Forced Uninstall can clean those up."/>
+                            <ToggleButton x:Name="btnChangedFilter" Content="Show changed" Click="ToggleChangedFilter_Click"
+                                    IsChecked="{Binding ShowOnlyChanged, Mode=TwoWay}"
+                                    Style="{DynamicResource FilterToggleButton}" Margin="0,0,6,8"
+                                    ToolTip="List programs that are new, updated, or back after DeepPurge removed them, since the earlier inventory. Click again to list every program."/>
+                            <ToggleButton x:Name="btnBrokenFilter" Content="Show broken" Click="ToggleBrokenFilter_Click"
+                                    IsChecked="{Binding ShowOnlyBroken, Mode=TwoWay}"
+                                    Style="{DynamicResource FilterToggleButton}" Margin="0,0,6,8"
+                                    ToolTip="List only programs whose uninstaller is missing. Forced uninstall can clean those up. Click again to list every program."/>
                             <Button x:Name="btnOpenInForced" Content="Forced uninstall" Click="OpenInForced_Click"
                                     Style="{DynamicResource GhostButton}" Margin="0,0,6,8"
-                                    ToolTip="Open the selected program in Forced Uninstall."
+                                    ToolTip="Open the selected program in Forced uninstall."
                                     Visibility="{Binding ShowOnlyBroken, Converter={StaticResource BoolToVis}}"/>
                             <Button x:Name="btnScanLeftovers" Content="Scan leftovers" Click="ScanLeftovers_Click"
                                     Margin="0,0,6,8"/>
                             <Button x:Name="btnUninstall" Content="Uninstall" Click="Uninstall_Click"
                                     Style="{DynamicResource AccentButton}" Margin="0,0,6,8"
                                     IsEnabled="{Binding SelectedItem.CanUninstall, ElementName=dgPrograms, FallbackValue=False}"/>
-                            <Button x:Name="btnBulkUninstall" Content="Uninstall selected" Click="BulkUninstall_Click"
+                            <Button x:Name="btnBulkUninstall" Content="Uninstall checked" Click="BulkUninstall_Click"
                                     Style="{DynamicResource DangerButton}" Margin="0,0,6,8"
-                                    ToolTip="Uninstall every program with a checkbox. Silent flags applied automatically."/>
+                                    ToolTip="Uninstall every checked program, one after another. Silent switches are added where the installer supports them."/>
                             <Button x:Name="btnSaveLeftoverReport" Content="Save report" Click="SaveLeftoverReport_Click"
                                     Style="{DynamicResource GhostButton}" Margin="0,0,6,8"
                                     ToolTip="Save each leftover with what happened to it, failures included, as CSV or JSON."
@@ -966,12 +967,13 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock Text="POTENTIAL CLEANUP" Style="{StaticResource MetricEyebrow}"/>
-                                    <TextBlock Text="{Binding TotalJunkDisplay}" Style="{StaticResource MetricValue}"/>
+                                    <TextBlock Text="{Binding JunkCardText}" Style="{StaticResource MetricValue}"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <Border Grid.Column="4" Style="{StaticResource MetricCard}">
+                        <Border Grid.Column="4" Style="{StaticResource MetricCard}"
+                                ToolTip="Broken: the registered uninstaller is missing (Show broken lists them). Changed: new, updated or back since the earlier inventory (Show changed lists them).">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="38"/>
@@ -979,13 +981,13 @@
                                 </Grid.ColumnDefinitions>
                                 <Border Width="32" Height="32" CornerRadius="6" VerticalAlignment="Center"
                                         Background="{DynamicResource Surface0Brush}">
-                                    <TextBlock Text="&#xE72E;" FontFamily="{StaticResource Ico}" FontSize="14"
-                                               Foreground="{DynamicResource GreenBrush}"
+                                    <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource Ico}" FontSize="14"
+                                               Foreground="{DynamicResource YellowBrush}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="DATA POSTURE" Style="{StaticResource MetricEyebrow}"/>
-                                    <TextBlock Text="Local only" Style="{StaticResource MetricValue}"/>
+                                    <TextBlock Text="NEEDS A LOOK" Style="{StaticResource MetricEyebrow}"/>
+                                    <TextBlock Text="{Binding AttentionDisplay}" Style="{StaticResource MetricValue}"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -1012,24 +1014,24 @@
                             <ContextMenu>
                                 <MenuItem Header="Uninstall" Tag="&#xE74D;" Click="Uninstall_Click"
                                           IsEnabled="{Binding PlacementTarget.SelectedItem.CanUninstall, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                <MenuItem Header="Uninstall Selected (bulk)" Tag="&#xE74D;" Click="BulkUninstall_Click"/>
-                                <MenuItem Header="Scan Leftovers" Tag="&#xE721;" Click="ScanLeftovers_Click"/>
-                                <MenuItem Header="Open in Forced Uninstall" Tag="&#xE7BA;" Click="OpenInForced_Click"/>
+                                <MenuItem Header="Uninstall checked programs" Tag="&#xE74D;" Click="BulkUninstall_Click"/>
+                                <MenuItem Header="Scan leftovers" Tag="&#xE721;" Click="ScanLeftovers_Click"/>
+                                <MenuItem Header="Open in Forced uninstall" Tag="&#xE7BA;" Click="OpenInForced_Click"/>
                                 <MenuItem Header="Upgrade via winget" Tag="&#xE777;" Click="Ctx_WingetUpgrade_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Open Install Folder" Tag="&#xE838;" Click="Ctx_OpenFolder_Click"/>
-                                <MenuItem Header="Open in Registry" Tag="&#xE756;" Click="Ctx_OpenRegistry_Click"/>
-                                <MenuItem Header="Copy Name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
+                                <MenuItem Header="Open install folder" Tag="&#xE838;" Click="Ctx_OpenFolder_Click"/>
+                                <MenuItem Header="Open in Registry Editor" Tag="&#xE756;" Click="Ctx_OpenRegistry_Click"/>
+                                <MenuItem Header="Copy name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Check All" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
-                                <MenuItem Header="Uncheck All" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
-                                <MenuItem Header="Invert Selection" Tag="&#xE7C1;" Click="Ctx_InvertSelection_Click"/>
+                                <MenuItem Header="Check all" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
+                                <MenuItem Header="Uncheck all" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
+                                <MenuItem Header="Invert selection" Tag="&#xE7C1;" Click="Ctx_InvertSelection_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Copy All to Clipboard" Tag="&#xE8C8;" Command="{Binding CopyProgramsToClipboardCommand}"/>
+                                <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyProgramsToClipboardCommand}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTemplateColumn Header="PROGRAM" Width="*" MinWidth="240"
                                                     CellTemplate="{StaticResource IconNameCell}" SortMemberPath="DisplayName"/>
@@ -1087,38 +1089,21 @@
 
                     <!-- FORCED UNINSTALL -->
                     <Border x:Name="panelForced" Visibility="Collapsed">
-                        <Border Padding="60,48" MaxWidth="560" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <Border Padding="36,28" MaxWidth="600" HorizontalAlignment="Left" VerticalAlignment="Top">
                             <StackPanel>
-                                <Border Width="52" Height="52" CornerRadius="14" Margin="0,0,0,24" HorizontalAlignment="Left">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="{DynamicResource PeachColor}" Offset="0"/>
-                                            <GradientStop Color="{DynamicResource RedColor}" Offset="1"/>
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                    <Border.Effect>
-                                        <DropShadowEffect Color="{DynamicResource RedColor}" BlurRadius="18" ShadowDepth="0" Opacity="0.25"/>
-                                    </Border.Effect>
-                                    <TextBlock Text="&#xE71C;" FontFamily="{StaticResource Ico}" FontSize="22" Foreground="#FFFFFF"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                                <TextBlock Text="Forced Uninstall" FontSize="24" FontWeight="Bold" Margin="0,0,0,8"
-                                           Foreground="{DynamicResource TextBrush}"/>
                                 <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource SubtextBrush}"
-                                           Margin="0,0,0,32" FontSize="13" LineHeight="21">
-                                    Scan for remnants of programs that were partially removed or don't appear in the installed programs list.
+                                           Margin="0,0,0,28" FontSize="13" LineHeight="21">
+                                    For a program that was half removed or is missing from Installed programs. Type its name, and add its install folder if you know it so the scan checks files too.
                                 </TextBlock>
-                                <TextBlock Text="PROGRAM NAME" FontSize="10" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Subtext0Brush}" Margin="2,0,0,8" Opacity="0.6"/>
-                                <TextBox x:Name="txtForcedName" AutomationProperties.Name="Program name" Margin="0,0,0,22"/>
-                                <TextBlock Text="INSTALL FOLDER  (optional)" FontSize="10" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Subtext0Brush}" Margin="2,0,0,8" Opacity="0.6"/>
-                                <DockPanel Margin="0,0,0,32">
+                                <TextBlock Text="Program name" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="txtForcedName" AutomationProperties.Name="Program name" Margin="0,0,0,20"/>
+                                <TextBlock Text="Install folder (optional)" Style="{StaticResource FieldLabel}"/>
+                                <DockPanel Margin="0,0,0,28">
                                     <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseFolder_Click" Margin="10,0,0,0" Padding="20,9"/>
                                     <TextBox x:Name="txtForcedPath" AutomationProperties.Name="Install folder (optional)"/>
                                 </DockPanel>
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Content="Run Forced Scan" Style="{DynamicResource AccentButton}"
+                                    <Button Content="Scan for leftovers" Style="{DynamicResource AccentButton}"
                                             Click="ForcedScan_Click" HorizontalAlignment="Left" Padding="32,11" FontSize="13"/>
                                     <Button Content="Find its uninstaller" Style="{DynamicResource GhostButton}"
                                             Click="FindFolderUninstaller_Click" Margin="10,0,0,0" Padding="20,11" FontSize="13"
@@ -1132,8 +1117,8 @@
                     <DataGrid AutoGenerateColumns="False" x:Name="dgWindowsApps" AutomationProperties.Name="Windows apps" Visibility="Collapsed" ItemsSource="{Binding WindowsApps}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Remove App" Tag="&#xE74D;" Click="RemoveWindowsApp_Click" Foreground="{DynamicResource RedBrush}"/>
-                                <MenuItem Header="Copy App Name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
+                                <MenuItem Header="Remove app" Tag="&#xE74D;" Click="RemoveWindowsApp_Click" Foreground="{DynamicResource RedBrush}"/>
+                                <MenuItem Header="Copy app name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
@@ -1144,32 +1129,48 @@
                             <DataGridTextColumn Binding="{Binding Architecture}" Header="ARCH" Width="70"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                            AutomationProperties.Name="No Windows apps found">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="WindowsApps">
+                                <Binding Path="CurrentPanel"/>
+                                <Binding Path="WindowsApps.Count"/>
+                                <Binding Path="IsBusy"/>
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <StackPanel>
+                            <TextBlock Text="&#xE71D;" Style="{StaticResource EmptyStateIcon}"/>
+                            <TextBlock Text="No Windows apps found" Style="{StaticResource EmptyStateTitle}"/>
+                            <TextBlock Text="Store and packaged apps for this account load in the background when DeepPurge starts. None turned up this time."
+                                       Style="{StaticResource EmptyStateBody}"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- JUNK CLEANER (pre-loaded) -->
                     <DataGrid AutoGenerateColumns="False" x:Name="dgJunk" AutomationProperties.Name="Junk file categories" Visibility="Collapsed" ItemsSource="{Binding JunkCategories}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Clean Selected" Tag="&#xE74D;" Click="CleanJunk_Click" Foreground="{DynamicResource RedBrush}"/>
+                                <MenuItem Header="Clean selected" Tag="&#xE74D;" Click="CleanJunk_Click" Foreground="{DynamicResource RedBrush}"/>
                                 <MenuItem Header="Rescan" Tag="&#xE72C;" Click="ScanJunk_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
                                 <MenuItem Header="Exclude from future scans" Tag="&#xE8F8;" Click="Ctx_ExcludePath_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Check All" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
-                                <MenuItem Header="Uncheck All" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
+                                <MenuItem Header="Check all" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
+                                <MenuItem Header="Uncheck all" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Copy All to Clipboard" Tag="&#xE8C8;" Command="{Binding CopyJunkToClipboardCommand}"/>
+                                <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyJunkToClipboardCommand}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}">
                                 <DataGridCheckBoxColumn.ElementStyle>
-                                    <Style TargetType="CheckBox" BasedOn="{x:Static DataGridCheckBoxColumn.DefaultElementStyle}">
+                                    <Style TargetType="CheckBox" BasedOn="{StaticResource GridCheckBox}">
                                         <Setter Property="IsEnabled" Value="{Binding CanSelect}"/>
                                     </Style>
                                 </DataGridCheckBoxColumn.ElementStyle>
                                 <DataGridCheckBoxColumn.EditingElementStyle>
-                                    <Style TargetType="CheckBox" BasedOn="{x:Static DataGridCheckBoxColumn.DefaultEditingElementStyle}">
+                                    <Style TargetType="CheckBox" BasedOn="{StaticResource GridEditingCheckBox}">
                                         <Setter Property="IsEnabled" Value="{Binding CanSelect}"/>
                                     </Style>
                                 </DataGridCheckBoxColumn.EditingElementStyle>
@@ -1180,24 +1181,40 @@
                             <DataGridTextColumn Binding="{Binding TotalSizeDisplay}" Header="SIZE" Width="105"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                            AutomationProperties.Name="Nothing to clean yet">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Junk">
+                                <Binding Path="CurrentPanel"/>
+                                <Binding Path="JunkCategories.Count"/>
+                                <Binding Path="IsBusy"/>
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <StackPanel>
+                            <TextBlock Text="&#xE74D;" Style="{StaticResource EmptyStateIcon}"/>
+                            <TextBlock Text="Nothing to clean yet" Style="{StaticResource EmptyStateTitle}"/>
+                            <TextBlock Text="Scan to measure temp files, caches and logs. Every category shows its size before anything is removed."
+                                       Style="{StaticResource EmptyStateBody}"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- EVIDENCE -->
                     <DataGrid AutoGenerateColumns="False" x:Name="dgEvidence" AutomationProperties.Name="Privacy trace categories" Visibility="Collapsed" ItemsSource="{Binding TraceCategories}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Clean Selected" Tag="&#xE74D;" Click="CleanEvidence_Click" Foreground="{DynamicResource RedBrush}"/>
+                                <MenuItem Header="Clean selected" Tag="&#xE74D;" Click="CleanEvidence_Click" Foreground="{DynamicResource RedBrush}"/>
                                 <MenuItem Header="Rescan" Tag="&#xE72C;" Click="ScanEvidence_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
                                 <MenuItem Header="Exclude from future scans" Tag="&#xE8F8;" Click="Ctx_ExcludePath_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Check All" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
-                                <MenuItem Header="Uncheck All" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
+                                <MenuItem Header="Check all" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
+                                <MenuItem Header="Uncheck all" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Copy All to Clipboard" Tag="&#xE8C8;" Command="{Binding CopyEvidenceToClipboardCommand}"/>
+                                <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyEvidenceToClipboardCommand}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding Name}" Header="CATEGORY" Width="240"/>
                             <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"/>
@@ -1205,56 +1222,124 @@
                             <DataGridTextColumn Binding="{Binding TotalSizeDisplay}" Header="SIZE" Width="105"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                            AutomationProperties.Name="No usage traces found yet">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Evidence">
+                                <Binding Path="CurrentPanel"/>
+                                <Binding Path="TraceCategories.Count"/>
+                                <Binding Path="IsBusy"/>
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <StackPanel>
+                            <TextBlock Text="&#xE72E;" Style="{StaticResource EmptyStateIcon}"/>
+                            <TextBlock Text="No usage traces found yet" Style="{StaticResource EmptyStateTitle}"/>
+                            <TextBlock Text="Scan to find browser history, recent-file lists and other traces. Nothing is cleared until you check a category and choose Clean selected."
+                                       Style="{StaticResource EmptyStateBody}"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- EMPTY FOLDERS -->
                     <DataGrid AutoGenerateColumns="False" x:Name="dgEmptyFolders" AutomationProperties.Name="Empty folders" Visibility="Collapsed" ItemsSource="{Binding EmptyFolders}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Delete Selected" Tag="&#xE74D;" Click="DeleteEmptyFolders_Click" Foreground="{DynamicResource RedBrush}"/>
-                                <MenuItem Header="Open in Explorer" Tag="&#xE838;" Click="Ctx_OpenFolderPath_Click"/>
+                                <MenuItem Header="Delete selected" Tag="&#xE74D;" Click="DeleteEmptyFolders_Click" Foreground="{DynamicResource RedBrush}"/>
+                                <MenuItem Header="Open in File Explorer" Tag="&#xE838;" Click="Ctx_OpenFolderPath_Click"/>
                                 <MenuItem Header="Rescan" Tag="&#xE72C;" Click="ScanEmptyFolders_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
                                 <MenuItem Header="Exclude from future scans" Tag="&#xE8F8;" Click="Ctx_ExcludePath_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Check All" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
-                                <MenuItem Header="Uncheck All" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
+                                <MenuItem Header="Check all" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
+                                <MenuItem Header="Uncheck all" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding Path}" Header="FOLDER PATH" Width="*"/>
                             <DataGridTextColumn Binding="{Binding ParentFolder}" Header="PARENT" Width="240"/>
                             <DataGridTextColumn Binding="{Binding LastModifiedDisplay}" Header="MODIFIED" Width="135"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                            AutomationProperties.Name="No empty folders found">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="EmptyFolders">
+                                <Binding Path="CurrentPanel"/>
+                                <Binding Path="EmptyFolders.Count"/>
+                                <Binding Path="IsBusy"/>
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <StackPanel>
+                            <TextBlock Text="&#xE8B7;" Style="{StaticResource EmptyStateIcon}"/>
+                            <TextBlock Text="No empty folders found" Style="{StaticResource EmptyStateTitle}"/>
+                            <TextBlock Text="Scan to list folders that hold no files at all. Check the ones you want gone, then delete them."
+                                       Style="{StaticResource EmptyStateBody}"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- DISK -->
                     <Grid x:Name="panelDisk" Visibility="Collapsed">
                         <TabControl>
-                            <TabItem Header="Folder Sizes">
-                                <DataGrid AutoGenerateColumns="False" x:Name="dgFolderSizes" AutomationProperties.Name="Folder sizes" ItemsSource="{Binding DiskFolders}">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Binding="{Binding Name}" Header="FOLDER" Width="*"/>
-                                        <DataGridTextColumn Binding="{Binding SizeDisplay}" Header="SIZE" Width="115"/>
-                                        <DataGridTextColumn Binding="{Binding FileCount}" Header="FILES" Width="85"/>
-                                        <DataGridTextColumn Binding="{Binding FolderCount}" Header="FOLDERS" Width="85"/>
-                                        <DataGridTextColumn Binding="{Binding PercentageDisplay}" Header="%" Width="75"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                            <TabItem Header="Folder sizes">
+                                <Grid>
+                                    <DataGrid AutoGenerateColumns="False" x:Name="dgFolderSizes" AutomationProperties.Name="Folder sizes" ItemsSource="{Binding DiskFolders}">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Binding="{Binding Name}" Header="FOLDER" Width="*"/>
+                                            <DataGridTextColumn Binding="{Binding SizeDisplay}" Header="SIZE" Width="115"/>
+                                            <DataGridTextColumn Binding="{Binding FileCount}" Header="FILES" Width="85"/>
+                                            <DataGridTextColumn Binding="{Binding FolderCount}" Header="FOLDERS" Width="85"/>
+                                            <DataGridTextColumn Binding="{Binding PercentageDisplay}" Header="%" Width="75"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                                            AutomationProperties.Name="Scan the system drive">
+                                        <Border.Visibility>
+                                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Disk">
+                                                <Binding Path="CurrentPanel"/>
+                                                <Binding Path="DiskFolders.Count"/>
+                                                <Binding Path="IsBusy"/>
+                                            </MultiBinding>
+                                        </Border.Visibility>
+                                        <StackPanel>
+                                            <TextBlock Text="&#xEDA2;" Style="{StaticResource EmptyStateIcon}"/>
+                                            <TextBlock Text="Scan the system drive" Style="{StaticResource EmptyStateTitle}"/>
+                                            <TextBlock Text="See which folders take the most space. Choose Scan system drive in the toolbar to start."
+                                                       Style="{StaticResource EmptyStateBody}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
                             </TabItem>
-                            <TabItem Header="Large Files">
-                                <DataGrid AutoGenerateColumns="False" x:Name="dgLargeFiles" AutomationProperties.Name="Large files" ItemsSource="{Binding LargeFiles}">
-                                    <DataGrid.Columns>
-                                        <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
-                                                                HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
-                                        <DataGridTextColumn Binding="{Binding Name}" Header="FILE" Width="280"/>
-                                        <DataGridTextColumn Binding="{Binding Path}" Header="PATH" Width="*"/>
-                                        <DataGridTextColumn Binding="{Binding Extension}" Header="TYPE" Width="75"/>
-                                        <DataGridTextColumn Binding="{Binding SizeDisplay}" Header="SIZE" Width="115"/>
-                                        <DataGridTextColumn Binding="{Binding LastModifiedDisplay}" Header="MODIFIED" Width="105"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                            <TabItem Header="Large files">
+                                <Grid>
+                                    <DataGrid AutoGenerateColumns="False" x:Name="dgLargeFiles" AutomationProperties.Name="Large files" ItemsSource="{Binding LargeFiles}">
+                                        <DataGrid.Columns>
+                                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                                                                    HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
+                                            <DataGridTextColumn Binding="{Binding Name}" Header="FILE" Width="280"/>
+                                            <DataGridTextColumn Binding="{Binding Path}" Header="PATH" Width="*"/>
+                                            <DataGridTextColumn Binding="{Binding Extension}" Header="TYPE" Width="75"/>
+                                            <DataGridTextColumn Binding="{Binding SizeDisplay}" Header="SIZE" Width="115"/>
+                                            <DataGridTextColumn Binding="{Binding LastModifiedDisplay}" Header="MODIFIED" Width="105"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                                            AutomationProperties.Name="No large files listed">
+                                        <Border.Visibility>
+                                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Disk">
+                                                <Binding Path="CurrentPanel"/>
+                                                <Binding Path="LargeFiles.Count"/>
+                                                <Binding Path="IsBusy"/>
+                                            </MultiBinding>
+                                        </Border.Visibility>
+                                        <StackPanel>
+                                            <TextBlock Text="&#xE8A5;" Style="{StaticResource EmptyStateIcon}"/>
+                                            <TextBlock Text="No large files listed" Style="{StaticResource EmptyStateTitle}"/>
+                                            <TextBlock Text="Scan the system drive to list its biggest files. Check any you want gone, then delete them from the toolbar."
+                                                       Style="{StaticResource EmptyStateBody}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
                             </TabItem>
                         </TabControl>
                     </Grid>
@@ -1263,20 +1348,20 @@
                     <DataGrid AutoGenerateColumns="False" x:Name="dgAutorun" AutomationProperties.Name="Startup entries" Visibility="Collapsed" ItemsSource="{Binding Autoruns}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Toggle Enable/Disable" Tag="&#xE7B3;" Click="Ctx_ToggleAutorun_Click"/>
-                                <MenuItem Header="Delete Entry" Tag="&#xE74D;" Click="DeleteAutorun_Click"
+                                <MenuItem Header="Enable or disable" Tag="&#xE7B3;" Click="Ctx_ToggleAutorun_Click"/>
+                                <MenuItem Header="Delete entry" Tag="&#xE74D;" Click="DeleteAutorun_Click"
                                           IsEnabled="{Binding PlacementTarget.SelectedItem.MutationSupported, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                           Foreground="{DynamicResource RedBrush}"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Open File Location" Tag="&#xE838;" Click="Ctx_OpenAutorunPath_Click"/>
-                                <MenuItem Header="Go to Owner in Programs" Tag="&#xE8A7;" Click="Ctx_GoToAutorunOwner_Click"/>
-                                <MenuItem Header="Copy Command" Tag="&#xE8C8;" Click="Ctx_CopyCommand_Click"/>
+                                <MenuItem Header="Open file location" Tag="&#xE838;" Click="Ctx_OpenAutorunPath_Click"/>
+                                <MenuItem Header="Go to owner in Programs" Tag="&#xE8A7;" Click="Ctx_GoToAutorunOwner_Click"/>
+                                <MenuItem Header="Copy command" Tag="&#xE8C8;" Click="Ctx_CopyCommand_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Copy All to Clipboard" Tag="&#xE8C8;" Command="{Binding CopyAutorunsToClipboardCommand}"/>
+                                <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyAutorunsToClipboardCommand}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Binding="{Binding IsEnabled}" Header="ON" Width="54"/>
+                            <DataGridTextColumn Binding="{Binding IsEnabled, Converter={StaticResource BoolToTextConverter}, ConverterParameter='Enabled|Disabled'}" Header="STATUS" Width="84" IsReadOnly="True"/>
                             <DataGridTextColumn Binding="{Binding Name}" Header="NAME" Width="200"/>
                             <DataGridTextColumn Binding="{Binding Location}" Header="LOCATION" Width="150"/>
                             <DataGridTextColumn Binding="{Binding Command}" Header="COMMAND" Width="*"/>
@@ -1286,17 +1371,33 @@
                             <DataGridTextColumn Binding="{Binding SignatureDisplay}" Header="SIGNATURE" Width="130"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                            AutomationProperties.Name="No startup entries found">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Autorun">
+                                <Binding Path="CurrentPanel"/>
+                                <Binding Path="Autoruns.Count"/>
+                                <Binding Path="IsBusy"/>
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <StackPanel>
+                            <TextBlock Text="&#xE7E8;" Style="{StaticResource EmptyStateIcon}"/>
+                            <TextBlock Text="No startup entries found" Style="{StaticResource EmptyStateTitle}"/>
+                            <TextBlock Text="Programs set to start with Windows show up here. While Microsoft-signed entries are hidden, Windows' own items stay out of the list."
+                                       Style="{StaticResource EmptyStateBody}"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- BROWSER EXT -->
                     <DataGrid AutoGenerateColumns="False" x:Name="dgBrowserExt" AutomationProperties.Name="Browser extensions" Visibility="Collapsed" ItemsSource="{Binding BrowserExtensions}">
                         <DataGrid.ContextMenu>
                             <ContextMenu DataContext="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource Self}}">
-                                <MenuItem Header="Remove Extension" Tag="&#xE74D;" Click="RemoveBrowserExt_Click"
+                                <MenuItem Header="Remove extension" Tag="&#xE74D;" Click="RemoveBrowserExt_Click"
                                           Foreground="{DynamicResource RedBrush}"
                                           IsEnabled="{Binding IsRemovable}"
                                           ToolTip="{Binding RemovalReason}"/>
-                                <MenuItem Header="Open Extension Folder" Tag="&#xE838;" Click="Ctx_OpenExtFolder_Click"/>
-                                <MenuItem Header="Copy Extension Name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
+                                <MenuItem Header="Open extension folder" Tag="&#xE838;" Click="Ctx_OpenExtFolder_Click"/>
+                                <MenuItem Header="Copy extension name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
@@ -1311,21 +1412,37 @@
                             <DataGridTextColumn Binding="{Binding IsEnabled}" Header="ON" Width="48"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                            AutomationProperties.Name="No browser extensions found">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="BrowserExt">
+                                <Binding Path="CurrentPanel"/>
+                                <Binding Path="BrowserExtensions.Count"/>
+                                <Binding Path="IsBusy"/>
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <StackPanel>
+                            <TextBlock Text="&#xE774;" Style="{StaticResource EmptyStateIcon}"/>
+                            <TextBlock Text="No browser extensions found" Style="{StaticResource EmptyStateTitle}"/>
+                            <TextBlock Text="Extensions from the supported browsers on this account show up here once the background scan finishes."
+                                       Style="{StaticResource EmptyStateBody}"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- CONTEXT MENU -->
                     <DataGrid AutoGenerateColumns="False" x:Name="dgContextMenu" AutomationProperties.Name="Context menu entries" Visibility="Collapsed" ItemsSource="{Binding ContextMenuEntries}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Remove Orphaned" Tag="&#xE74D;" Click="RemoveContextMenu_Click" Foreground="{DynamicResource RedBrush}"/>
+                                <MenuItem Header="Remove orphaned" Tag="&#xE74D;" Click="RemoveContextMenu_Click" Foreground="{DynamicResource RedBrush}"/>
                                 <MenuItem Header="Rescan" Tag="&#xE72C;" Click="ScanContextMenu_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Check All" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
-                                <MenuItem Header="Uncheck All" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
-                                <MenuItem Header="Copy Entry Name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
+                                <MenuItem Header="Check all" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
+                                <MenuItem Header="Uncheck all" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
+                                <MenuItem Header="Copy entry name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding Name}" Header="ENTRY" Width="240"/>
                             <DataGridTextColumn Binding="{Binding Location}" Header="LOCATION" Width="180"/>
@@ -1333,31 +1450,47 @@
                             <DataGridTextColumn Binding="{Binding Status}" Header="STATUS" Width="95"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                            AutomationProperties.Name="No context menu entries found">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="ContextMenu">
+                                <Binding Path="CurrentPanel"/>
+                                <Binding Path="ContextMenuEntries.Count"/>
+                                <Binding Path="IsBusy"/>
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <StackPanel>
+                            <TextBlock Text="&#xE8FD;" Style="{StaticResource EmptyStateIcon}"/>
+                            <TextBlock Text="No context menu entries found" Style="{StaticResource EmptyStateTitle}"/>
+                            <TextBlock Text="Scan to list the entries Explorer adds to right-click menus. Entries whose program is gone can be removed from the toolbar."
+                                       Style="{StaticResource EmptyStateBody}"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- SERVICES -->
                     <DataGrid AutoGenerateColumns="False" x:Name="dgServices" AutomationProperties.Name="Services" Visibility="Collapsed" ItemsSource="{Binding Services}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Disable Service" Tag="&#xE769;" Click="DisableService_Click"
+                                <MenuItem Header="Disable service" Tag="&#xE769;" Click="DisableService_Click"
                                           IsEnabled="{Binding PlacementTarget.SelectedItem.MutationSupported, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                <MenuItem Header="Delete Service" Tag="&#xE74D;" Click="DeleteService_Click"
+                                <MenuItem Header="Delete service" Tag="&#xE74D;" Click="DeleteService_Click"
                                           IsEnabled="{Binding PlacementTarget.SelectedItem.DeletionSupported, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                           Visibility="{Binding PlacementTarget.DataContext.ExpertMode, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}"
                                           Foreground="{DynamicResource RedBrush}"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
                                 <MenuItem Header="Open in services.msc" Tag="&#xE912;" Click="Ctx_OpenServicesMsc_Click"/>
-                                <MenuItem Header="Go to Owner in Programs" Tag="&#xE8A7;" Click="Ctx_GoToServiceOwner_Click"/>
-                                <MenuItem Header="Copy Service Name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
+                                <MenuItem Header="Go to owner in Programs" Tag="&#xE8A7;" Click="Ctx_GoToServiceOwner_Click"/>
+                                <MenuItem Header="Copy service name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
                                 <MenuItem Header="Rescan" Tag="&#xE72C;" Click="ScanServices_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Check All" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
-                                <MenuItem Header="Uncheck All" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
+                                <MenuItem Header="Check all" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
+                                <MenuItem Header="Uncheck all" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Copy All to Clipboard" Tag="&#xE8C8;" Command="{Binding CopyServicesToClipboardCommand}"/>
+                                <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyServicesToClipboardCommand}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding DisplayName}" Header="SERVICE" Width="*" MinWidth="200"/>
                             <DataGridTextColumn Binding="{Binding Name}" Header="NAME" Width="170"/>
@@ -1371,24 +1504,40 @@
                             <DataGridTextColumn Binding="{Binding ImagePath}" Header="PATH" Width="210"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                            AutomationProperties.Name="No services listed">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Services">
+                                <Binding Path="CurrentPanel"/>
+                                <Binding Path="Services.Count"/>
+                                <Binding Path="IsBusy"/>
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <StackPanel>
+                            <TextBlock Text="&#xE713;" Style="{StaticResource EmptyStateIcon}"/>
+                            <TextBlock Text="No services listed" Style="{StaticResource EmptyStateTitle}"/>
+                            <TextBlock Text="Scan to load the services on this PC with their start type and status."
+                                       Style="{StaticResource EmptyStateBody}"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- TASKS (pre-loaded) -->
                     <DataGrid AutoGenerateColumns="False" x:Name="dgTasks" AutomationProperties.Name="Scheduled tasks" Visibility="Collapsed" ItemsSource="{Binding ScheduledTasks}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Delete Task" Tag="&#xE74D;" Click="DeleteTask_Click"
+                                <MenuItem Header="Delete task" Tag="&#xE74D;" Click="DeleteTask_Click"
                                           IsEnabled="{Binding PlacementTarget.SelectedItem.MutationSupported, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                           Foreground="{DynamicResource RedBrush}"/>
                                 <MenuItem Header="Open Task Scheduler" Tag="&#xE823;" Click="Ctx_OpenTaskScheduler_Click"/>
-                                <MenuItem Header="Copy Task Name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
+                                <MenuItem Header="Copy task name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
                                 <MenuItem Header="Rescan" Tag="&#xE72C;" Click="ScanTasks_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
-                                <MenuItem Header="Check All" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
-                                <MenuItem Header="Uncheck All" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
+                                <MenuItem Header="Check all" Tag="&#xE73A;" Click="Ctx_CheckAll_Click"/>
+                                <MenuItem Header="Uncheck all" Tag="&#xE739;" Click="Ctx_UncheckAll_Click"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding Name}" Header="TASK" Width="260"/>
                             <DataGridTextColumn Binding="{Binding Author}" Header="AUTHOR" Width="160"/>
@@ -1397,17 +1546,33 @@
                             <DataGridTextColumn Binding="{Binding LastRunTime}" Header="LAST RUN" Width="135"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                            AutomationProperties.Name="No scheduled tasks listed">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Tasks">
+                                <Binding Path="CurrentPanel"/>
+                                <Binding Path="ScheduledTasks.Count"/>
+                                <Binding Path="IsBusy"/>
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <StackPanel>
+                            <TextBlock Text="&#xE787;" Style="{StaticResource EmptyStateIcon}"/>
+                            <TextBlock Text="No scheduled tasks listed" Style="{StaticResource EmptyStateTitle}"/>
+                            <TextBlock Text="Scan to load the scheduled tasks on this PC."
+                                       Style="{StaticResource EmptyStateBody}"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- RESTORE -->
                     <DataGrid AutoGenerateColumns="False" x:Name="dgRestore" AutomationProperties.Name="Restore points" Visibility="Collapsed" ItemsSource="{Binding RestorePoints}">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Create New Restore Point" Tag="&#xE710;" Click="CreateRestorePoint_Click"/>
-                                <MenuItem Header="Copy Description" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
+                                <MenuItem Header="Create restore point" Tag="&#xE710;" Click="CreateRestorePoint_Click"/>
+                                <MenuItem Header="Copy description" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"/>
                             <DataGridTextColumn Binding="{Binding Type}" Header="TYPE" Width="170"/>
@@ -1415,6 +1580,22 @@
                             <DataGridTextColumn Binding="{Binding AgeDisplay}" Header="AGE" Width="95"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                            AutomationProperties.Name="No restore points found">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Restore">
+                                <Binding Path="CurrentPanel"/>
+                                <Binding Path="RestorePoints.Count"/>
+                                <Binding Path="IsBusy"/>
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <StackPanel>
+                            <TextBlock Text="&#xE777;" Style="{StaticResource EmptyStateIcon}"/>
+                            <TextBlock Text="No restore points found" Style="{StaticResource EmptyStateTitle}"/>
+                            <TextBlock Text="System Restore has no points on this PC, or it's turned off. Create one from the toolbar before a big cleanup."
+                                       Style="{StaticResource EmptyStateBody}"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- REGISTRY HUNTER (parallel across HKLM/HKCU/HKCR roots) -->
                     <Grid x:Name="panelHunter" Visibility="Collapsed">
@@ -1430,31 +1611,30 @@
                                 <Button DockPanel.Dock="Right" Content="Search" Click="RegistryHunt_Click"
                                         Style="{DynamicResource AccentButton}" Margin="10,0,0,0" Padding="22,8"/>
                                 <TextBox x:Name="txtHunter" AutomationProperties.Name="Registry search text" KeyDown="HunterInput_KeyDown"
-                                         ToolTip="Search all of HKLM / HKCU / HKCR / WOW6432Node in parallel (3+ chars)"/>
+                                         ToolTip="Searches HKLM, HKCU, HKCR and their 32-bit views at the same time. Type at least 3 characters."/>
                             </DockPanel>
                         </Border>
 
                         <!-- Scope + regex toggles -->
                         <Border Grid.Row="1" Padding="24,4,24,14">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Match in:" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource Subtext0Brush}" FontSize="11"
+                                <TextBlock Text="Match in" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Subtext0Brush}" FontSize="12"
                                            Margin="0,0,10,0"/>
                                 <CheckBox IsChecked="{Binding HunterSearchKeys}" VerticalAlignment="Center" Margin="0,0,14,0">
-                                    <TextBlock Text="Keys" Margin="6,0,0,0" FontSize="11"/>
+                                    <TextBlock Text="Keys" Margin="6,0,0,0" FontSize="12"/>
                                 </CheckBox>
                                 <CheckBox IsChecked="{Binding HunterSearchNames}" VerticalAlignment="Center" Margin="0,0,14,0">
-                                    <TextBlock Text="Value names" Margin="6,0,0,0" FontSize="11"/>
+                                    <TextBlock Text="Value names" Margin="6,0,0,0" FontSize="12"/>
                                 </CheckBox>
                                 <CheckBox IsChecked="{Binding HunterSearchData}" VerticalAlignment="Center" Margin="0,0,24,0">
-                                    <TextBlock Text="Value data" Margin="6,0,0,0" FontSize="11"/>
+                                    <TextBlock Text="Value data" Margin="6,0,0,0" FontSize="12"/>
                                 </CheckBox>
                                 <CheckBox IsChecked="{Binding HunterUseRegex}" VerticalAlignment="Center" Margin="0,0,24,0">
-                                    <TextBlock Text="Regex" Margin="6,0,0,0" FontSize="11"
-                                               Foreground="{DynamicResource MauveBrush}"/>
+                                    <TextBlock Text="Regular expression" Margin="6,0,0,0" FontSize="12"/>
                                 </CheckBox>
-                                <TextBlock Text="{Binding HunterLiveCount, StringFormat={}{0} hits}"
-                                           VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold"
+                                <TextBlock Text="{Binding HunterLiveCount, Converter={StaticResource CountToTextConverter}, ConverterParameter='hit|hits'}"
+                                           VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
                                            Foreground="{DynamicResource AccentBrush}"/>
                             </StackPanel>
                         </Border>
@@ -1468,6 +1648,22 @@
                                 <DataGridTextColumn Binding="{Binding Match}" Header="MATCH" Width="95"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <Border Grid.Row="2" Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                                AutomationProperties.Name="Search the registry">
+                            <Border.Visibility>
+                                <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Hunter">
+                                    <Binding Path="CurrentPanel"/>
+                                    <Binding Path="RegistryHits.Count"/>
+                                    <Binding Path="IsBusy"/>
+                                </MultiBinding>
+                            </Border.Visibility>
+                            <StackPanel>
+                                <TextBlock Text="&#xE721;" Style="{StaticResource EmptyStateIcon}"/>
+                                <TextBlock Text="Search the registry" Style="{StaticResource EmptyStateTitle}"/>
+                                <TextBlock Text="Type at least three characters of a program, publisher or path, then press Enter or Search. Matches from HKLM, HKCU and HKCR show up here."
+                                           Style="{StaticResource EmptyStateBody}"/>
+                            </StackPanel>
+                        </Border>
                     </Grid>
 
                     <!-- ORPHANED ARTIFACTS (unified panel) -->
@@ -1478,16 +1674,8 @@
                         </Grid.RowDefinitions>
 
                         <Border Grid.Row="0" Padding="24,16,24,8">
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="Scan" Click="OrphanScan_Click"
-                                        Style="{DynamicResource AccentButton}" Margin="10,0,0,0" Padding="22,8"/>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="Orphaned Artifacts" FontSize="18" FontWeight="Bold"
-                                               Foreground="{DynamicResource TextBrush}"/>
-                                    <TextBlock Text="{Binding OrphanSummary}" FontSize="11"
-                                               Foreground="{DynamicResource SubtextBrush}" Margin="0,4,0,0"/>
-                                </StackPanel>
-                            </DockPanel>
+                            <TextBlock Text="{Binding OrphanSummary}" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SubtextBrush}"/>
                         </Border>
 
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,8,24,16">
@@ -1499,7 +1687,7 @@
                                           ItemsSource="{Binding OrphanedFirewallRules}" AutomationProperties.Name="Orphaned firewall rules"
                                           MaxHeight="280" IsReadOnly="False">
                                     <DataGrid.Columns>
-                                        <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="36"
+                                        <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="36"
                                                                 HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                                         <DataGridTextColumn Binding="{Binding DisplayName}" Header="RULE" Width="*" IsReadOnly="True"/>
                                         <DataGridTextColumn Binding="{Binding Program}" Header="PROGRAM" Width="280" IsReadOnly="True"/>
@@ -1508,8 +1696,8 @@
                                         <DataGridTextColumn Binding="{Binding Status}" Header="STATUS" Width="80" IsReadOnly="True"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
-                                <Button Content="Delete Selected Firewall Rules" Click="DeleteOrphanedFirewallRules_Click"
-                                        Style="{DynamicResource AccentButton}" HorizontalAlignment="Left"
+                                <Button Content="Delete selected firewall rules" Click="DeleteOrphanedFirewallRules_Click"
+                                        Style="{DynamicResource DangerButton}" HorizontalAlignment="Left"
                                         Padding="16,6" Margin="0,8,0,16"/>
 
                                 <!-- PATH Entries -->
@@ -1519,19 +1707,19 @@
                                           ItemsSource="{Binding OrphanedPathEntries}" AutomationProperties.Name="Orphaned PATH entries"
                                           MaxHeight="240" IsReadOnly="False">
                                     <DataGrid.Columns>
-                                        <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="36"
+                                        <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="36"
                                                                 HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                                         <DataGridTextColumn Binding="{Binding Directory}" Header="DIRECTORY" Width="*" IsReadOnly="True"/>
                                         <DataGridTextColumn Binding="{Binding Source}" Header="SCOPE" Width="70" IsReadOnly="True"/>
                                         <DataGridTextColumn Binding="{Binding Status}" Header="STATUS" Width="80" IsReadOnly="True"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
-                                <Button Content="Remove Selected PATH Entries" Click="RemoveOrphanedPathEntries_Click"
-                                        Style="{DynamicResource AccentButton}" HorizontalAlignment="Left"
+                                <Button Content="Remove selected PATH entries" Click="RemoveOrphanedPathEntries_Click"
+                                        Style="{DynamicResource DangerButton}" HorizontalAlignment="Left"
                                         Padding="16,6" Margin="0,8,0,16"/>
 
                                 <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource Subtext0Brush}" Margin="0,8,0,0"
-                                           Text="Orphaned services and scheduled tasks are already shown in their respective panels above. This panel adds firewall rules and PATH entries that reference deleted programs."/>
+                                           Text="Orphaned services and scheduled tasks show up in the Services and Scheduled tasks panels. This one covers firewall rules and PATH entries that point at deleted programs."/>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
@@ -1539,7 +1727,7 @@
                     <!-- BACKUPS -->
                     <Grid x:Name="panelDeletionRecovery" Visibility="Collapsed"
                           AutomationProperties.Name="Deletion Recovery panel"
-                          AutomationProperties.HelpText="Lists deletion manifests, previews rollback entries, and runs dry-run restore checks.">
+                          AutomationProperties.HelpText="Lists deletion manifests and their rollback entries, and previews a restore before running it.">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="220"/>
@@ -1550,10 +1738,8 @@
 
                         <Border Grid.Row="0" Padding="24,16,24,8">
                             <StackPanel>
-                                <TextBlock Text="Deletion Manifest Recovery" FontSize="18" FontWeight="Bold"
-                                           Foreground="{DynamicResource TextBrush}"/>
                                 <TextBlock Text="{Binding DeletionManifestSummary}" TextWrapping="Wrap"
-                                           FontSize="12" Foreground="{DynamicResource SubtextBrush}" Margin="0,4,0,0"/>
+                                           FontSize="12" Foreground="{DynamicResource SubtextBrush}"/>
                                 <TextBlock Text="{Binding DeletionRestoreSummary}" TextWrapping="Wrap"
                                            FontSize="12" Foreground="{DynamicResource TextBrush}" Margin="0,6,0,0"/>
                             </StackPanel>
@@ -1567,7 +1753,7 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Binding="{Binding Date, StringFormat={}{0:yyyy-MM-dd}}" Header="DATE" Width="110"/>
                                 <DataGridTextColumn Binding="{Binding EntryCount}" Header="ENTRIES" Width="80"/>
-                                <DataGridTextColumn Binding="{Binding TotalBytes, Converter={StaticResource BytesToSizeConverter}}" Header="BYTES" Width="100"/>
+                                <DataGridTextColumn Binding="{Binding TotalBytes, Converter={StaticResource BytesToSizeConverter}}" Header="SIZE" Width="100"/>
                                 <DataGridTextColumn Binding="{Binding FilePath}" Header="MANIFEST" Width="*"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -1575,9 +1761,9 @@
                                 Visibility="{Binding DeletionManifests.Count, Converter={StaticResource EmptyCollectionVisConverter}}"
                                 AutomationProperties.Name="No deletion manifests available">
                             <StackPanel>
-                                <TextBlock Text="&#xE8BB;" Style="{StaticResource EmptyStateIcon}"/>
+                                <TextBlock Text="&#xE7A7;" Style="{StaticResource EmptyStateIcon}"/>
                                 <TextBlock Text="No deletion manifests yet" Style="{StaticResource EmptyStateTitle}"/>
-                                <TextBlock Text="Cleanup and restore-safe delete operations will appear here once they record rollback data."
+                                <TextBlock Text="Each cleanup that keeps rollback data shows up here, and you can restore from it."
                                            Style="{StaticResource EmptyStateBody}"/>
                             </StackPanel>
                         </Border>
@@ -1618,7 +1804,7 @@
 
                         <ListBox Grid.Row="4" Margin="24,0,24,16" ItemsSource="{Binding DeletionRestoreDetails}"
                                  Background="{DynamicResource MantleBrush}" BorderThickness="0"
-                                 AutomationProperties.Name="Deletion restore dry-run details">
+                                 AutomationProperties.Name="Restore preview details">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
@@ -1628,27 +1814,27 @@
                         </ListBox>
                         <Border Grid.Row="4" Style="{StaticResource EmptyStateCard}" Padding="18" MaxWidth="460"
                                 Visibility="{Binding DeletionRestoreDetails.Count, Converter={StaticResource EmptyCollectionVisConverter}}"
-                                AutomationProperties.Name="No restore dry-run details">
+                                AutomationProperties.Name="No restore preview yet">
                             <StackPanel>
-                                <TextBlock Text="Dry-run restore details will appear here before any restore is applied."
+                                <TextBlock Text="Select a manifest and click Preview restore to see what can come back. Nothing is restored until you click Restore selected."
                                            Style="{StaticResource EmptyStateBody}"/>
                             </StackPanel>
                         </Border>
                     </Grid>
 
-                    <Border x:Name="panelBackups" Visibility="Collapsed" Padding="48,32">
-                        <StackPanel MaxWidth="560" HorizontalAlignment="Left" VerticalAlignment="Top">
-                            <TextBlock Text="Registry Backups" FontSize="24" FontWeight="Bold"
-                                       Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
-                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource SubtextBrush}"
-                                       Margin="0,0,0,24" FontSize="13" LineHeight="21">
-                                Every destructive registry operation creates a SHA-256-bound <Run FontWeight="SemiBold">.reg</Run>
-                                rollback artifact in protected system storage. Restore through Deletion Recovery so scope,
-                                ownership, DACL, operation identity, and content are validated before import.
-                            </TextBlock>
-                            <Button Content="Open Backup Folder" Click="OpenBackupFolder_Click"
-                                    Style="{DynamicResource AccentButton}" HorizontalAlignment="Left" Padding="28,10"/>
-                        </StackPanel>
+                    <Border x:Name="panelBackups" Visibility="Collapsed" Padding="36,28">
+                        <Border Style="{StaticResource InfoCard}" MaxWidth="620" HorizontalAlignment="Left" VerticalAlignment="Top">
+                            <StackPanel>
+                                <TextBlock Text="Where registry backups go" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource HelperText}" Margin="0,0,0,18" FontSize="13" LineHeight="21">
+                                    Before DeepPurge deletes anything from the registry, it exports a <Run FontWeight="SemiBold">.reg</Run>
+                                    backup to protected storage and records its SHA-256. Restore from Deletion recovery, which checks the
+                                    backup's scope, owner, permissions and contents before importing it.
+                                </TextBlock>
+                                <Button Content="Open backup folder" Click="OpenBackupFolder_Click"
+                                        Style="{DynamicResource AccentButton}" HorizontalAlignment="Left" Padding="24,9"/>
+                            </StackPanel>
+                        </Border>
                     </Border>
 
                     <!-- ═══════════════════════════════════════════════════════ -->
@@ -1660,7 +1846,7 @@
                               AutomationProperties.HelpText="Third-party driver packages. A selected package is exported and hashed before removal; protected packages remain pinned and verified backups can be rolled back.">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Copy All to Clipboard" Tag="&#xE8C8;" Command="{Binding CopyDriversToClipboardCommand}"/>
+                                <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyDriversToClipboardCommand}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
@@ -1668,7 +1854,7 @@
                             <DataGridTextColumn Binding="{Binding OriginalName}" Header="INF" Width="220"/>
                             <DataGridTextColumn Binding="{Binding ProviderName}" Header="PROVIDER" Width="170"/>
                             <DataGridTextColumn Binding="{Binding ClassName}" Header="CLASS" Width="140"/>
-                            <DataGridTextColumn Binding="{Binding DriverVersion}" Header="VERSION / DATE" Width="220"/>
+                            <DataGridTextColumn Binding="{Binding DriverVersion}" Header="VERSION AND DATE" Width="220"/>
                             <DataGridTextColumn Binding="{Binding SizeBytes, Converter={StaticResource BytesToSizeConverter}}" Header="SIZE" Width="90"/>
                             <DataGridTextColumn Binding="{Binding IsOldVersion, Converter={StaticResource BoolToOldBadgeConverter}}" Header="STATUS" Width="80"/>
                             <DataGridTextColumn Binding="{Binding SafetyStatus}" Header="SAFETY" Width="110"/>
@@ -1701,7 +1887,7 @@
                               AutomationProperties.HelpText="Boot-time cost per autorun process. High-impact processes slow system startup.">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Copy All to Clipboard" Tag="&#xE8C8;" Command="{Binding CopyStartupImpactToClipboardCommand}"/>
+                                <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyStartupImpactToClipboardCommand}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
@@ -1768,7 +1954,7 @@
                               AutomationProperties.HelpText="Files with identical content grouped by hash. Select one retained keeper in each group before deleting copies.">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Copy All to Clipboard" Tag="&#xE8C8;" Command="{Binding CopyDuplicatesToClipboardCommand}"/>
+                                <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyDuplicatesToClipboardCommand}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
@@ -1822,11 +2008,11 @@
                         <Border Grid.Row="0" Padding="24,14" Background="{DynamicResource MantleBrush}">
                             <StackPanel>
                                 <TextBlock FontSize="12" Foreground="{DynamicResource SubtextBrush}"
-                                           Text="{Binding Winapp2Source, StringFormat=winapp2 source: {0}}"/>
+                                           Text="{Binding Winapp2Source, StringFormat=Rules file: {0}}"/>
                                 <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource TextBrush}"
                                            Text="{Binding CleanerValidationSummary}"/>
                                 <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource SubtextBrush}"
-                                           Text="{Binding CleanerUpdateDiff, StringFormat=last update target diff: {0}}"/>
+                                           Text="{Binding CleanerUpdateDiff, StringFormat=Changed in the last update: {0}}"/>
                             </StackPanel>
                         </Border>
                         <DataGrid Grid.Row="1" AutoGenerateColumns="False" ItemsSource="{Binding CleanerValidationReports}"
@@ -2065,55 +2251,36 @@
                     <Border x:Name="panelInstallMonitor" Visibility="Collapsed"
                             AutomationProperties.Name="Install Monitor panel"
                             AutomationProperties.HelpText="Capture before and after snapshots of an installer to build an exact removal manifest.">
-                        <Border Padding="60,48" MaxWidth="620" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <Border Padding="36,28" MaxWidth="620" HorizontalAlignment="Left" VerticalAlignment="Top">
                             <StackPanel>
-                                <Border Width="52" Height="52" CornerRadius="14" Margin="0,0,0,24" HorizontalAlignment="Left">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="{DynamicResource AccentColor}" Offset="0"/>
-                                            <GradientStop Color="{DynamicResource TealColor}" Offset="1"/>
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                    <Border.Effect>
-                                        <DropShadowEffect Color="{DynamicResource AccentColor}" BlurRadius="18" ShadowDepth="0" Opacity="0.25"/>
-                                    </Border.Effect>
-                                    <TextBlock Text="&#xE8B5;" FontFamily="{StaticResource Ico}" FontSize="22" Foreground="#FFFFFF"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                                <TextBlock Text="Track This Installer" FontSize="24" FontWeight="Bold" Margin="0,0,0,8"
-                                           Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="Track an installer" Style="{StaticResource SectionHeading}"/>
                                 <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource SubtextBrush}"
-                                           Margin="0,0,0,32" FontSize="13" LineHeight="21">
-                                    Captures the full filesystem + registry state before and after an installer runs.
-                                    Replay Uninstall later removes the files that install created, checking each one first.
-                                    Its first click on a trace lists what would be removed, and the next click removes it.
+                                           Margin="0,0,0,28" FontSize="13" LineHeight="21">
+                                    DeepPurge records the files and registry before and after the installer runs. Later, Replay uninstall removes the files that install created, checking each one first. The first click lists them. The second click removes them.
                                 </TextBlock>
 
-                                <TextBlock Text="PROGRAM NAME" FontSize="10" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Subtext0Brush}" Margin="2,0,0,8" Opacity="0.6"/>
-                                <TextBox x:Name="txtMonitorName" Margin="0,0,0,22"
+                                <TextBlock Text="Program name" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="txtMonitorName" Margin="0,0,0,20"
                                          AutomationProperties.Name="Program name for install trace"/>
 
-                                <TextBlock Text="INSTALLER PATH" FontSize="10" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Subtext0Brush}" Margin="2,0,0,8" Opacity="0.6"/>
-                                <DockPanel Margin="0,0,0,22">
+                                <TextBlock Text="Installer" Style="{StaticResource FieldLabel}"/>
+                                <DockPanel Margin="0,0,0,20">
                                     <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseInstaller_Click" Margin="10,0,0,0" Padding="20,9"/>
                                     <TextBox x:Name="txtMonitorInstaller"
                                              AutomationProperties.Name="Path to installer executable"/>
                                 </DockPanel>
 
-                                <TextBlock Text="INSTALLER ARGUMENTS  (optional)" FontSize="10" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Subtext0Brush}" Margin="2,0,0,8" Opacity="0.6"/>
-                                <TextBox x:Name="txtMonitorArgs" Margin="0,0,0,32"
+                                <TextBlock Text="Installer arguments (optional)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="txtMonitorArgs" Margin="0,0,0,28"
                                          AutomationProperties.Name="Optional installer arguments"/>
 
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Content="Start Trace" Style="{DynamicResource AccentButton}"
+                                    <Button Content="Run and track" Style="{DynamicResource AccentButton}"
                                             Click="StartInstallTrace_Click" Padding="32,11" FontSize="13"
                                             AutomationProperties.Name="Begin install trace capture"/>
-                                    <Button Content="Replay Uninstall" Click="ReplayInstallTrace_Click"
+                                    <Button Content="Replay uninstall" Click="ReplayInstallTrace_Click"
                                             Margin="10,0,0,0" Padding="24,11" FontSize="13"
-                                            ToolTip="Remove the files this program's recorded install created. The first click lists them, the next one removes them. With dry run on, it only lists."
+                                            ToolTip="Remove the files this program's recorded install created. The first click lists them, the next one removes them. With Preview on, it only lists."
                                             AutomationProperties.Name="Uninstall by replaying the recorded install trace"/>
                                 </StackPanel>
 
@@ -2135,19 +2302,9 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <Border Grid.Row="0" Padding="36,28,36,12">
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="Run Health Check"
-                                        Command="{Binding RunHealthCheckCommand}"
-                                        Style="{DynamicResource AccentButton}" Padding="22,9"
-                                        AutomationProperties.Name="Run health check"/>
-                                <StackPanel>
-                                    <TextBlock Text="Health Dashboard" FontSize="24" FontWeight="Bold"
-                                               Foreground="{DynamicResource TextBrush}"/>
-                                    <TextBlock Text="{Binding HealthSummary}" TextWrapping="Wrap"
-                                               Foreground="{DynamicResource SubtextBrush}" Margin="0,6,24,0"/>
-                                </StackPanel>
-                            </DockPanel>
+                        <Border Grid.Row="0" Padding="36,20,36,12">
+                            <TextBlock Text="{Binding HealthSummary}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SubtextBrush}"/>
                         </Border>
 
                         <Border Grid.Row="1" Margin="36,0,36,14" Padding="16"
@@ -2177,11 +2334,10 @@
                                 <DataGridTextColumn Binding="{Binding Category}" Header="CATEGORY" Width="160"/>
                                 <DataGridTextColumn Binding="{Binding Score, StringFormat={}{0}/100}" Header="SCORE" Width="90"/>
                                 <DataGridTextColumn Binding="{Binding Summary}" Header="SUMMARY" Width="*"/>
-                                <DataGridTextColumn Binding="{Binding Action}" Header="RECOMMENDATION" Width="190"/>
-                                <DataGridTextColumn Binding="{Binding CommandTarget}" Header="TARGET" Width="130"/>
+                                <DataGridTextColumn Binding="{Binding Action}" Header="NEXT STEP" Width="200"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                        <Border Grid.Row="2" Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
                                 AutomationProperties.Name="No health assessment results">
                             <Border.Visibility>
                                 <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Health">
@@ -2209,25 +2365,13 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <Border Grid.Row="0" Padding="36,28,36,14">
-                            <DockPanel>
-                                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                                    <Button Content="Scan Components" Command="{Binding ScanSlimmableCommand}"
-                                            Style="{DynamicResource AccentButton}" Margin="0,0,8,0"
-                                            Padding="18,9" AutomationProperties.Name="Scan removable Windows components"/>
-                                    <Button Content="Remove Selected" Command="{Binding RunSlimCommand}"
-                                            IsEnabled="{Binding ExpertMode}" Style="{DynamicResource DangerButton}"
-                                            Padding="18,9" AutomationProperties.Name="Remove selected Windows components"/>
-                                </WrapPanel>
-                                <StackPanel>
-                                    <TextBlock Text="System Slimming" FontSize="24" FontWeight="Bold"
-                                               Foreground="{DynamicResource TextBrush}"/>
-                                    <TextBlock Text="{Binding SlimSummary}" TextWrapping="Wrap"
-                                               Foreground="{DynamicResource SubtextBrush}" Margin="0,6,24,0"/>
-                                    <TextBlock Text="Nothing is ticked for you. Only files older than 7 days are removed, and they go to the Recycle Bin. Report-only rows can't be removed. Enable Dry Run to preview first."
-                                               TextWrapping="Wrap" Foreground="{DynamicResource PeachBrush}" Margin="0,6,24,0"/>
-                                </StackPanel>
-                            </DockPanel>
+                        <Border Grid.Row="0" Padding="36,20,36,14">
+                            <StackPanel>
+                                <TextBlock Text="{Binding SlimSummary}" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource SubtextBrush}"/>
+                                <TextBlock Text="Nothing is checked for you. Only files older than 7 days are removed, and they go to the Recycle Bin. Report-only rows can't be removed. Turn on Preview in the status bar to see what would go first."
+                                           TextWrapping="Wrap" Foreground="{DynamicResource PeachBrush}" Margin="0,6,0,0"/>
+                            </StackPanel>
                         </Border>
 
                         <DataGrid Grid.Row="1" AutoGenerateColumns="False" ItemsSource="{Binding SlimmableComponents}"
@@ -2235,12 +2379,12 @@
                             <DataGrid.Columns>
                                 <DataGridCheckBoxColumn Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Header="REMOVE" Width="70">
                                     <DataGridCheckBoxColumn.ElementStyle>
-                                        <Style TargetType="CheckBox" BasedOn="{x:Static DataGridCheckBoxColumn.DefaultElementStyle}">
+                                        <Style TargetType="CheckBox" BasedOn="{StaticResource GridCheckBox}">
                                             <Setter Property="IsEnabled" Value="{Binding CanRemove}"/>
                                         </Style>
                                     </DataGridCheckBoxColumn.ElementStyle>
                                     <DataGridCheckBoxColumn.EditingElementStyle>
-                                        <Style TargetType="CheckBox" BasedOn="{x:Static DataGridCheckBoxColumn.DefaultEditingElementStyle}">
+                                        <Style TargetType="CheckBox" BasedOn="{StaticResource GridEditingCheckBox}">
                                             <Setter Property="IsEnabled" Value="{Binding CanRemove}"/>
                                         </Style>
                                     </DataGridCheckBoxColumn.EditingElementStyle>
@@ -2252,7 +2396,7 @@
                                 <DataGridTextColumn Binding="{Binding Path}" Header="PATH" Width="260"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
+                        <Border Grid.Row="1" Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
                                 AutomationProperties.Name="No removable Windows components">
                             <Border.Visibility>
                                 <MultiBinding Converter="{StaticResource PanelEmptyStateVisConverter}" ConverterParameter="Slimming">
@@ -2263,7 +2407,7 @@
                             <StackPanel>
                                 <TextBlock Text="&#xE7F4;" Style="{StaticResource EmptyStateIcon}"/>
                                 <TextBlock Text="Scan for removable Windows components" Style="{StaticResource EmptyStateTitle}"/>
-                                <TextBlock Text="Only existing, non-empty directories are shown. Reparse points and protected paths are rejected by SafetyGuard before deletion."
+                                <TextBlock Text="Click Scan components to list Windows folders that can be trimmed. Only folders that exist and hold files are listed, and links and protected paths are refused before anything is deleted."
                                            Style="{StaticResource EmptyStateBody}"/>
                             </StackPanel>
                         </Border>
@@ -2278,7 +2422,7 @@
                               AutomationProperties.HelpText="Prior uninstall, cleanup, and repair activity.">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Copy All to Clipboard" Tag="&#xE8C8;" Command="{Binding CopyHistoryToClipboardCommand}"/>
+                                <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyHistoryToClipboardCommand}"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
@@ -2287,7 +2431,7 @@
                             <DataGridTextColumn Binding="{Binding Summary}" Header="SUMMARY" Width="*"/>
                             <DataGridTextColumn Binding="{Binding ItemCount}" Header="ITEMS" Width="70"/>
                             <DataGridTextColumn Binding="{Binding BytesFreed, Converter={StaticResource BytesToSizeConverter}}" Header="FREED" Width="90"/>
-                            <DataGridTextColumn Binding="{Binding DryRun}" Header="DRY RUN" Width="75"/>
+                            <DataGridTextColumn Binding="{Binding DryRun, Converter={StaticResource BoolToTextConverter}, ConverterParameter='Preview|Applied'}" Header="RUN" Width="84"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
@@ -2312,27 +2456,23 @@
                                   AutomationProperties.Name="Settings and Privacy panel"
                                   AutomationProperties.HelpText="Saved DeepPurge settings for exclusions, cookie preservation, age filters, and safety defaults.">
                         <StackPanel MaxWidth="900" HorizontalAlignment="Left">
-                            <TextBlock Text="Settings / Privacy" FontSize="26" FontWeight="Bold"
-                                       Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
-                            <TextBlock Text="{Binding SettingsSummary}" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource SubtextBrush}" FontSize="12.5"
-                                       Margin="0,0,0,24"/>
 
                             <GroupBox Header="Safety defaults" Margin="0,0,0,18">
                                 <StackPanel>
                                     <CheckBox IsChecked="{Binding ExpertMode}" HorizontalAlignment="Left" Margin="0,0,0,12"
                                               AutomationProperties.Name="Enable expert mode">
-                                        <TextBlock Text="Expert mode shows advanced operations such as registry hunter, service deletion, and high-risk cleanup controls."
+                                        <TextBlock Text="Expert mode shows advanced tools such as Registry hunter, service deletion and high-risk cleanup controls."
                                                    TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                     </CheckBox>
                                     <CheckBox IsChecked="{Binding DryRunEnabled}" HorizontalAlignment="Left" Margin="0,0,0,12"
-                                              AutomationProperties.Name="Enable dry run by default for this session">
-                                        <TextBlock Text="Dry Run previews cleanup results without deleting anything during this session."
+                                              AutomationProperties.Name="Turn on Preview for this session">
+                                        <TextBlock Text="Preview shows what each action would delete, and deletes nothing, for the rest of this session."
                                                    TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                     </CheckBox>
                                     <CheckBox IsChecked="{Binding SecureDeleteEnabled}" IsEnabled="{Binding ExpertMode}" HorizontalAlignment="Left"
-                                              AutomationProperties.Name="Enable secure delete by default for this session">
-                                        <TextBlock Text="Secure Delete overwrites selected files before deletion and disables Recycle Bin recovery."
+                                              ToolTip="Turn on Expert mode above to use secure delete." ToolTipService.ShowOnDisabled="True"
+                                              AutomationProperties.Name="Turn on secure delete for this session">
+                                        <TextBlock Text="Secure delete overwrites files before deleting them, so they can't come back from the Recycle Bin."
                                                    TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                     </CheckBox>
                                 </StackPanel>
@@ -2346,22 +2486,18 @@
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="Junk minimum age (days)" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Junk minimum age (days)" Style="{StaticResource FieldLabel}"/>
                                         <TextBox Text="{Binding SettingsMinAgeJunkText, UpdateSourceTrigger=PropertyChanged}"
                                                  AutomationProperties.Name="Junk minimum age in days"/>
                                         <TextBlock Text="0 cleans eligible junk immediately. Higher values preserve newer cache files."
-                                                   Style="{StaticResource EmptyStateBody}" TextAlignment="Left"
-                                                   HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                                   Style="{StaticResource HelperText}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="Evidence minimum age (days)" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Evidence minimum age (days)" Style="{StaticResource FieldLabel}"/>
                                         <TextBox Text="{Binding SettingsMinAgeEvidenceText, UpdateSourceTrigger=PropertyChanged}"
                                                  AutomationProperties.Name="Evidence minimum age in days"/>
                                         <TextBlock Text="Use this to keep very recent browser and privacy traces during cleanup."
-                                                   Style="{StaticResource EmptyStateBody}" TextAlignment="Left"
-                                                   HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                                   Style="{StaticResource HelperText}"/>
                                     </StackPanel>
                                 </Grid>
                             </GroupBox>
@@ -2380,20 +2516,17 @@
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Log retention" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                                            <TextBlock Text="Log retention" Style="{StaticResource FieldLabel}"/>
                                             <TextBox Text="{Binding SettingsRetentionLogsText, UpdateSourceTrigger=PropertyChanged}"
                                                      AutomationProperties.Name="Log retention in days"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Text="Activity retention" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                                            <TextBlock Text="Activity retention" Style="{StaticResource FieldLabel}"/>
                                             <TextBox Text="{Binding SettingsRetentionActivityText, UpdateSourceTrigger=PropertyChanged}"
                                                      AutomationProperties.Name="Activity retention in days"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="4">
-                                            <TextBlock Text="Manifest retention" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                                            <TextBlock Text="Manifest retention" Style="{StaticResource FieldLabel}"/>
                                             <TextBox Text="{Binding SettingsRetentionDeletionManifestsText, UpdateSourceTrigger=PropertyChanged}"
                                                      AutomationProperties.Name="Deletion manifest retention in days"/>
                                         </StackPanel>
@@ -2435,8 +2568,8 @@
                     <!-- ═══════════════════════════════════════════════════════ -->
                     <!-- ABOUT / UPDATES                                         -->
                     <!-- ═══════════════════════════════════════════════════════ -->
-                    <Border x:Name="panelAbout" Visibility="Collapsed" Padding="48,32"
-                            AutomationProperties.Name="About and Updates panel"
+                    <Border x:Name="panelAbout" Visibility="Collapsed" Padding="36,28"
+                            AutomationProperties.Name="About and updates panel"
                             AutomationProperties.HelpText="Application version, data location, portable mode status, local trust facts, and update check.">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel MaxWidth="760" HorizontalAlignment="Left" VerticalAlignment="Top">
@@ -2445,59 +2578,47 @@
                                 <TextBlock Text="{Binding AppVersionDisplay, StringFormat=Version {0}}" FontSize="13"
                                            Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,24"/>
 
-                                <Border Background="{DynamicResource Surface0Brush}" BorderBrush="{DynamicResource Surface1Brush}"
-                                        BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,20">
+                                <Border Style="{StaticResource InfoCard}">
                                     <StackPanel>
-                                        <TextBlock Text="Local data and runtime" FontSize="15" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"/>
+                                        <TextBlock Text="Local data and runtime" Style="{StaticResource CardTitle}"/>
 
-                                        <TextBlock Text="Data location" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
-                                        <TextBlock Text="{Binding DataRootDisplay}" FontFamily="Consolas,Cascadia Code"
-                                                   FontSize="12" Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,16"
-                                                   TextWrapping="Wrap"/>
+                                        <TextBlock Text="Data location" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                        <TextBlock Text="{Binding DataRootDisplay}" Style="{StaticResource MonoValue}"/>
 
-                                        <TextBlock Text="Portable mode" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock Text="Portable mode" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
                                         <TextBlock Text="{Binding PortableStatusDisplay}" FontSize="12"
                                                    Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,0" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Border>
 
-                                <Border Background="{DynamicResource Surface0Brush}" BorderBrush="{DynamicResource Surface1Brush}"
-                                        BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,20">
+                                <Border Style="{StaticResource InfoCard}">
                                     <StackPanel>
-                                        <TextBlock Text="Executable trust" FontSize="15" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"/>
+                                        <TextBlock Text="Executable trust" Style="{StaticResource CardTitle}"/>
 
-                                        <TextBlock Text="Running executable" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
-                                        <TextBlock Text="{Binding ExecutablePathDisplay}" FontFamily="Consolas,Cascadia Code"
-                                                   FontSize="12" Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,16"
-                                                   TextWrapping="Wrap"/>
+                                        <TextBlock Text="Running executable" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                        <TextBlock Text="{Binding ExecutablePathDisplay}" Style="{StaticResource MonoValue}"/>
 
-                                        <TextBlock Text="Signing status" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock Text="Signing status" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
                                         <TextBlock Text="{Binding LocalSignatureDisplay}" FontSize="12"
                                                    Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,16" TextWrapping="Wrap"/>
 
-                                        <TextBlock Text="SHA256" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
-                                        <TextBlock Text="{Binding LocalSha256Display}" FontFamily="Consolas,Cascadia Code"
-                                                   FontSize="12" Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,16"
-                                                   TextWrapping="Wrap"/>
+                                        <TextBlock Text="SHA256" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                        <TextBlock Text="{Binding LocalSha256Display}" Style="{StaticResource MonoValue}"/>
 
                                         <TextBlock Text="{Binding ReleaseVerificationText}" FontSize="12"
                                                    Foreground="{DynamicResource Subtext0Brush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
 
-                                        <TextBlock Text="Online Verification" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock Text="Online verification" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
                                         <TextBlock Text="{Binding ChecksumVerifyDisplay}" FontSize="12"
                                                    Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                                         <Button Content="Verify against release" Command="{Binding VerifyReleaseChecksumCommand}"
-                                                Style="{DynamicResource AccentButton}" HorizontalAlignment="Left" Padding="24,10"/>
+                                                HorizontalAlignment="Left" Padding="24,10"/>
                                     </StackPanel>
                                 </Border>
 
-                                <Border Background="{DynamicResource Surface0Brush}" BorderBrush="{DynamicResource Surface1Brush}"
-                                        BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,20">
+                                <Border Style="{StaticResource InfoCard}">
                                     <StackPanel>
-                                        <TextBlock Text="Updates" FontSize="15" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Updates" Style="{StaticResource CardTitle}"/>
                                         <TextBlock Text="{Binding UpdateText}" FontSize="12"
                                                    Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,12" TextWrapping="Wrap"/>
                                         <Button Content="Check for updates" Command="{Binding CheckForUpdatesCommand}"
@@ -2505,43 +2626,37 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Border Background="{DynamicResource Surface0Brush}" BorderBrush="{DynamicResource Surface1Brush}"
-                                        BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,20">
+                                <Border Style="{StaticResource InfoCard}">
                                     <StackPanel>
-                                        <TextBlock Text="Support Bundle" FontSize="15" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Support bundle" Style="{StaticResource CardTitle}"/>
                                         <TextBlock Text="Export a redacted diagnostic ZIP for bug reports. Contains doctor results, recent activity, logs, package-source health, and trust facts. Profile and drive paths, your account name, the machine name and account SIDs are replaced with placeholders."
                                                    FontSize="12" Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                                         <TextBlock Text="{Binding SupportBundleStatus}" FontSize="12"
                                                    Foreground="{DynamicResource Subtext0Brush}" Margin="0,0,0,12" TextWrapping="Wrap"/>
                                         <Button Content="Export support bundle" Command="{Binding ExportSupportBundleCommand}"
-                                                Style="{DynamicResource AccentButton}" HorizontalAlignment="Left" Padding="24,10"/>
+                                                HorizontalAlignment="Left" Padding="24,10"/>
                                     </StackPanel>
                                 </Border>
 
-                                <Border Background="{DynamicResource Surface0Brush}" BorderBrush="{DynamicResource Surface1Brush}"
-                                        BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,20">
+                                <Border Style="{StaticResource InfoCard}">
                                     <StackPanel>
-                                        <TextBlock Text="Remove from this PC" FontSize="15" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Remove from this PC" Style="{StaticResource CardTitle}"/>
                                         <TextBlock Text="Deleting DeepPurge's folder leaves its scheduled jobs, the Explorer menu entry and its ProgramData stores behind. This removes them. Backups for changes you can still undo stay; run deeppurgecli teardown --include-rollback to remove those too. Your settings and logs aren't touched."
                                                    FontSize="12" Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                                         <TextBlock x:Name="txtTeardownStatus" FontSize="12"
                                                    Foreground="{DynamicResource Subtext0Brush}" Margin="0,0,0,12" TextWrapping="Wrap"/>
                                         <StackPanel Orientation="Horizontal">
                                             <Button Content="Preview removal" Click="PreviewTeardown_Click"
-                                                    Style="{DynamicResource GhostButton}" Padding="24,10" Margin="0,0,10,0"/>
+                                                    Padding="24,10" Margin="0,0,10,0"/>
                                             <Button Content="Remove DeepPurge's system changes" Click="RunTeardown_Click"
-                                                    Style="{DynamicResource GhostButton}" Padding="24,10"/>
+                                                    Style="{DynamicResource DangerButton}" Padding="24,10"/>
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
 
-                                <Border Background="{DynamicResource Surface0Brush}" BorderBrush="{DynamicResource Surface1Brush}"
-                                        BorderThickness="1" CornerRadius="12" Padding="18">
+                                <Border Style="{StaticResource InfoCard}" Margin="0">
                                     <StackPanel>
-                                        <TextBlock Text="Licenses" FontSize="15" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Licenses" Style="{StaticResource CardTitle}"/>
                                         <TextBlock Text="DeepPurge is MIT licensed. It ships the .NET runtime, SQLite and a few open-source packages, each under its own license."
                                                    FontSize="12" Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,12" TextWrapping="Wrap"/>
                                         <Button Content="Third-party notices" Click="OpenLicenseNotices_Click"
@@ -2561,7 +2676,7 @@
                                 <RowDefinition Height="*"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <Border Padding="24,16" Background="{DynamicResource MantleBrush}" CornerRadius="14,14,0,0">
+                            <Border Padding="24,16" Background="{DynamicResource MantleBrush}" CornerRadius="10,10,0,0">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Content="Back" Click="BackToPrograms_Click"
                                             Style="{DynamicResource GhostButton}" Padding="20,8"/>
@@ -2574,10 +2689,10 @@
                                 </DockPanel>
                             </Border>
                             <TabControl Grid.Row="1">
-                                <TabItem Header="Registry Leftovers">
+                                <TabItem Header="Registry leftovers">
                                     <DataGrid AutoGenerateColumns="False" x:Name="dgRegistryLeftovers" AutomationProperties.Name="Registry leftovers" ItemsSource="{Binding RegistryLeftovers}">
                                         <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                                             <DataGridTextColumn Binding="{Binding DisplayPath}" Header="REGISTRY PATH" Width="*"/>
                                             <DataGridTextColumn Binding="{Binding Details}" Header="DETAILS" Width="260"/>
@@ -2586,7 +2701,7 @@
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </TabItem>
-                                <TabItem Header="File Leftovers">
+                                <TabItem Header="File leftovers">
                                     <DataGrid AutoGenerateColumns="False" x:Name="dgFileLeftovers" AutomationProperties.Name="File and folder leftovers" ItemsSource="{Binding FileLeftovers}">
                                         <DataGrid.ContextMenu>
                                             <ContextMenu>
@@ -2594,7 +2709,7 @@
                                             </ContextMenu>
                                         </DataGrid.ContextMenu>
                                         <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                                             <DataGridTextColumn Binding="{Binding DisplayPath}" Header="PATH" Width="*"/>
                                             <DataGridTextColumn Binding="{Binding SizeDisplay}" Header="SIZE" Width="95"/>
@@ -2650,26 +2765,23 @@
                         </ProgressBar.Style>
                     </ProgressBar>
 
-                    <Border DockPanel.Dock="Right" CornerRadius="5" Padding="9,4" Margin="10,0,0,0"
-                            VerticalAlignment="Center" Background="{DynamicResource BaseBrush}"
-                            BorderBrush="{DynamicResource Surface1Brush}" BorderThickness="1">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource StatusChip}">
                         <CheckBox x:Name="chkSecure" IsChecked="{Binding SecureDeleteEnabled}" IsEnabled="{Binding ExpertMode}"
                                   VerticalAlignment="Center"
                                   AutomationProperties.Name="Secure delete mode"
-                                  ToolTip="Overwrite file contents before unlink. Slower; no recycle-bin recovery.">
+                                  ToolTip="Overwrites files before deleting them. Slower, and they can't come back from the Recycle Bin. Needs Expert mode (Settings)."
+                                  ToolTipService.ShowOnDisabled="True">
                             <TextBlock Text="Secure delete" FontSize="10.5" FontWeight="Medium"
                                        Foreground="{DynamicResource RedBrush}" VerticalAlignment="Center"
                                        Margin="6,0,0,0"/>
                         </CheckBox>
                     </Border>
 
-                    <Border DockPanel.Dock="Right" CornerRadius="5" Padding="9,4" Margin="10,0,0,0"
-                            VerticalAlignment="Center" Background="{DynamicResource BaseBrush}"
-                            BorderBrush="{DynamicResource Surface1Brush}" BorderThickness="1">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource StatusChip}">
                         <CheckBox x:Name="chkDryRun" IsChecked="{Binding DryRunEnabled}"
                                   VerticalAlignment="Center"
                                   AutomationProperties.Name="Preview mode"
-                                  ToolTip="Preview: enumerate and size items without deleting">
+                                  ToolTip="Preview shows what each action would delete, and deletes nothing.">
                             <TextBlock Text="Preview mode" FontSize="10.5" FontWeight="Medium"
                                        Foreground="{DynamicResource YellowBrush}" VerticalAlignment="Center"
                                        Margin="6,0,0,0"/>
@@ -2677,9 +2789,7 @@
                     </Border>
 
                     <!-- Live progress text when an operation is running -->
-                    <Border DockPanel.Dock="Right" CornerRadius="5" Padding="9,4" Margin="10,0,0,0"
-                            VerticalAlignment="Center" Background="{DynamicResource BaseBrush}"
-                            BorderBrush="{DynamicResource Surface1Brush}" BorderThickness="1"
+                    <Border DockPanel.Dock="Right" Style="{StaticResource StatusChip}"
                             Visibility="{Binding OperationProgressVisible, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="{Binding OperationProgressText}" FontSize="10.5" FontWeight="Medium"
                                    Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
@@ -2687,26 +2797,34 @@
                     </Border>
 
                     <!-- Junk total badge -->
-                    <Border DockPanel.Dock="Right" CornerRadius="5" Padding="9,4" Margin="10,0,0,0"
-                            VerticalAlignment="Center" Background="{DynamicResource BaseBrush}"
-                            BorderBrush="{DynamicResource Surface1Brush}" BorderThickness="1">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource StatusChip}">
                         <TextBlock Text="{Binding TotalJunkDisplay}" FontSize="10.5" FontWeight="Medium"
                                    Foreground="{DynamicResource PeachBrush}" VerticalAlignment="Center"/>
                     </Border>
 
                     <!-- Selected count badge -->
-                    <Border DockPanel.Dock="Right" CornerRadius="5" Padding="9,4" Margin="10,0,0,0"
-                            VerticalAlignment="Center" Background="{DynamicResource BaseBrush}"
-                            BorderBrush="{DynamicResource Surface1Brush}" BorderThickness="1"
+                    <Border DockPanel.Dock="Right" Style="{StaticResource StatusChip}"
                             Visibility="{Binding SelectedCountBadge, Converter={StaticResource BadgeVisConverter}}">
                         <TextBlock Text="{Binding SelectedCountBadge}" FontSize="10.5" FontWeight="Medium"
                                    Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
                     </Border>
 
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Ico}" FontSize="12"
-                                   Foreground="{DynamicResource GreenBrush}" Margin="0,0,8,0"
-                                   VerticalAlignment="Center"/>
+                        <TextBlock FontFamily="{StaticResource Ico}" FontSize="12" Margin="0,0,8,0"
+                                   VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="&#xE73E;"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource GreenBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                            <Setter Property="Text" Value="&#xE72C;"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <TextBlock x:Name="txtStatus" Text="{Binding StatusText}" Foreground="{DynamicResource SubtextBrush}"
                                    FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                    AutomationProperties.LiveSetting="Polite"/>
@@ -2718,7 +2836,7 @@
             <!-- TOAST NOTIFICATION -->
             <!-- ═══════════════════════════════════════════════════════ -->
             <Border x:Name="toastPanel" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Margin="0,16,24,0" Padding="16,10,20,10" CornerRadius="7" Opacity="0"
+                    Margin="0,16,24,0" Padding="16,10,20,10" CornerRadius="8" Opacity="0"
                     IsHitTestVisible="False" Panel.ZIndex="999"
                     Background="{DynamicResource MantleBrush}"
                     BorderBrush="{DynamicResource Surface1Brush}" BorderThickness="1"
@@ -2729,10 +2847,11 @@
                 </Border.Effect>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="toastIcon" Text="&#xE73E;" FontFamily="{StaticResource Ico}" FontSize="14"
-                               Foreground="{DynamicResource GreenBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="toastText" Text="" FontSize="12" FontWeight="Medium"
-                               Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" MaxWidth="400"
-                               TextTrimming="CharacterEllipsis"/>
+                               Foreground="{DynamicResource GreenBrush}" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                    <!-- Wraps instead of trimming: a cut-off error message hides the part that says what to do. -->
+                    <TextBlock x:Name="toastText" Text="" FontSize="12" FontWeight="Medium" LineHeight="18"
+                               Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" MaxWidth="420"
+                               TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
         </Grid>
@@ -2758,30 +2877,20 @@
 
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <!-- Logo icon with glow -->
-                    <Border Width="68" Height="68" CornerRadius="16" HorizontalAlignment="Center" Margin="0,0,0,28">
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="{DynamicResource AccentColor}" Offset="0"/>
-                                <GradientStop Color="{DynamicResource TealColor}" Offset="1"/>
-                            </LinearGradientBrush>
-                        </Border.Background>
-                        <Border.Effect>
-                            <DropShadowEffect Color="{DynamicResource AccentColor}" BlurRadius="24" ShadowDepth="0" Opacity="0.22"/>
-                        </Border.Effect>
-                        <TextBlock Text="&#xE74D;" FontFamily="{StaticResource Ico}" FontSize="28"
-                                   Foreground="{StaticResource ActionForegroundBrush}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                    <Image Source="pack://application:,,,/DeepPurge;component/Assets/logo-mark.png"
+                           Width="72" Height="72" HorizontalAlignment="Center" Margin="0,0,0,24"
+                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                           AutomationProperties.Name="DeepPurge logo"/>
 
                     <!-- App name -->
                     <TextBlock Text="DeepPurge" FontSize="27" FontWeight="Bold"
                                Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                     <TextBlock Text="LOCAL SYSTEM CARE" FontSize="9.5" FontWeight="SemiBold"
                                Foreground="{DynamicResource Subtext0Brush}" HorizontalAlignment="Center"
-                               Margin="0,0,0,4" Opacity="0.72"/>
+                               Margin="0,0,0,4"/>
                     <TextBlock FontSize="10.5" FontWeight="Medium"
                                Foreground="{DynamicResource Subtext0Brush}" HorizontalAlignment="Center" Margin="0,0,0,26"
-                               Opacity="0.5" Text="{Binding AppVersionDisplay, StringFormat=v{0}}"/>
+                               Text="{Binding AppVersionDisplay, StringFormat=v{0}}"/>
 
                     <!-- Status text -->
                     <TextBlock Text="{Binding ScanOverlayText}" FontSize="14" FontWeight="Medium"

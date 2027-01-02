@@ -49,6 +49,8 @@ public partial class MainViewModel : ObservableObject
 
     // Status bar metrics
     [ObservableProperty] public partial string TotalJunkDisplay { get; set; } = "Junk: --";
+    /// <summary>The Programs cleanup card, which already says "cleanup" and needs no "Junk:" prefix.</summary>
+    [ObservableProperty] public partial string JunkCardText { get; set; } = "Not scanned yet";
     [ObservableProperty] public partial string SelectedCountBadge { get; set; } = "";
 
     // Per-nav scan badges
@@ -83,7 +85,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] public partial string SettingsRetentionActivityText { get; set; } = "90";
     [ObservableProperty] public partial string SettingsRetentionDeletionManifestsText { get; set; } = "90";
     [ObservableProperty] public partial bool SettingsScrubSensitivePaths { get; set; }
-    [ObservableProperty] public partial string SettingsSummary { get; set; } = "";
 
     // Live progress bar for the current long-running delete.
     [ObservableProperty] public partial double OperationProgress { get; set; }
@@ -133,7 +134,6 @@ public partial class MainViewModel : ObservableObject
 
         AppSettings.Current.ExpertMode = value;
         AppSettings.Current.Save();
-        UpdateSettingsSummary();
     }
 
     // ═══════════════════════════════════════════════════════
@@ -164,7 +164,6 @@ public partial class MainViewModel : ObservableObject
         SettingsRetentionActivityText = s.RetentionDaysActivity.ToString();
         SettingsRetentionDeletionManifestsText = s.RetentionDaysDeletionManifests.ToString();
         SettingsScrubSensitivePaths = s.ScrubSensitivePathsInReports;
-        UpdateSettingsSummary();
         if (showStatus) StatusText = "Settings loaded.";
     }
 
@@ -199,7 +198,6 @@ public partial class MainViewModel : ObservableObject
         SettingsRetentionActivityText = s.RetentionDaysActivity.ToString();
         SettingsRetentionDeletionManifestsText = s.RetentionDaysDeletionManifests.ToString();
         SettingsScrubSensitivePaths = s.ScrubSensitivePathsInReports;
-        UpdateSettingsSummary();
         StatusText = "Settings saved.";
         return true;
     }
@@ -246,17 +244,6 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private void UpdateSettingsSummary()
-    {
-        var s = AppSettings.Current;
-        SettingsSummary =
-            $"{s.ExcludedPaths.Count} excluded path(s) | " +
-            $"{s.CookieWhitelist.Count} cookie domain(s) preserved | " +
-            $"junk age {s.MinAgeDaysJunk}d | evidence age {s.MinAgeDaysEvidence}d | " +
-            $"retention logs/activity/manifests {FormatRetention(s.RetentionDaysLogs)}/{FormatRetention(s.RetentionDaysActivity)}/{FormatRetention(s.RetentionDaysDeletionManifests)} | " +
-            $"path scrub {(s.ScrubSensitivePathsInReports ? "on" : "off")}";
-    }
-
     public bool PrunePrivacyData(bool dryRun = false)
     {
         if (!SaveSettingsEditor()) return false;
@@ -266,9 +253,9 @@ public partial class MainViewModel : ObservableObject
             var result = PrivacyMaintenance.Apply(AppSettings.Current, dryRun);
             var action = dryRun ? "would remove" : "removed";
             var summary = $"{(dryRun ? "Privacy retention preview" : "Privacy retention complete")}: " +
-                          $"{action} {result.FilesDeleted} file(s), {FormatBytes(result.BytesDeleted)}, " +
+                          $"{action} {Plural.Of(result.FilesDeleted, "file")}, {FormatBytes(result.BytesDeleted)}, " +
                           $"{result.ActivityEntriesDeleted} activity entr{(result.ActivityEntriesDeleted == 1 ? "y" : "ies")}; " +
-                          $"{result.FilesScrubbed} file(s) scrubbed.";
+                          $"{Plural.Of(result.FilesScrubbed, "file")} scrubbed.";
             StatusText = summary;
             LoadHistoryCommand.Execute(null);
             LoadDeletionManifestsCommand.Execute(null);
@@ -281,8 +268,6 @@ public partial class MainViewModel : ObservableObject
             return false;
         }
     }
-
-    private static string FormatRetention(int days) => days <= 0 ? "forever" : $"{days}d";
 
     private bool TryParseNonNegativeDays(string text, string label, out int value)
     {
@@ -577,6 +562,28 @@ public partial class MainViewModel : ObservableObject
     public string ChangedSummary { get; private set; } = "";
 
     /// <summary>
+    /// The Programs "needs a look" card: how many programs the Show broken and
+    /// Show changed filters would list, or that neither has anything.
+    /// </summary>
+    public string AttentionDisplay
+    {
+        get
+        {
+            if (Programs.Count == 0) return "--";
+            var broken = Programs.Count(p => p.UninstallerMissing);
+            var changed = Programs.Count(p => p.ChangeNote.Length > 0);
+            if (broken == 0 && changed == 0) return "Nothing flagged";
+            var parts = new List<string>(2);
+            if (broken > 0) parts.Add($"{broken} broken");
+            if (changed > 0) parts.Add($"{changed} changed");
+            return string.Join(", ", parts);
+        }
+    }
+
+    // Every inventory load and removal resets the count text, so the card follows it.
+    partial void OnProgramCountTextChanged(string value) => OnPropertyChanged(nameof(AttentionDisplay));
+
+    /// <summary>
     /// Matches a full inventory against the removal history off the UI
     /// thread, then puts each program's note on its row.
     /// </summary>
@@ -606,8 +613,9 @@ public partial class MainViewModel : ObservableObject
                   : "") + "."
             : "There's no earlier inventory to compare with yet. The next refresh after a change will show it.";
         OnPropertyChanged(nameof(ChangedSummary));
+        OnPropertyChanged(nameof(AttentionDisplay));
 
-        var back = result.Notes.Where(n => n.CameBack).Select(n => n.Program.DisplayName).ToList();
+        var back =result.Notes.Where(n => n.CameBack).Select(n => n.Program.DisplayName).ToList();
         if (back.Count > 0)
             StatusText = $"Back after DeepPurge removed {(back.Count == 1 ? "it" : "them")}: {string.Join(", ", back)}.";
         if (_showOnlyChanged) ApplyFilter(_searchFilter);
@@ -998,7 +1006,9 @@ public partial class MainViewModel : ObservableObject
                 {
                     var kept = await Task.Run(() => RemovalHistoryStore.Default.AddLockedLeftovers(program, failed));
                     if (kept > 0)
-                        lockedNote = $" {kept} locked file(s) will be removed after the restart, if they're still the same files.";
+                        lockedNote = kept == 1
+                            ? " 1 locked file will be removed after the restart, if it's still the same file."
+                            : $" {kept} locked files will be removed after the restart, if they're still the same files.";
                 }
             }
 
@@ -1315,7 +1325,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (!ExpertMode)
         {
-            StatusText = "Enable Expert mode in Settings / Privacy to use Registry Hunter.";
+            StatusText = "Turn on Expert mode in Settings to use Registry hunter.";
             return 0;
         }
 
@@ -1541,6 +1551,7 @@ public partial class MainViewModel : ObservableObject
         _totalJunkBytes = cats.Sum(c => c.ReclaimableSize);
         JunkBadge = FormatSize(_totalJunkBytes);
         TotalJunkDisplay = $"Junk: {FormatSize(_totalJunkBytes)}";
+        JunkCardText = FormatSize(_totalJunkBytes);
         _loadedPanels.Add("Junk");
     }
 

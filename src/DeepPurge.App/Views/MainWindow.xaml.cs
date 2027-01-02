@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -42,35 +43,35 @@ public partial class MainWindow : Window
     private static readonly IReadOnlyDictionary<string, string> PanelDescriptions =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["Forced"] = "Locate remnants for software that no longer has a working uninstaller.",
-            ["WindowsApps"] = "Review installed AppX and MSIX packages before removing selected entries.",
-            ["Junk"] = "Preview temporary files and caches, then clean only the categories you select.",
-            ["Evidence"] = "Review local activity traces and privacy data before removal.",
-            ["EmptyFolders"] = "Find empty directory trees without following junctions or symbolic links.",
-            ["Disk"] = "Inspect storage pressure and large files on the Windows system drive.",
-            ["Autorun"] = "Audit startup entries, signatures, and reversible disable options.",
-            ["BrowserExt"] = "Review browser add-ons by profile, permissions, and risk.",
-            ["ContextMenu"] = "Find shell menu entries whose registered targets are missing.",
-            ["Services"] = "Inspect Windows services and identify orphaned executable targets.",
-            ["Tasks"] = "Review Task Scheduler entries and their executable targets.",
-            ["Restore"] = "Create and inspect Windows restore points before high-impact work.",
-            ["DeletionRecovery"] = "Inspect operation manifests and available rollback evidence.",
-            ["Hunter"] = "Search registry keys, names, and values with explicit scope limits.",
-            ["Orphans"] = "Cross-check services, tasks, firewall rules, and PATH entries.",
-            ["Backups"] = "Open and inspect registry exports created before deletion.",
-            ["Drivers"] = "Review third-party driver packages and older family versions.",
-            ["StartupImpact"] = "Compare startup entries using Windows boot-trace impact data.",
-            ["Shortcuts"] = "Find shortcuts with missing targets and recycle selected entries.",
-            ["Duplicates"] = "Hash candidate files in stages before reviewing duplicate groups.",
-            ["Winapp2"] = "Validate and preview applicable community cleaner definitions.",
-            ["Repair"] = "Run Windows servicing and cache-repair commands with live output.",
-            ["Schedule"] = "Create constrained recurring cleanup jobs and inspect active tasks.",
-            ["InstallMonitor"] = "Capture and review installer changes before considering a later replay.",
-            ["Health"] = "Assess junk, privacy, startup, and disk hygiene with a scored report.",
-            ["Slimming"] = "Review removable Windows components and reclaim space through the guarded deletion pipeline.",
-            ["History"] = "Review local cleanup and maintenance activity recorded on this device.",
-            ["Settings"] = "Control privacy retention, exclusions, cookies, and local data lifecycle.",
-            ["About"] = "Verify the running executable, release checksum, and diagnostic posture.",
+            ["Forced"] = "Clean up after a program whose uninstaller is missing or broken.",
+            ["WindowsApps"] = "Store and packaged apps installed for your account.",
+            ["Junk"] = "Temp files, caches and logs. Scan first, then clean the categories you check.",
+            ["Evidence"] = "Browser history, recent files and other traces of what you've used.",
+            ["EmptyFolders"] = "Folders with nothing in them. Junctions and links are never followed.",
+            ["Disk"] = "What's taking up space on the Windows drive, and its biggest files.",
+            ["Autorun"] = "What starts with Windows. Turning an entry off can be undone.",
+            ["BrowserExt"] = "Extensions in each browser profile, with their permissions and risk.",
+            ["ContextMenu"] = "Right-click menu entries whose program is gone.",
+            ["Services"] = "Windows services, including ones whose program was removed.",
+            ["Tasks"] = "Scheduled tasks and the programs they run.",
+            ["Restore"] = "Windows restore points. Make one before a big cleanup.",
+            ["DeletionRecovery"] = "Every cleanup DeepPurge recorded, and what can still be put back.",
+            ["Hunter"] = "Search the registry for a program's name, publisher or folder.",
+            ["Orphans"] = "Services, tasks, firewall rules and PATH entries left behind by removed programs.",
+            ["Backups"] = "The .reg backups DeepPurge saves before it deletes registry keys.",
+            ["Drivers"] = "Third-party driver packages, including older versions Windows still keeps.",
+            ["StartupImpact"] = "How much each startup entry slows boot, taken from Windows' own boot traces.",
+            ["Shortcuts"] = "Shortcuts that point to files that no longer exist.",
+            ["Duplicates"] = "Identical files in your profile, grouped so you can pick which copies go.",
+            ["Winapp2"] = "Community cleaning rules, checked against this PC before they run.",
+            ["Repair"] = "SFC, DISM and cache rebuilds, with their output shown as they run.",
+            ["Schedule"] = "Cleanups that run on a schedule, limited to the options you pick.",
+            ["InstallMonitor"] = "Record what an installer changes so you can remove exactly that later.",
+            ["Health"] = "A quick score for junk, usage traces, startup and free space.",
+            ["Slimming"] = "Windows components you can remove to free space. Needs Expert mode.",
+            ["History"] = "Cleanups and other maintenance run on this PC.",
+            ["Settings"] = "Exclusions, cookies to keep, and how long DeepPurge keeps its own logs.",
+            ["About"] = "Check that this copy is genuine, and see its version and checksum.",
         };
 
     public MainWindow()
@@ -233,17 +234,26 @@ public partial class MainWindow : Window
     private void ShowToast(string message, bool isError = false, bool isWarning = false)
     {
         toastText.Text = message;
-        if (isError)       { toastIcon.Text = "\uE711"; toastIcon.Foreground = (Brush)FindResource("RedBrush"); }
-        else if (isWarning){ toastIcon.Text = "\uE7BA"; toastIcon.Foreground = (Brush)FindResource("YellowBrush"); }
-        else               { toastIcon.Text = "\uE73E"; toastIcon.Foreground = (Brush)FindResource("GreenBrush"); }
+        // A resource reference, not FindResource, so the icon follows a theme switch while shown.
+        if (isError)       { toastIcon.Text = "\uE711"; toastIcon.SetResourceReference(TextBlock.ForegroundProperty, "RedBrush"); }
+        else if (isWarning){ toastIcon.Text = "\uE7BA"; toastIcon.SetResourceReference(TextBlock.ForegroundProperty, "YellowBrush"); }
+        else               { toastIcon.Text = "\uE73E"; toastIcon.SetResourceReference(TextBlock.ForegroundProperty, "GreenBrush"); }
+
+        // Screen readers announce a live region only when it raises the event, and they read its Name.
+        AutomationProperties.SetName(toastPanel, message);
+        AutomationProperties.SetLiveSetting(toastPanel, isError ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
+        (UIElementAutomationPeer.FromElement(toastPanel) ?? UIElementAutomationPeer.CreatePeerForElement(toastPanel))
+            ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
         toastPanel.IsHitTestVisible = true;
         toastPanel.BeginAnimation(OpacityProperty,
             new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(250))
             { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
 
+        // Problems stay up long enough to read; a routine confirmation gets out of the way.
+        var shownFor = isError ? 7000 : isWarning ? 5500 : 3500;
         _toastTimer?.Stop();
-        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(3500) };
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(shownFor) };
         _toastTimer.Tick += (_, _) =>
         {
             _toastTimer?.Stop();
@@ -381,49 +391,53 @@ public partial class MainWindow : Window
         genericButtons.Children.Clear();
         txtPanelSubtitle.Text = PanelDescriptions.TryGetValue(tag, out var description)
             ? description
-            : "Review this workspace before applying changes.";
+            : "";
 
+        // One loud button per panel: the destructive action is red, and a scan next to
+        // it stays neutral. A panel without a destructive action keeps its scan as the
+        // accent. Labels are sentence case, like the titles.
         switch (tag)
         {
             case "Programs":
                 dgPrograms.Visibility = Visibility.Visible;
                 break;
             case "Forced":
-                panelForced.Visibility = Visibility.Visible; txtPanelTitle.Text = "Forced Uninstall";
+                panelForced.Visibility = Visibility.Visible; txtPanelTitle.Text = "Forced uninstall";
                 break;
             case "WindowsApps":
-                dgWindowsApps.Visibility = Visibility.Visible; txtPanelTitle.Text = "Windows Apps";
-                AppendToolbarButton("Remove Selected", RemoveWindowsApp_Click, "DangerButton");
+                dgWindowsApps.Visibility = Visibility.Visible; txtPanelTitle.Text = "Windows apps";
+                AppendToolbarButton("Remove selected", RemoveWindowsApp_Click, "DangerButton");
                 break;
             case "Junk":
-                dgJunk.Visibility = Visibility.Visible; txtPanelTitle.Text = "Junk Cleaner";
-                AppendToolbarButton("Rescan", ScanJunk_Click, "AccentButton");
-                AppendToolbarButton("Clean Selected", CleanJunk_Click, "DangerButton");
+                dgJunk.Visibility = Visibility.Visible; txtPanelTitle.Text = "Junk cleaner";
+                AppendToolbarButton("Scan", ScanJunk_Click);
+                AppendToolbarButton("Clean selected", CleanJunk_Click, "DangerButton");
                 break;
             case "Evidence":
-                dgEvidence.Visibility = Visibility.Visible; txtPanelTitle.Text = "Evidence Remover";
-                AppendToolbarButton("Rescan", ScanEvidence_Click, "AccentButton");
-                AppendToolbarButton("Clean Selected", CleanEvidence_Click, "DangerButton");
+                dgEvidence.Visibility = Visibility.Visible; txtPanelTitle.Text = "Evidence remover";
+                AppendToolbarButton("Scan", ScanEvidence_Click);
+                AppendToolbarButton("Clean selected", CleanEvidence_Click, "DangerButton");
                 break;
             case "EmptyFolders":
-                dgEmptyFolders.Visibility = Visibility.Visible; txtPanelTitle.Text = "Empty Folders";
-                AppendToolbarButton("Rescan", ScanEmptyFolders_Click, "AccentButton");
-                AppendToolbarButton("Delete Selected", DeleteEmptyFolders_Click, "DangerButton");
+                dgEmptyFolders.Visibility = Visibility.Visible; txtPanelTitle.Text = "Empty folders";
+                AppendToolbarButton("Scan", ScanEmptyFolders_Click);
+                AppendToolbarButton("Delete selected", DeleteEmptyFolders_Click, "DangerButton");
                 break;
             case "Disk":
-                panelDisk.Visibility = Visibility.Visible; txtPanelTitle.Text = "Disk Analyzer";
-                AppendToolbarButton("Scan System Drive", ScanDisk_Click, "AccentButton");
-                AppendToolbarButton("Delete Selected Files", DeleteLargeFiles_Click, "DangerButton");
+                panelDisk.Visibility = Visibility.Visible; txtPanelTitle.Text = "Disk analyzer";
+                AppendToolbarButton("Scan system drive", ScanDisk_Click);
+                AppendToolbarButton("Delete selected files", DeleteLargeFiles_Click, "DangerButton");
                 break;
             case "Autorun":
-                dgAutorun.Visibility = Visibility.Visible; txtPanelTitle.Text = "Autorun Manager";
+                dgAutorun.Visibility = Visibility.Visible; txtPanelTitle.Text = "Autorun manager";
                 AppendToolbarButton(_vm.HideMicrosoftAutoruns ? ShowMicrosoftLabel : HideMicrosoftLabel, ToggleMicrosoftAutoruns_Click);
-                AppendToolbarButton("Delete Entry", DeleteAutorun_Click, "DangerButton");
+                AppendToolbarButton("Enable or disable", Ctx_ToggleAutorun_Click);
+                AppendToolbarButton("Delete entry", DeleteAutorun_Click, "DangerButton");
                 break;
             case "BrowserExt":
-                dgBrowserExt.Visibility = Visibility.Visible; txtPanelTitle.Text = "Browser Extensions";
+                dgBrowserExt.Visibility = Visibility.Visible; txtPanelTitle.Text = "Browser extensions";
                 var removeExtension = AppendToolbarButton(
-                    "Remove Selected",
+                    "Remove selected",
                     RemoveBrowserExt_Click,
                     "DangerButton");
                 removeExtension.SetBinding(
@@ -435,15 +449,15 @@ public partial class MainWindow : Window
                     });
                 break;
             case "ContextMenu":
-                dgContextMenu.Visibility = Visibility.Visible; txtPanelTitle.Text = "Context Menu Cleaner";
-                AppendToolbarButton("Rescan", ScanContextMenu_Click, "AccentButton");
-                AppendToolbarButton("Remove Orphaned", RemoveContextMenu_Click, "DangerButton");
+                dgContextMenu.Visibility = Visibility.Visible; txtPanelTitle.Text = "Context menu cleaner";
+                AppendToolbarButton("Scan", ScanContextMenu_Click);
+                AppendToolbarButton("Remove orphaned", RemoveContextMenu_Click, "DangerButton");
                 break;
             case "Services":
-                dgServices.Visibility = Visibility.Visible; txtPanelTitle.Text = "Services Manager";
-                AppendToolbarButton("Rescan", ScanServices_Click, "AccentButton");
+                dgServices.Visibility = Visibility.Visible; txtPanelTitle.Text = "Services";
+                AppendToolbarButton("Scan", ScanServices_Click);
                 AppendToolbarButton("Disable", DisableService_Click);
-                var deleteService = AppendToolbarButton("Delete Service", DeleteService_Click, "DangerButton");
+                var deleteService = AppendToolbarButton("Delete service", DeleteService_Click, "DangerButton");
                 deleteService.SetBinding(
                     VisibilityProperty,
                     new System.Windows.Data.Binding(nameof(MainViewModel.ExpertMode))
@@ -453,111 +467,110 @@ public partial class MainWindow : Window
                     });
                 break;
             case "Tasks":
-                dgTasks.Visibility = Visibility.Visible; txtPanelTitle.Text = "Scheduled Tasks";
-                AppendToolbarButton("Rescan", ScanTasks_Click, "AccentButton");
-                AppendToolbarButton("Delete Task", DeleteTask_Click, "DangerButton");
+                dgTasks.Visibility = Visibility.Visible; txtPanelTitle.Text = "Scheduled tasks";
+                AppendToolbarButton("Scan", ScanTasks_Click);
+                AppendToolbarButton("Delete task", DeleteTask_Click, "DangerButton");
                 break;
             case "Restore":
-                dgRestore.Visibility = Visibility.Visible; txtPanelTitle.Text = "System Restore Points";
-                AppendToolbarButton("Create New", CreateRestorePoint_Click, "AccentButton");
+                dgRestore.Visibility = Visibility.Visible; txtPanelTitle.Text = "Restore points";
+                AppendToolbarButton("Create restore point", CreateRestorePoint_Click, "AccentButton");
                 break;
             case "DeletionRecovery":
-                panelDeletionRecovery.Visibility = Visibility.Visible; txtPanelTitle.Text = "Deletion Recovery";
-                AppendToolbarButton("Refresh", RefreshDeletionManifests_Click, "AccentButton");
-                AppendToolbarButton("Preview", PreviewDeletionManifest_Click);
-                AppendToolbarButton("Dry-run Restore", DryRunDeletionManifest_Click, "AccentButton");
-                AppendToolbarButton("Restore Selected", RestoreDeletionManifest_Click, "DangerButton");
-                AppendToolbarButton("Restore Operation", RestoreDeletionOperation_Click);
-                AppendToolbarButton("Open Logs", OpenDeletionManifestFolder_Click);
-                AppendToolbarButton("Open Backups", OpenDeletionBackupFolder_Click);
+                panelDeletionRecovery.Visibility = Visibility.Visible; txtPanelTitle.Text = "Deletion recovery";
+                AppendToolbarButton("Refresh", RefreshDeletionManifests_Click);
+                AppendToolbarButton("Preview restore", DryRunDeletionManifest_Click, "AccentButton");
+                AppendToolbarButton("Restore selected", RestoreDeletionManifest_Click, "DangerButton");
+                AppendToolbarButton("Restore operation", RestoreDeletionOperation_Click);
+                AppendToolbarButton("Open logs", OpenDeletionManifestFolder_Click);
+                AppendToolbarButton("Open backups", OpenDeletionBackupFolder_Click);
                 MaybeAutoLoad("DeletionRecovery", () => _vm.LoadDeletionManifestsCommand.Execute(null));
                 break;
             case "Hunter":
-                panelHunter.Visibility = Visibility.Visible; txtPanelTitle.Text = "Registry Hunter";
+                panelHunter.Visibility = Visibility.Visible; txtPanelTitle.Text = "Registry hunter";
                 break;
             case "Orphans":
-                panelOrphans.Visibility = Visibility.Visible; txtPanelTitle.Text = "Orphaned Artifacts";
+                panelOrphans.Visibility = Visibility.Visible; txtPanelTitle.Text = "Orphaned artifacts";
+                AppendToolbarButton("Scan", OrphanScan_Click, "AccentButton");
                 MaybeAutoLoad("Orphans", () => _vm.ScanOrphansCommand.Execute(null));
                 break;
             case "Backups":
-                panelBackups.Visibility = Visibility.Visible; txtPanelTitle.Text = "Registry Backups";
-                AppendToolbarButton("Open Folder", OpenBackupFolder_Click, "AccentButton");
+                panelBackups.Visibility = Visibility.Visible; txtPanelTitle.Text = "Registry backups";
                 break;
 
             case "Health":
-                panelHealth.Visibility = Visibility.Visible; txtPanelTitle.Text = "Health Dashboard";
-                AppendToolbarButton("Run Health Check", (_, _) => _vm.RunHealthCheckCommand.Execute(null), "AccentButton");
+                panelHealth.Visibility = Visibility.Visible; txtPanelTitle.Text = "Health dashboard";
+                AppendToolbarButton("Run health check", (_, _) => _vm.RunHealthCheckCommand.Execute(null), "AccentButton");
                 MaybeAutoLoad("Health", () => _vm.RunHealthCheckCommand.Execute(null));
                 break;
             case "Slimming":
-                panelSlimming.Visibility = Visibility.Visible; txtPanelTitle.Text = "System Slimming";
-                AppendToolbarButton("Scan Components", (_, _) => _vm.ScanSlimmableCommand.Execute(null), "AccentButton");
-                AppendToolbarButton("Remove Selected", (_, _) => _vm.RunSlimCommand.Execute(null), "DangerButton");
+                panelSlimming.Visibility = Visibility.Visible; txtPanelTitle.Text = "System slimming";
+                AppendToolbarButton("Scan components", (_, _) => _vm.ScanSlimmableCommand.Execute(null));
+                AppendToolbarButton("Remove components", (_, _) => _vm.RunSlimCommand.Execute(null), "DangerButton");
                 break;
 
             // ─── v0.9 SYSTEM TOOLS ───
             case "Drivers":
-                dgDrivers.Visibility = Visibility.Visible; txtPanelTitle.Text = "Driver Store";
-                AppendToolbarButton("Rescan",         ScanDrivers_Click,  "AccentButton");
-                AppendToolbarButton("Delete Selected", DeleteDrivers_Click, "DangerButton");
-                AppendToolbarButton("Rollback Last",  RollbackDriver_Click, "AccentButton");
+                dgDrivers.Visibility = Visibility.Visible; txtPanelTitle.Text = "Driver store";
+                AppendToolbarButton("Scan", ScanDrivers_Click);
+                AppendToolbarButton("Roll back last", RollbackDriver_Click);
+                AppendToolbarButton("Delete selected", DeleteDrivers_Click, "DangerButton");
                 MaybeAutoLoad("Drivers", () => _vm.ScanDriversCommand.Execute(null));
                 break;
             case "StartupImpact":
-                dgStartupImpact.Visibility = Visibility.Visible; txtPanelTitle.Text = "Startup Impact";
-                AppendToolbarButton("Rescan", ScanStartupImpact_Click, "AccentButton");
+                dgStartupImpact.Visibility = Visibility.Visible; txtPanelTitle.Text = "Startup impact";
+                AppendToolbarButton("Scan", ScanStartupImpact_Click, "AccentButton");
                 MaybeAutoLoad("StartupImpact", () => _vm.ScanStartupImpactCommand.Execute(null));
                 break;
             case "Shortcuts":
-                dgShortcuts.Visibility = Visibility.Visible; txtPanelTitle.Text = "Broken Shortcuts";
-                AppendToolbarButton("Rescan", ScanShortcuts_Click, "AccentButton");
-                AppendToolbarButton("Recycle All", RecycleBrokenShortcuts_Click, "DangerButton");
+                dgShortcuts.Visibility = Visibility.Visible; txtPanelTitle.Text = "Broken shortcuts";
+                AppendToolbarButton("Scan", ScanShortcuts_Click);
+                AppendToolbarButton("Recycle all", RecycleBrokenShortcuts_Click, "DangerButton");
                 MaybeAutoLoad("Shortcuts", () => _vm.ScanShortcutsCommand.Execute(null));
                 break;
             case "Duplicates":
-                dgDuplicates.Visibility = Visibility.Visible; txtPanelTitle.Text = "Duplicate Files";
-                AppendToolbarButton("Scan User Profile", ScanDuplicates_Click, "AccentButton");
-                AppendToolbarButton("Delete Duplicates", DeleteDuplicates_Click, "DangerButton");
+                dgDuplicates.Visibility = Visibility.Visible; txtPanelTitle.Text = "Duplicate files";
+                AppendToolbarButton("Scan user profile", ScanDuplicates_Click);
+                AppendToolbarButton("Delete duplicates", DeleteDuplicates_Click, "DangerButton");
                 // No auto-scan on Duplicates — a user-profile walk is heavy and
                 // the user should opt in explicitly.
                 break;
             case "Winapp2":
-                panelWinapp2.Visibility = Visibility.Visible; txtPanelTitle.Text = "Community Cleaners (winapp2)";
-                AppendToolbarButton("Load / Refresh", LoadWinapp2_Click, "AccentButton");
-                AppendToolbarButton("Run Applicable", RunWinapp2_Click, "DangerButton");
+                panelWinapp2.Visibility = Visibility.Visible; txtPanelTitle.Text = "Community cleaners (winapp2)";
+                AppendToolbarButton("Refresh rules", LoadWinapp2_Click);
+                AppendToolbarButton("Run applicable rules", RunWinapp2_Click, "DangerButton");
                 MaybeAutoLoad("Winapp2", () => _vm.LoadWinapp2Command.Execute(null));
                 break;
             case "Repair":
                 panelRepair.Visibility = Visibility.Visible; txtPanelTitle.Text = "Repair Windows";
                 break;
             case "Schedule":
-                panelSchedule.Visibility = Visibility.Visible; txtPanelTitle.Text = "Scheduled Cleaning";
-                AppendToolbarButton("Create Job", CreateScheduledJob_Click, "AccentButton");
-                AppendToolbarButton("Remove Job", RemoveScheduledJob_Click, "DangerButton");
-                AppendToolbarButton("Migrate Legacy", MigrateScheduledJobs_Click);
-                AppendToolbarButton("Refresh", RefreshSchedule_Click, "AccentButton");
+                panelSchedule.Visibility = Visibility.Visible; txtPanelTitle.Text = "Scheduled cleaning";
+                AppendToolbarButton("Create job", CreateScheduledJob_Click, "AccentButton");
+                AppendToolbarButton("Refresh", RefreshSchedule_Click);
+                AppendToolbarButton("Migrate legacy jobs", MigrateScheduledJobs_Click);
+                AppendToolbarButton("Remove job", RemoveScheduledJob_Click, "DangerButton");
                 // Refresh every time — schedule list is cheap and can change externally.
                 _vm.RefreshScheduledJobsCommand.Execute(null);
                 break;
             case "InstallMonitor":
-                panelInstallMonitor.Visibility = Visibility.Visible; txtPanelTitle.Text = "Install Monitor";
+                panelInstallMonitor.Visibility = Visibility.Visible; txtPanelTitle.Text = "Install monitor";
                 break;
             case "History":
-                dgHistory.Visibility = Visibility.Visible; txtPanelTitle.Text = "Activity History";
+                dgHistory.Visibility = Visibility.Visible; txtPanelTitle.Text = "Activity history";
                 _vm.LoadHistoryCommand.Execute(null);
                 break;
             case "Settings":
-                panelSettings.Visibility = Visibility.Visible; txtPanelTitle.Text = "Settings / Privacy";
-                AppendToolbarButton("Save Settings", SaveSettings_Click, "AccentButton");
+                panelSettings.Visibility = Visibility.Visible; txtPanelTitle.Text = "Settings";
+                AppendToolbarButton("Save settings", SaveSettings_Click, "AccentButton");
                 AppendToolbarButton("Reload", ReloadSettings_Click);
                 AppendToolbarButton("Import", ImportSettings_Click);
                 AppendToolbarButton("Export", ExportSettings_Click);
-                AppendToolbarButton("Prune Old Data", PrunePrivacyData_Click, "DangerButton");
+                AppendToolbarButton("Prune old data", PrunePrivacyData_Click, "DangerButton");
                 break;
             case "About":
-                panelAbout.Visibility = Visibility.Visible; txtPanelTitle.Text = "About / Updates";
+                panelAbout.Visibility = Visibility.Visible; txtPanelTitle.Text = "About and updates";
                 _vm.RefreshAboutTrustFacts();
-                AppendToolbarButton("Refresh Trust", RefreshAboutTrust_Click, "AccentButton");
+                AppendToolbarButton("Recheck this copy", RefreshAboutTrust_Click);
                 AppendToolbarButton("Copy SHA256", CopyAboutSha256_Click);
                 break;
         }
@@ -672,7 +685,7 @@ public partial class MainWindow : Window
             return;
         }
         var wasted = _vm.DuplicateGroups.Sum(g => g.WastedBytes);
-        _vm.StatusText = $"Deleting selected copies from {_vm.DuplicateGroups.Count} group(s), {DeepPurge.Core.Diagnostics.SizeFormatter.Format(wasted)} reclaimable" +
+        _vm.StatusText = $"Deleting selected copies from {DeepPurge.Core.Diagnostics.Plural.Of(_vm.DuplicateGroups.Count, "group")}, {DeepPurge.Core.Diagnostics.SizeFormatter.Format(wasted)} reclaimable" +
                          (_vm.DryRunEnabled ? " (dry-run)" : "") + "...";
         _vm.DeleteDuplicatesCommand.Execute(null);
     }
@@ -863,7 +876,8 @@ public partial class MainWindow : Window
         if (style != null) btn.Style = (Style)FindResource(style);
         switch (text)
         {
-            case "Delete Entry":
+            case "Delete entry":
+            case "Enable or disable":
                 btn.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("SelectedItem.MutationSupported")
                 {
                     Source = dgAutorun,
@@ -877,26 +891,34 @@ public partial class MainWindow : Window
                     FallbackValue = false,
                 });
                 break;
-            case "Delete Service":
+            case "Delete service":
                 btn.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("SelectedItem.DeletionSupported")
                 {
                     Source = dgServices,
                     FallbackValue = false,
                 });
                 break;
-            case "Delete Task":
+            case "Delete task":
                 btn.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("SelectedItem.MutationSupported")
                 {
                     Source = dgTasks,
                     FallbackValue = false,
                 });
                 break;
-            case "Remove Job":
+            case "Remove job":
                 btn.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("SelectedItem.DeletionSupported")
                 {
                     Source = lstScheduledJobs,
                     FallbackValue = false,
                 });
+                break;
+            case "Remove components":
+                btn.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(MainViewModel.ExpertMode))
+                {
+                    Source = _vm,
+                    FallbackValue = false,
+                });
+                ToolTipService.SetShowOnDisabled(btn, true);
                 break;
         }
         btn.Click += handler;
@@ -908,23 +930,28 @@ public partial class MainWindow : Window
     {
         return text switch
         {
-            "Scan System Drive" => $"Scan the Windows system drive ({GetSystemDriveLabel()}) for folder sizes and large files.",
-            "Dry-run Restore" => "Preview which registry and file entries can be restored before applying changes.",
-            "Restore Selected" => "Restore the selected deletion manifest where rollback data is available.",
-            "Run Applicable" => "Run the currently applicable community cleaner rules with the active safety mode.",
-            "Delete Duplicates" => "Delete duplicate copies after the duplicate scan groups matching file hashes.",
-            "Delete Selected Files" => "Delete the selected large files using the active dry-run and secure-delete settings.",
-            "Recycle All" => "Move all detected broken shortcuts to the Recycle Bin.",
-            "Create Job" => "Create a scheduled DeepPurge cleanup job from the selected preset.",
-            "Remove Job" => "Remove the selected scheduled DeepPurge cleanup job.",
-            "Open Logs" => "Open the folder containing deletion manifest logs.",
-            "Open Backups" => "Open the folder containing registry backup exports.",
-            "Save Settings" => "Save Settings and Privacy changes to settings.json.",
-            "Reload" => "Reload Settings and Privacy values from the saved settings file.",
-            "Import" => "Import Settings and Privacy values from a JSON settings file.",
-            "Export" => "Export Settings and Privacy values to a JSON settings file.",
-            "Refresh Trust" => "Recalculate executable path, signature status, and SHA256 for this running app.",
-            "Copy SHA256" => "Copy the running executable SHA256 for release checksum comparison.",
+            "Scan system drive" => $"Scan the Windows system drive ({GetSystemDriveLabel()}) for folder sizes and large files.",
+            "Preview restore" => "Show which registry and file entries can come back, without restoring anything.",
+            "Restore selected" => "Restore the selected deletion record where rollback data is available.",
+            "Restore operation" => "Restore everything one cleanup run removed, where rollback data is available.",
+            "Run applicable rules" => "Run the community cleaner rules that match this PC, using the current safety mode.",
+            "Delete duplicates" => "Delete the extra copies after the scan groups files with matching hashes.",
+            "Delete selected files" => "Delete the selected large files. Preview and secure delete in the status bar apply.",
+            "Recycle all" => "Move every broken shortcut found to the Recycle Bin.",
+            "Create job" => "Create a scheduled DeepPurge cleanup job from the selected preset.",
+            "Remove job" => "Remove the selected scheduled DeepPurge cleanup job.",
+            "Remove components" => "Remove the checked Windows components. Needs Expert mode, which you can turn on in Settings.",
+            "Migrate legacy jobs" => "Move cleanup jobs made by older DeepPurge versions to the current format.",
+            "Open logs" => "Open the folder that holds deletion records.",
+            "Open backups" => "Open the folder that holds registry backup exports.",
+            "Enable or disable" => "Switch the selected startup entry off, or back on. Nothing is deleted.",
+            "Roll back last" => "Put back the driver package deleted last in this session, from its backup.",
+            "Save settings" => "Save these settings to settings.json.",
+            "Reload" => "Discard unsaved changes and load the saved settings again.",
+            "Import" => "Load settings from a JSON settings file.",
+            "Export" => "Save these settings to a JSON file you choose.",
+            "Recheck this copy" => "Check the running copy's path, signature and SHA256 again.",
+            "Copy SHA256" => "Copy the running copy's SHA256 to compare with the checksum on the release page.",
             _ => text,
         };
     }
@@ -1048,10 +1075,9 @@ public partial class MainWindow : Window
         catch (Exception ex) { ShowToast($"Scan error: {ex.Message}", isError: true); }
     }
 
+    // The filter toggles are bound to the view model, which has already flipped by the time Click runs.
     private void ToggleChangedFilter_Click(object sender, RoutedEventArgs e)
     {
-        _vm.ShowOnlyChanged = !_vm.ShowOnlyChanged;
-        btnChangedFilter.Content = _vm.ShowOnlyChanged ? "Show all" : "Show changed";
         _vm.StatusText = _vm.ShowOnlyChanged ? _vm.ChangedSummary : "Showing every program.";
     }
 
@@ -1079,7 +1105,7 @@ public partial class MainWindow : Window
             var name = done.Finished.Record.Program.DisplayName;
             var message = files.Count == 0
                 ? $"Scanned what {name} left behind. Review the list and delete what you don't need."
-                : $"Deleted {deleted} file(s) {name} had locked." +
+                : $"Deleted {DeepPurge.Core.Diagnostics.Plural.Of(deleted, "file")} {name} had locked." +
                   (replaced.Count > 0 ? $" Left {replaced.Count} alone because a different file sits there now ({System.IO.Path.GetFileName(replaced[0].Path)}{(replaced.Count > 1 ? ", ..." : "")})." : "") +
                   (failed > 0 ? $" {failed} still couldn't be deleted and may show in the list." : "") +
                   " Review what's left below.";
@@ -1096,10 +1122,10 @@ public partial class MainWindow : Window
 
     private void ToggleBrokenFilter_Click(object sender, RoutedEventArgs e)
     {
-        _vm.ShowOnlyBroken = !_vm.ShowOnlyBroken;
-        btnBrokenFilter.Content = _vm.ShowOnlyBroken ? "Show all" : "Show broken";
         _vm.StatusText = _vm.ShowOnlyBroken
-            ? $"{_vm.FilteredPrograms.Count} program(s) with a missing uninstaller. Select one and click Forced uninstall."
+            ? (_vm.FilteredPrograms.Count == 1
+                ? "1 program has a missing uninstaller. Select it and click Forced uninstall."
+                : $"{_vm.FilteredPrograms.Count} programs have a missing uninstaller. Select one and click Forced uninstall.")
             : "Showing every program.";
     }
 
@@ -1125,9 +1151,9 @@ public partial class MainWindow : Window
         txtForcedPath.Text = folder;
         navForced.IsChecked = true;
         if (reason.Length > 0)
-            WarnStatus($"Forced Uninstall will search by name only: {reason}.");
+            WarnStatus($"Forced uninstall will search by name only: {reason}.");
         else
-            _vm.StatusText = $"Forced Uninstall is set up for {program.DisplayName}. Click Run Forced Scan to find what it left.";
+            _vm.StatusText = $"Forced uninstall is set up for {program.DisplayName}. Choose Scan for leftovers to find what it left.";
     }
 
     private string _folderUninstallerOffered = "";
@@ -1723,7 +1749,7 @@ public partial class MainWindow : Window
     {
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Export Installed Programs",
+            Title = "Export installed programs",
             Filter = "HTML Report (*.html)|*.html|CSV (*.csv)|*.csv|JSON (*.json)|*.json|CycloneDX 1.6 inventory (*.cdx.json)|*.cdx.json",
             FileName = $"DeepPurge_Export_{DateTime.Now:yyyyMMdd}",
         };
@@ -1836,11 +1862,11 @@ public partial class MainWindow : Window
 
             var failed = steps.Count(step => step.Outcome == TeardownOutcome.Failed);
             if (failed > 0)
-                ShowToast($"{failed} item(s) couldn't be removed. Details are in the card and the log.", isError: true);
+                ShowToast($"{DeepPurge.Core.Diagnostics.Plural.Of(failed, "item")} couldn't be removed. Details are in the card and the log.", isError: true);
             else if (dryRun)
-                ShowToast(steps.Count == 0 ? "Nothing to remove" : $"Preview: {steps.Count(s => s.Outcome == TeardownOutcome.WouldRemove)} item(s) would be removed");
+                ShowToast(steps.Count == 0 ? "Nothing to remove" : $"Preview: {DeepPurge.Core.Diagnostics.Plural.Of(steps.Count(s => s.Outcome == TeardownOutcome.WouldRemove), "item")} would be removed");
             else
-                ShowToast(steps.Count == 0 ? "Nothing to remove" : $"Removed {steps.Count(s => s.Outcome == TeardownOutcome.Removed)} item(s)");
+                ShowToast(steps.Count == 0 ? "Nothing to remove" : $"Removed {DeepPurge.Core.Diagnostics.Plural.Of(steps.Count(s => s.Outcome == TeardownOutcome.Removed), "item")}");
         }
         catch (Exception ex)
         {
@@ -1943,7 +1969,7 @@ public partial class MainWindow : Window
 
         var (found, blocked, removed, skipped, freed, previewed) = await _vm.ForcedUninstallByManifestAsync(name);
         _vm.StatusText = previewed && !_vm.DryRunEnabled
-            ? $"{name}: replay preview ready. Click Replay Uninstall again to remove {removed} file(s)."
+            ? $"{name}: replay preview ready. Choose Replay uninstall again to remove {DeepPurge.Core.Diagnostics.Plural.Of(removed, "file")}."
             : _vm.SnapshotStatus;
         if (!found || blocked)
         {
@@ -1989,7 +2015,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        _vm.StatusText = $"Bulk uninstalling {selected.Count} program(s) silently (restore point created at start)." +
+        _vm.StatusText = $"Bulk uninstalling {DeepPurge.Core.Diagnostics.Plural.Of(selected.Count, "program")} silently (restore point created at start)." +
             Core.Uninstall.BulkUninstallSelection.HiddenNote(hiddenTicked);
 
         try
@@ -2030,9 +2056,6 @@ public partial class MainWindow : Window
 
     private void RefreshDeletionManifests_Click(object sender, RoutedEventArgs e)
         => _vm.LoadDeletionManifestsCommand.Execute(null);
-
-    private void PreviewDeletionManifest_Click(object sender, RoutedEventArgs e)
-        => _vm.PreviewSelectedDeletionManifestCommand.Execute(null);
 
     private void DryRunDeletionManifest_Click(object sender, RoutedEventArgs e)
         => _vm.DryRunRestoreDeletionManifestCommand.Execute(null);

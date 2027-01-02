@@ -36,8 +36,8 @@ public class WpfPolishContractTests
         Assert.Contains("SettingsExcludedPathsText", xaml);
         Assert.Contains("SettingsRetentionLogsText", xaml);
         Assert.Contains("SettingsScrubSensitivePaths", xaml);
-        Assert.Contains("AppendToolbarButton(\"Save Settings\"", codeBehind);
-        Assert.Contains("AppendToolbarButton(\"Prune Old Data\"", codeBehind);
+        Assert.Contains("AppendToolbarButton(\"Save settings\"", codeBehind);
+        Assert.Contains("AppendToolbarButton(\"Prune old data\"", codeBehind);
         Assert.Contains("SaveSettingsEditor", viewModel);
         Assert.Contains("PrunePrivacyData", viewModel);
         Assert.Contains("ImportSettingsFrom", viewModel);
@@ -55,8 +55,8 @@ public class WpfPolishContractTests
         Assert.Contains("x:Name=\"txtScheduleName\"", xaml);
         Assert.Contains("x:Name=\"cmbSchedulePreset\"", xaml);
         Assert.Contains("Create constrained job", xaml);
-        Assert.Contains("AppendToolbarButton(\"Create Job\"", codeBehind);
-        Assert.Contains("AppendToolbarButton(\"Remove Job\"", codeBehind);
+        Assert.Contains("AppendToolbarButton(\"Create job\"", codeBehind);
+        Assert.Contains("AppendToolbarButton(\"Remove job\"", codeBehind);
         Assert.Contains("TryParseScheduleTime", codeBehind);
         Assert.Contains("DeleteScheduledJob", viewModelExtensions);
         Assert.DoesNotContain("Use the CLI", xaml);
@@ -79,7 +79,7 @@ public class WpfPolishContractTests
         var codeBehind = File.ReadAllText(Path.Combine(root, "src", "DeepPurge.App", "Views", "MainWindow.xaml.cs"));
         var xaml = File.ReadAllText(Path.Combine(root, "src", "DeepPurge.App", "Views", "MainWindow.xaml"));
 
-        Assert.Contains("AppendToolbarButton(\"Scan System Drive\"", codeBehind);
+        Assert.Contains("AppendToolbarButton(\"Scan system drive\"", codeBehind);
         Assert.DoesNotContain("AppendToolbarButton(\"Scan C:\\\\\"", codeBehind);
         Assert.Contains("AutomationProperties.SetName(btn, text);", codeBehind);
         Assert.Contains("AutomationProperties.SetHelpText(btn, BuildToolbarHelpText(text));", codeBehind);
@@ -98,7 +98,7 @@ public class WpfPolishContractTests
         Assert.Contains("LocalSignatureDisplay", xaml);
         Assert.Contains("LocalSha256Display", xaml);
         Assert.Contains("ReleaseVerificationText", xaml);
-        Assert.Contains("AppendToolbarButton(\"Refresh Trust\"", codeBehind);
+        Assert.Contains("AppendToolbarButton(\"Recheck this copy\"", codeBehind);
         Assert.Contains("AppendToolbarButton(\"Copy SHA256\"", codeBehind);
         Assert.Contains("_vm.RefreshAboutTrustFacts();", codeBehind);
         Assert.Contains("SHA256.HashData", viewModelExtensions);
@@ -245,28 +245,28 @@ public class WpfPolishContractTests
 
         var allowedHardcodedNavigationLabels = new HashSet<string>(StringComparer.Ordinal)
         {
-            "Forced Uninstall",
-            "Windows Apps",
-            "Empty Folders",
-            "Disk Analyzer",
-            "Browser Extensions",
-            "Context Menu",
+            "Forced uninstall",
+            "Windows apps",
+            "Empty folders",
+            "Disk analyzer",
+            "Browser extensions",
+            "Context menu",
             "Services",
-            "Scheduled Tasks",
-            "Registry Hunter",
-            "Orphaned Artifacts",
-            "Restore Points",
-            "Deletion Recovery",
-            "Registry Backups",
-            "Startup Impact",
-            "Broken Shortcuts",
-            "Duplicate Files",
-            "Community Cleaners",
-            "Scheduled Cleaning",
-            "Install Monitor",
-            "Health Dashboard",
-            "System Slimming",
-            "Settings / Privacy",
+            "Scheduled tasks",
+            "Registry hunter",
+            "Orphaned artifacts",
+            "Restore points",
+            "Deletion recovery",
+            "Registry backups",
+            "Startup impact",
+            "Broken shortcuts",
+            "Duplicate files",
+            "Community cleaners",
+            "Scheduled cleaning",
+            "Install monitor",
+            "Health dashboard",
+            "System slimming",
+            "Settings",
         };
 
         var unexpectedHardcoded = xaml.Descendants()
@@ -311,7 +311,7 @@ public class WpfPolishContractTests
         Assert.Contains("x:Key=\"MetricCard\"", xaml);
         Assert.Contains("x:Name=\"txtPanelSubtitle\"", xaml);
         Assert.Contains("POTENTIAL CLEANUP", xaml);
-        Assert.Contains("Uninstall selected", xaml);
+        Assert.Contains("Uninstall checked", xaml);
         Assert.Contains("Path=\"FilteredPrograms.Count\"", xaml);
         Assert.Contains("Visibility=\"{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVis}}\"", xaml);
         Assert.Contains("int count => count > 0", File.ReadAllText(

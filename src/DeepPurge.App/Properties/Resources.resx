@@ -32,14 +32,14 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=8.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=8.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="AppTitle" xml:space="preserve"><value>DeepPurge</value></data>
-  <data name="Nav_InstalledPrograms" xml:space="preserve"><value>Installed Programs</value></data>
-  <data name="Nav_JunkCleaner" xml:space="preserve"><value>Junk Cleaner</value></data>
-  <data name="Nav_EvidenceRemover" xml:space="preserve"><value>Evidence Remover</value></data>
-  <data name="Nav_AutorunManager" xml:space="preserve"><value>Autorun Manager</value></data>
-  <data name="Nav_DriverStore" xml:space="preserve"><value>Driver Store</value></data>
+  <data name="Nav_InstalledPrograms" xml:space="preserve"><value>Installed programs</value></data>
+  <data name="Nav_JunkCleaner" xml:space="preserve"><value>Junk cleaner</value></data>
+  <data name="Nav_EvidenceRemover" xml:space="preserve"><value>Evidence remover</value></data>
+  <data name="Nav_AutorunManager" xml:space="preserve"><value>Autorun manager</value></data>
+  <data name="Nav_DriverStore" xml:space="preserve"><value>Driver store</value></data>
   <data name="Nav_RepairWindows" xml:space="preserve"><value>Repair Windows</value></data>
   <data name="Nav_History" xml:space="preserve"><value>History</value></data>
-  <data name="Nav_About" xml:space="preserve"><value>About / Updates</value></data>
+  <data name="Nav_About" xml:space="preserve"><value>About</value></data>
   <data name="Status_Ready" xml:space="preserve"><value>Ready</value></data>
   <data name="Btn_Uninstall" xml:space="preserve"><value>Uninstall</value></data>
   <data name="Btn_Refresh" xml:space="preserve"><value>Refresh</value></data>
