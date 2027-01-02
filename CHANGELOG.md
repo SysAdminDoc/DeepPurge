@@ -13,6 +13,21 @@ All notable changes to DeepPurge will be documented in this file.
 - When a program's uninstaller asks for a restart, the next time DeepPurge opens after one it shows Finish removing with the program's name. That deletes the leftovers that were locked before, but only files that are still the exact ones it saw (same file ID, size and write time), and then scans again for what's left. A file that was replaced in the meantime is left alone and named. Nothing is added to startup, and Dismiss drops the offer.
 - Programs has a Change column and a Show changed button. A program DeepPurge removed that turns up again reads "Came back after removal on" and the date, and the filter lists what's new or updated since the earlier inventory, with the removed ones named in the status bar.
 
+### Changed
+
+- Buttons, menus, tabs and panel titles use sentence case, and each panel has one highlighted button for its main action. Scans sit in a neutral style beside the red button, so red always means something gets removed.
+- In Programs, Show changed and Show broken are toggle buttons that show a tick while they're on, and the bulk button reads Uninstall checked. The third card is now Needs a look, counting programs with a missing uninstaller and programs that changed since the last inventory. The cleanup card says Not scanned yet until the junk scan finishes.
+- Forced uninstall, Install monitor, Orphaned artifacts, Deletion recovery, Registry backups, Health and System slimming no longer repeat the panel title or the toolbar's buttons inside the panel. Orphaned artifacts gets its Scan button in the toolbar like every other panel.
+- Settings and About are laid out as cards, with a short label over each setting and help text under it. On About, the button that removes DeepPurge is the red one and the others are plain.
+- The Autorun list has a Status column that reads Enabled or Disabled where a checkbox used to be, and Enable or disable is in the toolbar next to Delete entry. History's Run column says Preview or Applied.
+- Status lines, toasts and the repair log count things properly ("1 file", "3 files") instead of writing "file(s)".
+- Health shows junk and trace sizes in KB, MB or GB instead of a raw megabyte count, with plainer labels. The Target column, which only showed internal names, is gone.
+- Checkboxes inside lists match the rest of the app in every theme. A selected row gets an accent outline over a lighter tint, so the selection is easy to find in the light and High Contrast themes too.
+- Text boxes, drop-downs and the date picker have an edge you can see against the page in every theme, and it brightens on hover.
+- Community cleaners, Scheduled cleaning, Forced uninstall and Deletion recovery have icons that fit what they do (Deletion recovery used an X). The loading screen shows the DeepPurge logo.
+- The status bar chips explain themselves in tooltips, and the status icon turns into a sync mark while a job runs.
+- Remove components in System slimming stays off until Expert mode is on, and its tooltip says where to turn that on.
+
 ### Fixed
 
 - `deeppurgecli --help` describes `schedule migrate` correctly. It said every older job becomes a dry run, but jobs that already ran a protected copy keep their schedule and options.
@@ -40,6 +55,12 @@ All notable changes to DeepPurge will be documented in this file.
 - Deleting leftovers permanently (Recycle Bin off) no longer fails on read-only files and folders. Secure delete already handled them.
 - A damaged or unreadable service start history, cleaner approval list or winapp2 trust list is moved aside as `*.unreadable.json` instead of being overwritten by the next change. Before, one bad read wiped every saved record, and for the service history that meant enabling a service could no longer put back its earlier start type.
 - An uninstall that ends with a restart request (3010 or 1641) now says so and asks for a Restart rather than a Shut down, since Fast Startup can leave the uninstall unfinished. Before, the toast just said it was uninstalled.
+- Eleven panels showed an empty grid with no explanation when a scan found nothing: Windows apps, Junk cleaner, Evidence remover, Empty folders, Disk analyzer, Autorun manager, Browser extensions, Context menu, Services, Scheduled tasks and Restore points. Registry hunter opened blank. Each one now says what goes there and how to fill it, and the message stays hidden while a scan is running.
+- The empty message in System slimming and Health covered the column headers. It sits inside the list now.
+- Toasts are read out by Narrator, and an error interrupts whatever it's saying. Long messages wrap instead of running off the edge, an open toast follows a theme change, and an error stays up for 7 seconds instead of 3.5.
+- Pressing an accent or red button no longer fades its label.
+- Several themes had secondary text, status colors or filled buttons below the 4.5:1 contrast WCAG asks for normal text, Arctic most of all. All ten themes now meet it, and control edges meet 3:1.
+- List columns can be resized by dragging the edge of their header, and the sort arrow shows on the sorted column. Horizontal scroll bars no longer run backward.
 
 ### Tests
 
