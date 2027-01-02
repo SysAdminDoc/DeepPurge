@@ -108,7 +108,9 @@ public partial class MainViewModel
             {
                 BrokenShortcuts.Clear();
                 foreach (var s in broken) BrokenShortcuts.Add(s);
-                StatusText = $"{broken.Count} broken / {all.Count} total shortcuts";
+                var pins = broken.Count(s => s.IsTaskbarPin);
+                StatusText = $"{broken.Count} broken / {all.Count} total shortcuts" +
+                    (pins > 0 ? $" ({pins} dead taskbar pin(s), listed only)" : "");
             });
         }
         catch (Exception ex) { Log.Error("ScanShortcutsAsync", ex); StatusText = $"Shortcut scan failed: {ex.Message}"; }
@@ -129,7 +131,8 @@ public partial class MainViewModel
                     StatusText = $"Preview: would move {n} broken shortcut(s) to {RecycleBinRestorer.BinDescription}. Nothing was changed.";
                     return;
                 }
-                BrokenShortcuts.Clear();
+                // Dead taskbar pins stay listed: they're never recycled.
+                foreach (var s in BrokenShortcuts.Where(s => !s.IsTaskbarPin).ToList()) BrokenShortcuts.Remove(s);
                 StatusText = $"Moved {n} broken shortcut(s) to {RecycleBinRestorer.BinDescription}.";
             });
         }
@@ -1376,7 +1379,7 @@ public partial class MainViewModel
     private void CopyHistoryToClipboard()
     {
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine("Timestamp\tOperation\tSummary\tBytes Freed\tItems\tDry Run");
+        sb.AppendLine("Timestamp (UTC)\tOperation\tSummary\tBytes Freed\tItems\tDry Run");
         foreach (var e in HistoryEntries)
             sb.AppendLine($"{e.TimestampUtc:yyyy-MM-dd HH:mm}\t{e.Operation}\t{e.Summary}\t{FormatBytes(e.BytesFreed)}\t{e.ItemCount}\t{e.DryRun}");
         SetClipboard(sb.ToString());

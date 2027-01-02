@@ -24,6 +24,33 @@ public class BytesToSizeConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>
+/// A UTC timestamp shown in local time with its offset ("2027-01-01 17:05 -05:00").
+/// A value whose Kind is Unspecified is read as UTC, since the stores write UTC.
+/// </summary>
+public class UtcToLocalTimeConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        DateTimeOffset local;
+        switch (value)
+        {
+            case DateTimeOffset offset:
+                local = offset.ToLocalTime();
+                break;
+            case DateTime time:
+                var utc = time.Kind == DateTimeKind.Local ? time.ToUniversalTime() : DateTime.SpecifyKind(time, DateTimeKind.Utc);
+                local = new DateTimeOffset(utc).ToLocalTime();
+                break;
+            default:
+                return "";
+        }
+        var offsetText = local.Offset < TimeSpan.Zero ? $"-{local.Offset:hh\\:mm}" : $"+{local.Offset:hh\\:mm}";
+        return $"{local:yyyy-MM-dd HH:mm} {offsetText}";
+    }
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>"OLD" for true, empty for false — badge column on Drivers.</summary>
 public class BoolToOldBadgeConverter : IValueConverter
 {

@@ -19,6 +19,15 @@
         <conv:CountConverter x:Key="CountConverter"/>
         <conv:CollectionEmptyToVisibilityConverter x:Key="EmptyCollectionVisConverter"/>
         <conv:PanelEmptyStateVisibilityConverter x:Key="PanelEmptyStateVisConverter"/>
+        <conv:UtcToLocalTimeConverter x:Key="UtcToLocalTimeConverter"/>
+
+        <!-- A cell too narrow for its text ends in an ellipsis; the full text is
+             its tooltip and what Narrator reads. -->
+        <Style x:Key="ClippedCellText" TargetType="TextBlock" BasedOn="{x:Static DataGridTextColumn.DefaultElementStyle}">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="AutomationProperties.HelpText" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
 
         <!-- ══ NAV BUTTON ══ -->
         <Style x:Key="NavRadioButton" TargetType="RadioButton">
@@ -839,6 +848,24 @@
                                     Style="{DynamicResource GhostButton}" Margin="0,0,6,8"/>
                             <Button x:Name="btnRefresh" Content="Refresh" Click="Refresh_Click"
                                     Style="{DynamicResource GhostButton}" Margin="0,0,6,8"/>
+                            <Button x:Name="btnFinishRemoval" Content="{Binding FinishRemovalText}" Click="FinishRemoval_Click"
+                                    Style="{DynamicResource AccentButton}" Margin="0,0,6,8"
+                                    ToolTip="The uninstaller asked for a restart. Deletes the files that were locked, if they're still the same files, and scans for what's left."
+                                    Visibility="{Binding HasRemovalToFinish, Converter={StaticResource BoolToVis}}"/>
+                            <Button x:Name="btnDismissRemoval" Content="Dismiss" Click="DismissRemoval_Click"
+                                    Style="{DynamicResource GhostButton}" Margin="0,0,6,8"
+                                    ToolTip="Stop offering to finish this removal. Nothing is deleted."
+                                    Visibility="{Binding HasRemovalToFinish, Converter={StaticResource BoolToVis}}"/>
+                            <Button x:Name="btnChangedFilter" Content="Show changed" Click="ToggleChangedFilter_Click"
+                                    Style="{DynamicResource GhostButton}" Margin="0,0,6,8"
+                                    ToolTip="List programs that are new, updated, or back after DeepPurge removed them, since the earlier inventory."/>
+                            <Button x:Name="btnBrokenFilter" Content="Show broken" Click="ToggleBrokenFilter_Click"
+                                    Style="{DynamicResource GhostButton}" Margin="0,0,6,8"
+                                    ToolTip="List only programs whose uninstaller is missing. Forced Uninstall can clean those up."/>
+                            <Button x:Name="btnOpenInForced" Content="Forced uninstall" Click="OpenInForced_Click"
+                                    Style="{DynamicResource GhostButton}" Margin="0,0,6,8"
+                                    ToolTip="Open the selected program in Forced Uninstall."
+                                    Visibility="{Binding ShowOnlyBroken, Converter={StaticResource BoolToVis}}"/>
                             <Button x:Name="btnScanLeftovers" Content="Scan leftovers" Click="ScanLeftovers_Click"
                                     Margin="0,0,6,8"/>
                             <Button x:Name="btnUninstall" Content="Uninstall" Click="Uninstall_Click"
@@ -847,6 +874,10 @@
                             <Button x:Name="btnBulkUninstall" Content="Uninstall selected" Click="BulkUninstall_Click"
                                     Style="{DynamicResource DangerButton}" Margin="0,0,6,8"
                                     ToolTip="Uninstall every program with a checkbox. Silent flags applied automatically."/>
+                            <Button x:Name="btnSaveLeftoverReport" Content="Save report" Click="SaveLeftoverReport_Click"
+                                    Style="{DynamicResource GhostButton}" Margin="0,0,6,8"
+                                    ToolTip="Save each leftover with what happened to it, failures included, as CSV or JSON."
+                                    Visibility="{Binding IsEnabled, ElementName=btnDeleteLeftovers, Converter={StaticResource BoolToVis}}"/>
                             <Button x:Name="btnDeleteLeftovers" Content="Delete selected" Click="DeleteLeftovers_Click"
                                     Style="{DynamicResource DangerButton}" IsEnabled="False" Margin="0,0,0,8"
                                     Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVis}}"/>
@@ -968,6 +999,7 @@
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                 <Setter Property="ToolTip" Value="{Binding RemovalFactsDisplay}"/>
+                                <Setter Property="AutomationProperties.HelpText" Value="{Binding RemovalStatus}"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsRecentlyInstalled}" Value="True">
                                         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
@@ -982,6 +1014,7 @@
                                           IsEnabled="{Binding PlacementTarget.SelectedItem.CanUninstall, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                 <MenuItem Header="Uninstall Selected (bulk)" Tag="&#xE74D;" Click="BulkUninstall_Click"/>
                                 <MenuItem Header="Scan Leftovers" Tag="&#xE721;" Click="ScanLeftovers_Click"/>
+                                <MenuItem Header="Open in Forced Uninstall" Tag="&#xE7BA;" Click="OpenInForced_Click"/>
                                 <MenuItem Header="Upgrade via winget" Tag="&#xE777;" Click="Ctx_WingetUpgrade_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
                                 <MenuItem Header="Open Install Folder" Tag="&#xE838;" Click="Ctx_OpenFolder_Click"/>
@@ -1002,6 +1035,8 @@
                                                     CellTemplate="{StaticResource IconNameCell}" SortMemberPath="DisplayName"/>
                             <DataGridTextColumn Binding="{Binding Publisher}" Header="PUBLISHER" Width="145"/>
                             <DataGridTextColumn Binding="{Binding DisplayVersion}" Header="VERSION" Width="96"/>
+                            <DataGridTextColumn Binding="{Binding ChangeNote}" Header="CHANGE" Width="150"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                             <DataGridTextColumn Binding="{Binding EstimatedSizeDisplay}" Header="SIZE" Width="90"/>
                             <DataGridTemplateColumn Header="SOURCE" Width="100" SortMemberPath="SourceDisplay">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -1015,7 +1050,8 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Binding="{Binding CapabilityDisplay}" Header="CAPABILITY" Width="150"/>
-                            <DataGridTextColumn Binding="{Binding RemovalStatus}" Header="ACTION" Width="230"/>
+                            <DataGridTextColumn Binding="{Binding RemovalStatus}" Header="ACTION" Width="230"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                             <DataGridTextColumn Binding="{Binding UninstallerRisk}" Header="RISK" Width="80"/>
                             <DataGridTemplateColumn Header="TRUST" Width="160" SortMemberPath="SignatureDisplay">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -1081,8 +1117,13 @@
                                     <Button DockPanel.Dock="Right" Content="Browse" Click="BrowseFolder_Click" Margin="10,0,0,0" Padding="20,9"/>
                                     <TextBox x:Name="txtForcedPath" AutomationProperties.Name="Install folder (optional)"/>
                                 </DockPanel>
-                                <Button Content="Run Forced Scan" Style="{DynamicResource AccentButton}"
-                                        Click="ForcedScan_Click" HorizontalAlignment="Left" Padding="32,11" FontSize="13"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Run Forced Scan" Style="{DynamicResource AccentButton}"
+                                            Click="ForcedScan_Click" HorizontalAlignment="Left" Padding="32,11" FontSize="13"/>
+                                    <Button Content="Find its uninstaller" Style="{DynamicResource GhostButton}"
+                                            Click="FindFolderUninstaller_Click" Margin="10,0,0,0" Padding="20,11" FontSize="13"
+                                            ToolTip="Look in the install folder for an Inno Setup or NSIS uninstaller Windows has no entry for, and run it before any folder delete."/>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </Border>
@@ -1228,6 +1269,7 @@
                                           Foreground="{DynamicResource RedBrush}"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
                                 <MenuItem Header="Open File Location" Tag="&#xE838;" Click="Ctx_OpenAutorunPath_Click"/>
+                                <MenuItem Header="Go to Owner in Programs" Tag="&#xE8A7;" Click="Ctx_GoToAutorunOwner_Click"/>
                                 <MenuItem Header="Copy Command" Tag="&#xE8C8;" Click="Ctx_CopyCommand_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
                                 <MenuItem Header="Copy All to Clipboard" Tag="&#xE8C8;" Command="{Binding CopyAutorunsToClipboardCommand}"/>
@@ -1239,6 +1281,8 @@
                             <DataGridTextColumn Binding="{Binding Location}" Header="LOCATION" Width="150"/>
                             <DataGridTextColumn Binding="{Binding Command}" Header="COMMAND" Width="*"/>
                             <DataGridTextColumn Binding="{Binding Publisher}" Header="PUBLISHER" Width="130"/>
+                            <DataGridTextColumn Binding="{Binding OwnerDisplay}" Header="OWNED BY" Width="150"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                             <DataGridTextColumn Binding="{Binding SignatureDisplay}" Header="SIGNATURE" Width="130"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -1302,6 +1346,7 @@
                                           Foreground="{DynamicResource RedBrush}"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
                                 <MenuItem Header="Open in services.msc" Tag="&#xE912;" Click="Ctx_OpenServicesMsc_Click"/>
+                                <MenuItem Header="Go to Owner in Programs" Tag="&#xE8A7;" Click="Ctx_GoToServiceOwner_Click"/>
                                 <MenuItem Header="Copy Service Name" Tag="&#xE8C8;" Click="Ctx_CopyName_Click"/>
                                 <MenuItem Header="Rescan" Tag="&#xE72C;" Click="ScanServices_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
@@ -1316,9 +1361,13 @@
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding DisplayName}" Header="SERVICE" Width="*" MinWidth="200"/>
                             <DataGridTextColumn Binding="{Binding Name}" Header="NAME" Width="170"/>
+                            <DataGridTextColumn Binding="{Binding KindDisplay}" Header="PER-USER" Width="150"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                             <DataGridTextColumn Binding="{Binding StartType}" Header="STARTUP" Width="90"/>
                             <DataGridTextColumn Binding="{Binding StatusDisplay}" Header="STATUS" Width="90"/>
                             <DataGridTextColumn Binding="{Binding SignatureDisplay}" Header="SIGNATURE" Width="130"/>
+                            <DataGridTextColumn Binding="{Binding OwnerDisplay}" Header="OWNED BY" Width="150"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                             <DataGridTextColumn Binding="{Binding ImagePath}" Header="PATH" Width="210"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -1554,11 +1603,14 @@
                                   IsReadOnly="True" HeadersVisibility="Column"
                                   AutomationProperties.Name="Deletion manifest entries">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Binding="{Binding TimestampUtc, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Header="TIME (UTC)" Width="140"/>
+                                <DataGridTextColumn Binding="{Binding TimestampUtc, Converter={StaticResource UtcToLocalTimeConverter}}" Header="TIME" Width="165"/>
                                 <DataGridTextColumn Binding="{Binding Type}" Header="TYPE" Width="90"/>
-                                <DataGridTextColumn Binding="{Binding Operation}" Header="OPERATION" Width="150"/>
-                                <DataGridTextColumn Binding="{Binding Outcome}" Header="OUTCOME" Width="100"/>
-                                <DataGridTextColumn Binding="{Binding RestoreState}" Header="RESTORE" Width="190"/>
+                                <DataGridTextColumn Binding="{Binding Operation}" Header="OPERATION" Width="150"
+                                                    ElementStyle="{StaticResource ClippedCellText}"/>
+                                <DataGridTextColumn Binding="{Binding Outcome}" Header="OUTCOME" Width="120"
+                                                    ElementStyle="{StaticResource ClippedCellText}"/>
+                                <DataGridTextColumn Binding="{Binding RestoreState}" Header="RESTORE" Width="190"
+                                                    ElementStyle="{StaticResource ClippedCellText}"/>
                                 <DataGridTextColumn Binding="{Binding SizeBytes, Converter={StaticResource BytesToSizeConverter}}" Header="SIZE" Width="90"/>
                                 <DataGridTextColumn Binding="{Binding Path}" Header="PATH" Width="*"/>
                             </DataGrid.Columns>
@@ -1687,6 +1739,8 @@
                             <DataGridTextColumn Binding="{Binding Path}" Header="SHORTCUT" Width="2*"/>
                             <DataGridTextColumn Binding="{Binding TargetPath}" Header="MISSING TARGET" Width="2*"/>
                             <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"/>
+                            <DataGridTextColumn Binding="{Binding Note}" Header="NOTE" Width="*"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <Border Style="{StaticResource EmptyStateCard}" Panel.ZIndex="5"
@@ -2228,7 +2282,7 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Binding="{Binding TimestampUtc, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Header="DATE (UTC)" Width="140"/>
+                            <DataGridTextColumn Binding="{Binding TimestampUtc, Converter={StaticResource UtcToLocalTimeConverter}}" Header="DATE" Width="165"/>
                             <DataGridTextColumn Binding="{Binding Operation}" Header="OPERATION" Width="120"/>
                             <DataGridTextColumn Binding="{Binding Summary}" Header="SUMMARY" Width="*"/>
                             <DataGridTextColumn Binding="{Binding ItemCount}" Header="ITEMS" Width="70"/>

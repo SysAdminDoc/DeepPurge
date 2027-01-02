@@ -9,6 +9,7 @@ using DeepPurge.Core.Export;
 using DeepPurge.Core.Execution;
 using DeepPurge.Core.FileSystem;
 using DeepPurge.Core.Diagnostics;
+using DeepPurge.Core.History;
 using DeepPurge.App.Icons;
 using DeepPurge.Core.Models;
 using DeepPurge.Core.Packages;
@@ -359,16 +360,19 @@ public partial class MainViewModel : ObservableObject
             _dispatcher.Invoke(() =>
             {
                 Programs.Clear(); FilteredPrograms.Clear();
-                foreach (var p in programs) { Programs.Add(p); FilteredPrograms.Add(p); }
+                foreach (var p in programs) { Programs.Add(p); if (PassesProgramFilters(p)) FilteredPrograms.Add(p); }
                 ProgramCountText = $"{programs.Count} programs";
                 ProgramsBadge = programs.Count.ToString();
                 ProgramsScanProgress = 100;
                 _loadedPanels.Add("Programs");
+                RefreshOwners();
             });
             Tick($"Loaded {programs.Count} programs — scanning the rest...");
 
             StartIconBackfill(programs);
             StartPackageEnrichment(programs);
+            ApplyRemovalHistory(programs, programScan.Status == ScanCompletionStatus.Clean);
+            _ = _dispatcher.BeginInvoke(async () => await CheckRemovalsToFinishAsync());
 
             // Each parallel task calls Tick() on completion so the progress
             // bar advances as individual scanners finish, not just at the end.
@@ -524,20 +528,26 @@ public partial class MainViewModel : ObservableObject
     {
         _searchFilter = filter ?? "";
         FilteredPrograms.Clear();
-
-        if (string.IsNullOrWhiteSpace(_searchFilter))
-        {
-            foreach (var p in Programs) FilteredPrograms.Add(p);
-            return;
-        }
-
         foreach (var p in Programs)
+            if (PassesProgramFilters(p)) FilteredPrograms.Add(p);
+    }
+
+    private bool PassesProgramFilters(InstalledProgram p)
+        => (!_showOnlyBroken || p.UninstallerMissing) &&
+           (!_showOnlyChanged || p.ChangeNote.Length > 0) &&
+           (string.IsNullOrWhiteSpace(_searchFilter) ||
+            p.DisplayName.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase) ||
+            p.Publisher.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase));
+
+    private bool _showOnlyBroken;
+    /// <summary>Lists only programs whose registered uninstaller is missing.</summary>
+    public bool ShowOnlyBroken
+    {
+        get => _showOnlyBroken;
+        set
         {
-            if (p.DisplayName.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase) ||
-                p.Publisher.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase))
-            {
-                FilteredPrograms.Add(p);
-            }
+            if (!SetProperty(ref _showOnlyBroken, value)) return;
+            ApplyFilter(_searchFilter);
         }
     }
 
@@ -545,6 +555,115 @@ public partial class MainViewModel : ObservableObject
     {
         get => _searchFilter;
         set { _searchFilter = value ?? ""; ApplyFilter(_searchFilter); }
+    }
+
+    // ═══════════════════════════════════════════════════════
+    //  REMOVAL HISTORY: came back, changed, finish after restart
+    // ═══════════════════════════════════════════════════════
+
+    private bool _showOnlyChanged;
+    /// <summary>Lists only programs added, updated or back since the earlier inventory snapshot.</summary>
+    public bool ShowOnlyChanged
+    {
+        get => _showOnlyChanged;
+        set
+        {
+            if (!SetProperty(ref _showOnlyChanged, value)) return;
+            ApplyFilter(_searchFilter);
+        }
+    }
+
+    /// <summary>What the Changed filter compares, in one line; empty until there are two snapshots.</summary>
+    public string ChangedSummary { get; private set; } = "";
+
+    /// <summary>
+    /// Matches a full inventory against the removal history off the UI
+    /// thread, then puts each program's note on its row.
+    /// </summary>
+    private void ApplyRemovalHistory(IReadOnlyList<InstalledProgram> programs, bool complete)
+    {
+        var snapshot = programs.ToList();
+        _ = Task.Run(() => RemovalHistoryStore.Default.Reconcile(snapshot, complete, DateTime.UtcNow))
+            .ContinueWith(t =>
+            {
+                if (!t.IsCompletedSuccessfully) return;
+                _dispatcher.BeginInvoke(() => ShowRemovalHistory(t.Result, snapshot));
+            }, TaskScheduler.Default);
+    }
+
+    private void ShowRemovalHistory(ReconcileResult result, IReadOnlyList<InstalledProgram> programs)
+    {
+        foreach (var p in programs) p.ChangeNote = "";
+        foreach (var note in result.Notes) note.Program.ChangeNote = note.Note;
+
+        var added = result.Notes.Count(n => n.Note.StartsWith("New since", StringComparison.Ordinal));
+        var updated = result.Notes.Count(n => !n.CameBack) - added;
+        var removed = result.RemovedSinceSnapshot;
+        ChangedSummary = result.ComparedWithUtc is { } since
+            ? $"Since {since.ToLocalTime():g}: {added} new, {updated} updated, {removed.Count} removed" +
+              (removed.Count > 0
+                  ? $" ({string.Join(", ", removed.Take(5).Select(r => r.DisplayName))}{(removed.Count > 5 ? $" and {removed.Count - 5} more" : "")})"
+                  : "") + "."
+            : "There's no earlier inventory to compare with yet. The next refresh after a change will show it.";
+        OnPropertyChanged(nameof(ChangedSummary));
+
+        var back = result.Notes.Where(n => n.CameBack).Select(n => n.Program.DisplayName).ToList();
+        if (back.Count > 0)
+            StatusText = $"Back after DeepPurge removed {(back.Count == 1 ? "it" : "them")}: {string.Join(", ", back)}.";
+        if (_showOnlyChanged) ApplyFilter(_searchFilter);
+    }
+
+    private IReadOnlyList<RemovalRecord> _removalsToFinish = Array.Empty<RemovalRecord>();
+
+    public bool HasRemovalToFinish => _removalsToFinish.Count > 0;
+
+    public string FinishRemovalText => _removalsToFinish.Count switch
+    {
+        0 => "",
+        1 => $"Finish removing {_removalsToFinish[0].Program.DisplayName}",
+        var n => $"Finish removing {_removalsToFinish[0].Program.DisplayName} (+{n - 1} more)",
+    };
+
+    private void SetRemovalsToFinish(IReadOnlyList<RemovalRecord> records)
+    {
+        _removalsToFinish = records;
+        OnPropertyChanged(nameof(HasRemovalToFinish));
+        OnPropertyChanged(nameof(FinishRemovalText));
+    }
+
+    /// <summary>Looks for uninstalls whose restart has happened since; nothing runs at sign-in.</summary>
+    public async Task CheckRemovalsToFinishAsync()
+    {
+        var ready = await Task.Run(() => RemovalHistoryStore.Default.ReadyToFinish(BootIdentity.Current(), DateTime.UtcNow));
+        SetRemovalsToFinish(ready);
+        if (ready.Count > 0)
+            StatusText = $"{ready[0].Program.DisplayName} was waiting for a restart. Click \"{FinishRemovalText}\" to clean up what it left.";
+    }
+
+    /// <summary>
+    /// Deletes the first waiting program's locked leftovers that are still
+    /// the same files, then reruns its leftover scan.
+    /// </summary>
+    public async Task<(FinishRemovalResult Finished, ScanResult Scan)?> FinishNextRemovalAsync()
+    {
+        if (_removalsToFinish.Count == 0) return null;
+        var record = _removalsToFinish[0];
+        var mode = record.PendingCleanup?.ScanMode ?? ScanMode.Moderate;
+        var finished = await Task.Run(() => RemovalHistoryStore.Default.FinishPending(record.Id));
+        SetRemovalsToFinish(_removalsToFinish.Skip(1).ToList());
+        if (finished is null) return null;
+        var scan = await ScanLeftoversAsync(finished.Record.Program.ToProgram(), mode);
+        return (finished, scan);
+    }
+
+    /// <summary>Forgets the first waiting program's restart cleanup without touching anything.</summary>
+    public async Task DismissNextRemovalAsync()
+    {
+        if (_removalsToFinish.Count == 0) return;
+        var record = _removalsToFinish[0];
+        await Task.Run(() => RemovalHistoryStore.Default.Dismiss(record.Id));
+        SetRemovalsToFinish(_removalsToFinish.Skip(1).ToList());
+        StatusText = $"Won't offer to finish removing {record.Program.DisplayName} again.";
     }
 
     // ═══════════════════════════════════════════════════════
@@ -843,6 +962,9 @@ public partial class MainViewModel : ObservableObject
                 progress,
                 ct);
 
+            // Before the deleted rows leave the list: the report has to name them.
+            LastLeftoverReport = LeftoverReport.Build(CurrentScanResult, summary.Results);
+
             if (!summary.DryRun)
             {
                 var confirmedPaths = summary.Results
@@ -861,8 +983,27 @@ public partial class MainViewModel : ObservableObject
                 UpdateLeftoverStats();
             }
 
+            // A file that failed while its uninstaller waits for a restart is
+            // usually locked until then; keep its identity for after it.
+            var lockedNote = "";
+            if (!summary.DryRun)
+            {
+                var program = CurrentScanResult.Program;
+                var failed = summary.Results
+                    .Where(r => r.Outcome == DeletionOutcomeKind.Failed)
+                    .Select(r => (r.Path, IsDirectory: Directory.Exists(r.Path)))
+                    .Where(f => f.IsDirectory || File.Exists(f.Path))
+                    .ToList();
+                if (failed.Count > 0)
+                {
+                    var kept = await Task.Run(() => RemovalHistoryStore.Default.AddLockedLeftovers(program, failed));
+                    if (kept > 0)
+                        lockedNote = $" {kept} locked file(s) will be removed after the restart, if they're still the same files.";
+                }
+            }
+
             var verb = summary.DryRun ? "Would delete" : "Deleted";
-            StatusText = $"{verb} {regDel} registry + {fileDel} file items ({FormatSize(summary.BytesFreed)})";
+            StatusText = $"{verb} {regDel} registry + {fileDel} file items ({FormatSize(summary.BytesFreed)}).{lockedNote}";
             return (regDel, fileDel);
         }
         finally
@@ -872,9 +1013,13 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>The last leftover scan and, once a delete ran, each row's outcome and failure reason.</summary>
+    public LeftoverReportDocument? LastLeftoverReport { get; private set; }
+
     public void ShowLeftoverResults(ScanResult result)
     {
         CurrentScanResult = result;
+        LastLeftoverReport = LeftoverReport.Build(result);
         RefreshLeftoverCollections();
         LeftoverTitle = $"Leftovers: {result.Program.DisplayName}";
         LeftoverInfo = $"Mode: {result.Mode}  |  {result.RegistryLeftovers.Count} registry + {result.FileLeftovers.Count} files";
@@ -935,18 +1080,15 @@ public partial class MainViewModel : ObservableObject
             foreach (var p in programs)
             {
                 Programs.Add(p);
-                if (string.IsNullOrWhiteSpace(_searchFilter) ||
-                    p.DisplayName.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase) ||
-                    p.Publisher.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase))
-                {
-                    FilteredPrograms.Add(p);
-                }
+                if (PassesProgramFilters(p)) FilteredPrograms.Add(p);
             }
             ProgramCountText = $"{programs.Count} programs";
             ProgramsBadge = programs.Count.ToString();
             _loadedPanels.Add("Programs");
+            RefreshOwners();
             StatusText = $"Refreshed {programs.Count} programs";
 
+            ApplyRemovalHistory(programs, complete: true);
             StartIconBackfill(programs);
             StartPackageEnrichment(programs);
         }
@@ -980,7 +1122,8 @@ public partial class MainViewModel : ObservableObject
             {
                 var would = results.Count(r => r.IsPreview);
                 StatusText = $"Preview: {would}/{results.Count} programs would be uninstalled. Nothing was changed." +
-                    BulkUninstallSelection.HiddenNote(hiddenTicked);
+                    BulkUninstallSelection.HiddenNote(hiddenTicked) +
+                    BulkUninstallSelection.SkippedNote(selected, results);
                 return results;
             }
 
@@ -1007,6 +1150,7 @@ public partial class MainViewModel : ObservableObject
                 .FirstOrDefault(x => !x.r.Success && x.r.FailureExplanation.Length > 0);
             StatusText = $"Uninstalled {ok}/{results.Count} programs." +
                 BulkUninstallSelection.HiddenNote(hiddenTicked) +
+                BulkUninstallSelection.SkippedNote(selected, results) +
                 (firstReason.r is null ? "" : $" {selected[firstReason.i].DisplayName}: {firstReason.r.FailureExplanation}") +
                 (restorePoint is null ? "" : $" {restorePoint.Summary}");
             return results;
@@ -1059,7 +1203,7 @@ public partial class MainViewModel : ObservableObject
                         foreach (var n in newcomers)
                         {
                             Programs.Add(n);
-                            FilteredPrograms.Add(n);
+                            if (PassesProgramFilters(n)) FilteredPrograms.Add(n);
                         }
                         ProgramCountText = $"{Programs.Count} programs";
                         ProgramsBadge = Programs.Count.ToString();
@@ -1433,6 +1577,42 @@ public partial class MainViewModel : ObservableObject
         foreach (var a in autoruns) Autoruns.Add(a);
         AutorunBadge = autoruns.Count.ToString();
         _loadedPanels.Add("Autorun");
+        RefreshOwners();
+    }
+
+    private bool _hideMicrosoftAutoruns;
+
+    /// <summary>Hides autoruns whose signature is valid and whose signer is Microsoft.</summary>
+    public bool HideMicrosoftAutoruns
+    {
+        get => _hideMicrosoftAutoruns;
+        set
+        {
+            if (!SetProperty(ref _hideMicrosoftAutoruns, value)) return;
+            var view = System.Windows.Data.CollectionViewSource.GetDefaultView(Autoruns);
+            view.Filter = value ? item => item is AutorunEntry { IsMicrosoftSigned: false } : null;
+        }
+    }
+
+    /// <summary>
+    /// Names the installed program behind each autorun and service. Runs again
+    /// whenever either list or the program list loads, in whatever order.
+    /// </summary>
+    private void RefreshOwners()
+    {
+        if (Programs.Count == 0 || (Autoruns.Count == 0 && Services.Count == 0)) return;
+        var matcher = new ProgramOwnerMatcher(Programs);
+        foreach (var autorun in Autoruns) autorun.Owner = matcher.OwnerOf(autorun.Command);
+        foreach (var service in Services) service.Owner = matcher.OwnerOf(service.ImagePath);
+    }
+
+    /// <summary>Shows the owner of a service or autorun in Programs, selected, for the user to uninstall.</summary>
+    public InstalledProgram? FindOwnerInPrograms(ProgramOwner? owner)
+    {
+        if (owner?.Program is not { } program) return null;
+        SearchFilter = string.Empty;
+        return Programs.FirstOrDefault(p => ReferenceEquals(p, program)) ??
+               Programs.FirstOrDefault(p => p.RegistryPath.Equals(program.RegistryPath, StringComparison.OrdinalIgnoreCase));
     }
 
     private void ApplyExtensionResults(List<BrowserExtension> exts)
@@ -1484,6 +1664,7 @@ public partial class MainViewModel : ObservableObject
         var orphaned = svcs.Count(s => s.IsOrphaned);
         ServicesBadge = orphaned > 0 ? $"{orphaned} orphaned" : $"{svcs.Count}";
         _loadedPanels.Add("Services");
+        RefreshOwners();
     }
 
     private void ApplyRestoreResults(List<RestorePointInfo> pts)

@@ -417,6 +417,7 @@ public partial class MainWindow : Window
                 break;
             case "Autorun":
                 dgAutorun.Visibility = Visibility.Visible; txtPanelTitle.Text = "Autorun Manager";
+                AppendToolbarButton(_vm.HideMicrosoftAutoruns ? ShowMicrosoftLabel : HideMicrosoftLabel, ToggleMicrosoftAutoruns_Click);
                 AppendToolbarButton("Delete Entry", DeleteAutorun_Click, "DangerButton");
                 break;
             case "BrowserExt":
@@ -950,6 +951,7 @@ public partial class MainWindow : Window
 
         try
         {
+            if (!_vm.DryRunEnabled && !await CloseRunningProgramFirstAsync(program)) return;
             var result = await _vm.UninstallAsync(program, GetScanMode());
             if (result?.IsPreview == true)
             {
@@ -972,6 +974,9 @@ public partial class MainWindow : Window
             }
 
             var restoreNote = result?.RestorePoint is { } point ? $" {point.Summary}" : "";
+            var restartNote = result?.RebootRequested == true
+                ? " Restart Windows to finish (Restart, not Shut down). DeepPurge offers to finish the cleanup the next time it opens."
+                : "";
             if (!ok && result?.FailureExplanation is { Length: > 0 } why)
             {
                 _vm.StatusText = $"{program.DisplayName} wasn't uninstalled. {why}";
@@ -979,14 +984,50 @@ public partial class MainWindow : Window
             }
             else if (ok && unconfirmed.Length > 0)
                 ShowToast(
-                    $"{program.DisplayName}'s uninstaller finished, but {unconfirmed}. Leftovers are listed for review only.{restoreNote}",
+                    $"{program.DisplayName}'s uninstaller finished, but {unconfirmed}. Leftovers are listed for review only.{restartNote}{restoreNote}",
                     isWarning: true);
             else
+            {
+                var oneDrive = ok ? OneDriveFolders.ReinstallNote(program.InstallLocation) : "";
                 ShowToast(
-                    (ok ? $"Uninstalled {program.DisplayName}." : $"Uninstall may have issues for {program.DisplayName}.") + restoreNote,
-                    isWarning: !ok || result?.RestorePoint is { Covered: false });
+                    (ok ? $"Uninstalled {program.DisplayName}." : $"Uninstall may have issues for {program.DisplayName}.") +
+                    restartNote + (oneDrive.Length > 0 ? " " + oneDrive : "") + restoreNote,
+                    isWarning: !ok || restartNote.Length > 0 || oneDrive.Length > 0 || result?.RestorePoint is { Covered: false });
+            }
         }
         catch (Exception ex) { ShowToast($"Error: {ex.Message}", isError: true); }
+    }
+
+    private InstalledProgram? _closeAndContinueTarget;
+    private DateTime _closeAndContinueAtUtc;
+
+    /// <summary>
+    /// True when nothing of the program is running, or the user clicked
+    /// Uninstall a second time and its processes closed. The first click only
+    /// says what's running; there's no dialog.
+    /// </summary>
+    private async Task<bool> CloseRunningProgramFirstAsync(InstalledProgram program)
+    {
+        var running = await Task.Run(() => Core.Uninstall.RunningProgramGuard.ProcessesOf(program));
+        if (running.Count == 0) return true;
+
+        var names = Core.Uninstall.RunningProgramGuard.Describe(running);
+        var confirmed = ReferenceEquals(_closeAndContinueTarget, program) &&
+                        DateTime.UtcNow - _closeAndContinueAtUtc < TimeSpan.FromSeconds(30);
+        if (!confirmed)
+        {
+            _closeAndContinueTarget = program;
+            _closeAndContinueAtUtc = DateTime.UtcNow;
+            WarnStatus($"{program.DisplayName} is running ({names}). Click Uninstall again to close it and continue.");
+            return false;
+        }
+
+        _closeAndContinueTarget = null;
+        _vm.StatusText = $"Closing {names}...";
+        var still = await Core.Uninstall.RunningProgramGuard.CloseAsync(running, TimeSpan.FromSeconds(10));
+        if (still.Count == 0) return true;
+        WarnStatus($"Couldn't close {string.Join(", ", still)}. Close it yourself, then uninstall.");
+        return false;
     }
 
     private async void ScanLeftovers_Click(object sender, RoutedEventArgs e)
@@ -1007,6 +1048,147 @@ public partial class MainWindow : Window
         catch (Exception ex) { ShowToast($"Scan error: {ex.Message}", isError: true); }
     }
 
+    private void ToggleChangedFilter_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.ShowOnlyChanged = !_vm.ShowOnlyChanged;
+        btnChangedFilter.Content = _vm.ShowOnlyChanged ? "Show all" : "Show changed";
+        _vm.StatusText = _vm.ShowOnlyChanged ? _vm.ChangedSummary : "Showing every program.";
+    }
+
+    private async void FinishRemoval_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm.DryRunEnabled)
+        {
+            WarnStatus("Turn off Preview to finish this removal. It deletes files.");
+            return;
+        }
+        try
+        {
+            var outcome = await _vm.FinishNextRemovalAsync();
+            if (outcome is not { } done) { WarnStatus("Nothing left to finish. Another DeepPurge window may have done it, or the history couldn't be read (see the log)."); return; }
+
+            _vm.ShowLeftoverResults(done.Scan);
+            foreach (var p in AllPanels) p.Visibility = Visibility.Collapsed;
+            panelLeftovers.Visibility = Visibility.Visible;
+            btnDeleteLeftovers.IsEnabled = true;
+
+            var files = done.Finished.LockedFiles;
+            var deleted = files.Count(f => f.Outcome == Core.History.LockedLeftoverOutcome.Deleted);
+            var replaced = files.Where(f => f.Outcome == Core.History.LockedLeftoverOutcome.Replaced).ToList();
+            var failed = files.Count(f => f.Outcome == Core.History.LockedLeftoverOutcome.Failed);
+            var name = done.Finished.Record.Program.DisplayName;
+            var message = files.Count == 0
+                ? $"Scanned what {name} left behind. Review the list and delete what you don't need."
+                : $"Deleted {deleted} file(s) {name} had locked." +
+                  (replaced.Count > 0 ? $" Left {replaced.Count} alone because a different file sits there now ({System.IO.Path.GetFileName(replaced[0].Path)}{(replaced.Count > 1 ? ", ..." : "")})." : "") +
+                  (failed > 0 ? $" {failed} still couldn't be deleted and may show in the list." : "") +
+                  " Review what's left below.";
+            ShowToast(message, isWarning: replaced.Count > 0 || failed > 0);
+        }
+        catch (Exception ex) { ShowToast($"Couldn't finish the removal: {ex.Message}", isError: true); }
+    }
+
+    private async void DismissRemoval_Click(object sender, RoutedEventArgs e)
+    {
+        try { await _vm.DismissNextRemovalAsync(); }
+        catch (Exception ex) { ShowToast($"Couldn't dismiss it: {ex.Message}", isError: true); }
+    }
+
+    private void ToggleBrokenFilter_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.ShowOnlyBroken = !_vm.ShowOnlyBroken;
+        btnBrokenFilter.Content = _vm.ShowOnlyBroken ? "Show all" : "Show broken";
+        _vm.StatusText = _vm.ShowOnlyBroken
+            ? $"{_vm.FilteredPrograms.Count} program(s) with a missing uninstaller. Select one and click Forced uninstall."
+            : "Showing every program.";
+    }
+
+    /// <summary>
+    /// Hands the selected program to Forced Uninstall. Its install folder is
+    /// filled in only when it's the program's own, never a drive root, a
+    /// Windows or profile folder, or a folder holding another program.
+    /// </summary>
+    private async void OpenInForced_Click(object sender, RoutedEventArgs e)
+    {
+        if (dgPrograms.SelectedItem is not InstalledProgram program)
+        {
+            WarnStatus("Select a program first.");
+            return;
+        }
+        var inventory = _vm.Programs.ToList();
+        var (folder, reason) = await Task.Run(() =>
+        {
+            var f = Core.Uninstall.UninstallEngine.ForcedScanFolder(program, inventory, out var why);
+            return (f, why);
+        });
+        txtForcedName.Text = program.DisplayName;
+        txtForcedPath.Text = folder;
+        navForced.IsChecked = true;
+        if (reason.Length > 0)
+            WarnStatus($"Forced Uninstall will search by name only: {reason}.");
+        else
+            _vm.StatusText = $"Forced Uninstall is set up for {program.DisplayName}. Click Run Forced Scan to find what it left.";
+    }
+
+    private string _folderUninstallerOffered = "";
+
+    /// <summary>
+    /// Looks in the Forced Uninstall folder for an unregistered Inno Setup or
+    /// NSIS uninstaller. The first click says what it found; a second click
+    /// runs it, interactively and one at a time, through the same checks as
+    /// any other uninstaller (the shared-folder guard among them).
+    /// </summary>
+    private async void FindFolderUninstaller_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = txtForcedPath.Text.Trim();
+        if (folder.Length == 0) { WarnStatus("Pick the program's install folder first."); return; }
+        try
+        {
+            var found = await Task.Run(() => LocalUninstallerFinder.Find(folder));
+            if (found.Count == 0)
+            {
+                _folderUninstallerOffered = "";
+                WarnStatus($"No Inno Setup or NSIS uninstaller in {folder}. Run Forced Scan to find what's left.");
+                return;
+            }
+
+            var first = found[0];
+            if (!first.ExePath.Equals(_folderUninstallerOffered, StringComparison.OrdinalIgnoreCase))
+            {
+                _folderUninstallerOffered = first.ExePath;
+                var more = found.Count > 1 ? $" ({found.Count - 1} more found)" : "";
+                _vm.StatusText = $"Found {first.Kind} uninstaller {first.ExePath}{more}. Click Find its uninstaller again to run it.";
+                ShowToast(_vm.StatusText);
+                return;
+            }
+
+            _folderUninstallerOffered = "";
+            var program = LocalUninstallerFinder.AsProgram(first);
+            var result = await _vm.UninstallAsync(program, GetScanMode());
+            if (result?.IsPreview == true)
+            {
+                ShowToast($"{result.Output.TrimEnd('.')}. Nothing was changed.");
+                return;
+            }
+            if (result is { Success: false, UninstallerSkipped: true })
+            {
+                WarnStatus($"{first.ExePath} wasn't run. {result.ErrorOutput}");
+                return;
+            }
+            if (result?.LeftoverScan != null)
+            {
+                _vm.ShowLeftoverResults(result.LeftoverScan);
+                foreach (var p in AllPanels) p.Visibility = Visibility.Collapsed;
+                panelLeftovers.Visibility = Visibility.Visible;
+                btnDeleteLeftovers.IsEnabled = true;
+            }
+            ShowToast(result?.Success == true
+                ? $"{first.Kind} uninstaller finished. Review what it left."
+                : $"The uninstaller in {first.Folder} may not have finished.", isWarning: result?.Success != true);
+        }
+        catch (Exception ex) { ShowToast($"Error: {ex.Message}", isError: true); }
+    }
+
     private async void ForcedScan_Click(object sender, RoutedEventArgs e)
     {
         var name = txtForcedName.Text.Trim();
@@ -1015,6 +1197,10 @@ public partial class MainWindow : Window
         try
         {
             var folder = string.IsNullOrWhiteSpace(txtForcedPath.Text) ? null : txtForcedPath.Text.Trim();
+            var refusal = await Task.Run(() => Core.Uninstall.UninstallEngine.ForcedUninstallRefusal(name, folder));
+            if (refusal.Length > 0) { WarnStatus(refusal); return; }
+            var hiddenDrive = await Task.Run(() => Core.Diagnostics.MappedDrives.Explain(folder));
+            if (hiddenDrive.Length > 0) { WarnStatus(hiddenDrive); return; }
             var scanResult = await _vm.ForcedScanAsync(name, folder, GetScanMode());
             _vm.ShowLeftoverResults(scanResult);
             foreach (var p in AllPanels) p.Visibility = Visibility.Collapsed;
@@ -1333,8 +1519,9 @@ public partial class MainWindow : Window
         else if (ok)
         {
             _vm.BrowserExtensions.Remove(ext);
-            _vm.StatusText = $"Removed {ext.Name}. Restart {ext.Browser}.";
-            ShowToast(_vm.StatusText);
+            _vm.StatusText = $"Removed {ext.Name}. Restart {ext.Browser}." +
+                (ext.ProfileSyncs ? " " + ext.SyncNote : "");
+            ShowToast(_vm.StatusText, isWarning: ext.ProfileSyncs);
         }
         else { _vm.StatusText = reason; ShowToast(reason, isError: true); }
     }
@@ -1428,6 +1615,41 @@ public partial class MainWindow : Window
         { Clipboard.SetText(entry.Command); ShowToast("Command copied"); }
     }
 
+    private const string HideMicrosoftLabel = "Hide Microsoft-signed";
+    private const string ShowMicrosoftLabel = "Show Microsoft-signed";
+
+    private void ToggleMicrosoftAutoruns_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.HideMicrosoftAutoruns = !_vm.HideMicrosoftAutoruns;
+        if (sender is Button button)
+        {
+            var label = _vm.HideMicrosoftAutoruns ? ShowMicrosoftLabel : HideMicrosoftLabel;
+            button.Content = label;
+            AutomationProperties.SetName(button, label);
+        }
+        _vm.StatusText = _vm.HideMicrosoftAutoruns
+            ? "Hiding startup entries with a valid Microsoft signature."
+            : "Showing every startup entry.";
+    }
+
+    private void Ctx_GoToAutorunOwner_Click(object sender, RoutedEventArgs e)
+        => GoToOwner((dgAutorun.SelectedItem as AutorunEntry)?.Owner);
+
+    private void Ctx_GoToServiceOwner_Click(object sender, RoutedEventArgs e)
+        => GoToOwner((dgServices.SelectedItem as ServiceEntry)?.Owner);
+
+    /// <summary>Opens Programs with the owner selected, ready for Uninstall.</summary>
+    private void GoToOwner(Core.Uninstall.ProgramOwner? owner)
+    {
+        if (owner == null) { WarnStatus("No installed program owns this entry."); return; }
+        var program = _vm.FindOwnerInPrograms(owner);
+        if (program == null) { WarnStatus($"{owner.DisplayName} isn't in the Programs list."); return; }
+        navPrograms.IsChecked = true;
+        dgPrograms.SelectedItem = program;
+        dgPrograms.ScrollIntoView(program);
+        _vm.StatusText = $"{program.DisplayName} owns this entry. Click Uninstall to remove it.";
+    }
+
     private void Ctx_OpenAutorunPath_Click(object sender, RoutedEventArgs e)
     {
         if (dgAutorun.SelectedItem is not AutorunEntry entry || string.IsNullOrEmpty(entry.Command)) return;
@@ -1518,6 +1740,31 @@ public partial class MainWindow : Window
             TryStart("explorer.exe", $"/select,\"{dlg.FileName}\"");
         }
         catch (Exception ex) { ShowToast($"Export failed: {ex.Message}", isError: true); }
+    }
+
+    private void SaveLeftoverReport_Click(object sender, RoutedEventArgs e)
+    {
+        var report = _vm.LastLeftoverReport;
+        if (report is null) { WarnStatus("Scan for leftovers first."); return; }
+
+        var safeName = string.Concat(report.Program.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Save Leftover Report",
+            Filter = "CSV (*.csv)|*.csv|JSON (*.json)|*.json",
+            FileName = $"DeepPurge_Leftovers_{(safeName.Length > 0 ? safeName : "program")}_{DateTime.Now:yyyyMMdd-HHmm}",
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            LeftoverReport.Save(report, dlg.FileName);
+            var failed = report.Leftovers.Count(r => r.Outcome == "Failed");
+            ShowToast(failed > 0
+                ? $"Saved the report for {report.Leftovers.Count} leftovers ({failed} failed)"
+                : $"Saved the report for {report.Leftovers.Count} leftovers");
+            TryStart("explorer.exe", $"/select,\"{dlg.FileName}\"");
+        }
+        catch (Exception ex) { ShowToast($"Saving the report failed: {ex.Message}", isError: true); }
     }
 
     // =============================================================

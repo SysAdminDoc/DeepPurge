@@ -548,6 +548,17 @@ public static class Program
         var engine = new UninstallEngine();
         engine.StatusChanged += s => Console.Error.WriteLine($"[status] {s}");
         RemovalCapabilityInspector.Populate(match, silent);
+        if (match.IsSecurityProduct)
+        {
+            Console.Error.WriteLine($"{match.DisplayName}: {UninstallEngine.SecurityProductSkipReason}");
+            return 1;
+        }
+        var elevation = dryRun ? string.Empty : UninstallEngine.ElevationPreflight(match);
+        if (elevation.Length > 0)
+        {
+            Console.Error.WriteLine(elevation);
+            return 13;
+        }
         Console.WriteLine($"[capability] {match.CapabilityDisplay} source={match.RemovalSourceIdentity} status={match.RemovalStatus}");
         Console.WriteLine($"[action] exe={match.UninstallerExecutablePath} args={match.UninstallerArguments}");
         Console.WriteLine($"[trust] signature={match.UninstallerTrust.SignatureDisplay} owner={match.UninstallerOwner} publisher={match.UninstallerPublisher} risk={match.UninstallerRisk}");
@@ -774,6 +785,11 @@ public static class Program
         var roots = a.Positional.Count > 0
             ? a.Positional.ToArray()
             : new[] { UserIdentity.RealProfilePath };
+        foreach (var root in roots)
+        {
+            var hidden = DpDiag.MappedDrives.Explain(root);
+            if (hidden.Length > 0) Console.Error.WriteLine($"warning: {hidden}");
+        }
         var finder = new DuplicateFinder();
 
         if (a.HasFlag("dirs"))
