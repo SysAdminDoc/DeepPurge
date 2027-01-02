@@ -1035,11 +1035,13 @@
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTemplateColumn Header="PROGRAM" Width="*" MinWidth="240"
                                                     CellTemplate="{StaticResource IconNameCell}" SortMemberPath="DisplayName"/>
-                            <DataGridTextColumn Binding="{Binding Publisher}" Header="PUBLISHER" Width="145"/>
-                            <DataGridTextColumn Binding="{Binding DisplayVersion}" Header="VERSION" Width="96"/>
-                            <DataGridTextColumn Binding="{Binding ChangeNote}" Header="CHANGE" Width="150"
+                            <DataGridTextColumn Binding="{Binding Publisher}" Header="PUBLISHER" Width="145"
                                                 ElementStyle="{StaticResource ClippedCellText}"/>
-                            <DataGridTextColumn Binding="{Binding EstimatedSizeDisplay}" Header="SIZE" Width="90"/>
+                            <DataGridTextColumn Binding="{Binding DisplayVersion}" Header="VERSION" Width="96"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
+                            <DataGridTextColumn Binding="{Binding ChangeNote}" Header="CHANGE" Width="120"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
+                            <DataGridTextColumn Binding="{Binding EstimatedSizeDisplay}" Header="SIZE" Width="104"/>
                             <DataGridTemplateColumn Header="SOURCE" Width="100" SortMemberPath="SourceDisplay">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -1052,20 +1054,21 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Binding="{Binding CapabilityDisplay}" Header="CAPABILITY" Width="150"/>
-                            <DataGridTextColumn Binding="{Binding RemovalStatus}" Header="ACTION" Width="230"
+                            <DataGridTextColumn Binding="{Binding RemovalStatus}" Header="ACTION" Width="210"
                                                 ElementStyle="{StaticResource ClippedCellText}"/>
-                            <DataGridTextColumn Binding="{Binding UninstallerRisk}" Header="RISK" Width="80"/>
+                            <DataGridTextColumn Binding="{Binding UninstallerRisk}" Header="RISK" Width="92"/>
                             <DataGridTemplateColumn Header="TRUST" Width="160" SortMemberPath="SignatureDisplay">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
-                                                    Visibility="{Binding SignatureDisplay, Converter={StaticResource BadgeVisConverter}}">
-                                            <TextBlock Text="&#xEA18;" FontFamily="{StaticResource Ico}" FontSize="12"
+                                        <DockPanel VerticalAlignment="Center" LastChildFill="True"
+                                                   ToolTip="{Binding SignatureDisplay}"
+                                                   Visibility="{Binding SignatureDisplay, Converter={StaticResource BadgeVisConverter}}">
+                                            <TextBlock DockPanel.Dock="Left" Text="&#xEA18;" FontFamily="{StaticResource Ico}" FontSize="12"
                                                        Style="{StaticResource SignatureTone}" Margin="0,0,6,0"/>
                                             <TextBlock Text="{Binding SignatureDisplay}" FontSize="10.5"
                                                        Style="{StaticResource SignatureTone}"
                                                        TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
+                                        </DockPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -1684,19 +1687,20 @@
                                 <TextBlock Text="ORPHANED FIREWALL RULES" FontSize="10" FontWeight="SemiBold"
                                            Foreground="{DynamicResource Subtext0Brush}" Margin="0,8,0,6"/>
                                 <DataGrid AutoGenerateColumns="False" HeadersVisibility="Column"
-                                          ItemsSource="{Binding OrphanedFirewallRules}" AutomationProperties.Name="Orphaned firewall rules"
+                                          x:Name="dgOrphanFirewall" ItemsSource="{Binding OrphanedFirewallRules}" AutomationProperties.Name="Orphaned firewall rules"
                                           MaxHeight="280" IsReadOnly="False">
                                     <DataGrid.Columns>
-                                        <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="36"
+                                        <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                                 HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                                         <DataGridTextColumn Binding="{Binding DisplayName}" Header="RULE" Width="*" IsReadOnly="True"/>
                                         <DataGridTextColumn Binding="{Binding Program}" Header="PROGRAM" Width="280" IsReadOnly="True"/>
-                                        <DataGridTextColumn Binding="{Binding Direction}" Header="DIR" Width="60" IsReadOnly="True"/>
-                                        <DataGridTextColumn Binding="{Binding Action}" Header="ACTION" Width="65" IsReadOnly="True"/>
-                                        <DataGridTextColumn Binding="{Binding Status}" Header="STATUS" Width="80" IsReadOnly="True"/>
+                                        <DataGridTextColumn Binding="{Binding Direction}" Header="DIRECTION" Width="96" IsReadOnly="True"/>
+                                        <DataGridTextColumn Binding="{Binding Action}" Header="ACTION" Width="76" IsReadOnly="True"/>
+                                        <DataGridTextColumn Binding="{Binding Status}" Header="STATUS" Width="96" IsReadOnly="True"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
                                 <Button Content="Delete selected firewall rules" Click="DeleteOrphanedFirewallRules_Click"
+                                        IsEnabled="{Binding HasItems, ElementName=dgOrphanFirewall}"
                                         Style="{DynamicResource DangerButton}" HorizontalAlignment="Left"
                                         Padding="16,6" Margin="0,8,0,16"/>
 
@@ -1704,17 +1708,18 @@
                                 <TextBlock Text="ORPHANED PATH ENTRIES" FontSize="10" FontWeight="SemiBold"
                                            Foreground="{DynamicResource Subtext0Brush}" Margin="0,8,0,6"/>
                                 <DataGrid AutoGenerateColumns="False" HeadersVisibility="Column"
-                                          ItemsSource="{Binding OrphanedPathEntries}" AutomationProperties.Name="Orphaned PATH entries"
+                                          x:Name="dgOrphanPath" ItemsSource="{Binding OrphanedPathEntries}" AutomationProperties.Name="Orphaned PATH entries"
                                           MaxHeight="240" IsReadOnly="False">
                                     <DataGrid.Columns>
-                                        <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="36"
+                                        <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
                                                                 HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                                         <DataGridTextColumn Binding="{Binding Directory}" Header="DIRECTORY" Width="*" IsReadOnly="True"/>
                                         <DataGridTextColumn Binding="{Binding Source}" Header="SCOPE" Width="70" IsReadOnly="True"/>
-                                        <DataGridTextColumn Binding="{Binding Status}" Header="STATUS" Width="80" IsReadOnly="True"/>
+                                        <DataGridTextColumn Binding="{Binding Status}" Header="STATUS" Width="96" IsReadOnly="True"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
                                 <Button Content="Remove selected PATH entries" Click="RemoveOrphanedPathEntries_Click"
+                                        IsEnabled="{Binding HasItems, ElementName=dgOrphanPath}"
                                         Style="{DynamicResource DangerButton}" HorizontalAlignment="Left"
                                         Padding="16,6" Margin="0,8,0,16"/>
 
@@ -1745,7 +1750,7 @@
                             </StackPanel>
                         </Border>
 
-                        <DataGrid Grid.Row="1" Margin="24,8,24,8" AutoGenerateColumns="False"
+                        <DataGrid x:Name="dgDeletionManifests" Grid.Row="1" Margin="24,8,24,8" AutoGenerateColumns="False"
                                   ItemsSource="{Binding DeletionManifests}"
                                   SelectedItem="{Binding SelectedDeletionManifest, Mode=TwoWay}"
                                   IsReadOnly="True" HeadersVisibility="Column"
@@ -2032,7 +2037,7 @@
                                 <DataGridTextColumn Binding="{Binding IssuesDisplay}" Header="ISSUES" Width="2*"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <DataGrid Grid.Row="2" AutoGenerateColumns="False" ItemsSource="{Binding Winapp2Entries}" AutomationProperties.Name="Imported winapp2 entries">
+                        <DataGrid x:Name="dgWinapp2" Grid.Row="2" AutoGenerateColumns="False" ItemsSource="{Binding Winapp2Entries}" AutomationProperties.Name="Imported winapp2 entries">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Binding="{Binding Section}" Header="ENTRY" Width="2*"/>
                                 <DataGridTextColumn Binding="{Binding LangSecRef}" Header="CATEGORY" Width="100"/>

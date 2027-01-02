@@ -406,27 +406,27 @@ public partial class MainWindow : Window
                 break;
             case "WindowsApps":
                 dgWindowsApps.Visibility = Visibility.Visible; txtPanelTitle.Text = "Windows apps";
-                AppendToolbarButton("Remove selected", RemoveWindowsApp_Click, "DangerButton");
+                EnableWhenListed(AppendToolbarButton("Remove selected", RemoveWindowsApp_Click, "DangerButton"), dgWindowsApps);
                 break;
             case "Junk":
                 dgJunk.Visibility = Visibility.Visible; txtPanelTitle.Text = "Junk cleaner";
                 AppendToolbarButton("Scan", ScanJunk_Click);
-                AppendToolbarButton("Clean selected", CleanJunk_Click, "DangerButton");
+                EnableWhenListed(AppendToolbarButton("Clean selected", CleanJunk_Click, "DangerButton"), dgJunk);
                 break;
             case "Evidence":
                 dgEvidence.Visibility = Visibility.Visible; txtPanelTitle.Text = "Evidence remover";
                 AppendToolbarButton("Scan", ScanEvidence_Click);
-                AppendToolbarButton("Clean selected", CleanEvidence_Click, "DangerButton");
+                EnableWhenListed(AppendToolbarButton("Clean selected", CleanEvidence_Click, "DangerButton"), dgEvidence);
                 break;
             case "EmptyFolders":
                 dgEmptyFolders.Visibility = Visibility.Visible; txtPanelTitle.Text = "Empty folders";
                 AppendToolbarButton("Scan", ScanEmptyFolders_Click);
-                AppendToolbarButton("Delete selected", DeleteEmptyFolders_Click, "DangerButton");
+                EnableWhenListed(AppendToolbarButton("Delete selected", DeleteEmptyFolders_Click, "DangerButton"), dgEmptyFolders);
                 break;
             case "Disk":
                 panelDisk.Visibility = Visibility.Visible; txtPanelTitle.Text = "Disk analyzer";
                 AppendToolbarButton("Scan system drive", ScanDisk_Click);
-                AppendToolbarButton("Delete selected files", DeleteLargeFiles_Click, "DangerButton");
+                EnableWhenListed(AppendToolbarButton("Delete selected files", DeleteLargeFiles_Click, "DangerButton"), dgLargeFiles);
                 break;
             case "Autorun":
                 dgAutorun.Visibility = Visibility.Visible; txtPanelTitle.Text = "Autorun manager";
@@ -451,7 +451,7 @@ public partial class MainWindow : Window
             case "ContextMenu":
                 dgContextMenu.Visibility = Visibility.Visible; txtPanelTitle.Text = "Context menu cleaner";
                 AppendToolbarButton("Scan", ScanContextMenu_Click);
-                AppendToolbarButton("Remove orphaned", RemoveContextMenu_Click, "DangerButton");
+                EnableWhenListed(AppendToolbarButton("Remove orphaned", RemoveContextMenu_Click, "DangerButton"), dgContextMenu);
                 break;
             case "Services":
                 dgServices.Visibility = Visibility.Visible; txtPanelTitle.Text = "Services";
@@ -478,8 +478,8 @@ public partial class MainWindow : Window
             case "DeletionRecovery":
                 panelDeletionRecovery.Visibility = Visibility.Visible; txtPanelTitle.Text = "Deletion recovery";
                 AppendToolbarButton("Refresh", RefreshDeletionManifests_Click);
-                AppendToolbarButton("Preview restore", DryRunDeletionManifest_Click, "AccentButton");
-                AppendToolbarButton("Restore selected", RestoreDeletionManifest_Click, "DangerButton");
+                EnableWhenListed(AppendToolbarButton("Preview restore", DryRunDeletionManifest_Click, "AccentButton"), dgDeletionManifests);
+                EnableWhenListed(AppendToolbarButton("Restore selected", RestoreDeletionManifest_Click, "DangerButton"), dgDeletionManifests);
                 AppendToolbarButton("Restore operation", RestoreDeletionOperation_Click);
                 AppendToolbarButton("Open logs", OpenDeletionManifestFolder_Click);
                 AppendToolbarButton("Open backups", OpenDeletionBackupFolder_Click);
@@ -513,7 +513,7 @@ public partial class MainWindow : Window
                 dgDrivers.Visibility = Visibility.Visible; txtPanelTitle.Text = "Driver store";
                 AppendToolbarButton("Scan", ScanDrivers_Click);
                 AppendToolbarButton("Roll back last", RollbackDriver_Click);
-                AppendToolbarButton("Delete selected", DeleteDrivers_Click, "DangerButton");
+                EnableWhenListed(AppendToolbarButton("Delete selected", DeleteDrivers_Click, "DangerButton"), dgDrivers);
                 MaybeAutoLoad("Drivers", () => _vm.ScanDriversCommand.Execute(null));
                 break;
             case "StartupImpact":
@@ -524,20 +524,20 @@ public partial class MainWindow : Window
             case "Shortcuts":
                 dgShortcuts.Visibility = Visibility.Visible; txtPanelTitle.Text = "Broken shortcuts";
                 AppendToolbarButton("Scan", ScanShortcuts_Click);
-                AppendToolbarButton("Recycle all", RecycleBrokenShortcuts_Click, "DangerButton");
+                EnableWhenListed(AppendToolbarButton("Recycle all", RecycleBrokenShortcuts_Click, "DangerButton"), dgShortcuts);
                 MaybeAutoLoad("Shortcuts", () => _vm.ScanShortcutsCommand.Execute(null));
                 break;
             case "Duplicates":
                 dgDuplicates.Visibility = Visibility.Visible; txtPanelTitle.Text = "Duplicate files";
                 AppendToolbarButton("Scan user profile", ScanDuplicates_Click);
-                AppendToolbarButton("Delete duplicates", DeleteDuplicates_Click, "DangerButton");
+                EnableWhenListed(AppendToolbarButton("Delete duplicates", DeleteDuplicates_Click, "DangerButton"), dgDuplicates);
                 // No auto-scan on Duplicates — a user-profile walk is heavy and
                 // the user should opt in explicitly.
                 break;
             case "Winapp2":
                 panelWinapp2.Visibility = Visibility.Visible; txtPanelTitle.Text = "Community cleaners (winapp2)";
                 AppendToolbarButton("Refresh rules", LoadWinapp2_Click);
-                AppendToolbarButton("Run applicable rules", RunWinapp2_Click, "DangerButton");
+                EnableWhenListed(AppendToolbarButton("Run applicable rules", RunWinapp2_Click, "DangerButton"), dgWinapp2);
                 MaybeAutoLoad("Winapp2", () => _vm.LoadWinapp2Command.Execute(null));
                 break;
             case "Repair":
@@ -923,6 +923,21 @@ public partial class MainWindow : Window
         }
         btn.Click += handler;
         genericButtons.Children.Add(btn);
+        return btn;
+    }
+
+    /// <summary>
+    /// Keep a toolbar action off until its list has rows, so a delete button
+    /// never looks ready on an empty panel. Its tooltip still shows while it's off.
+    /// </summary>
+    private static Button EnableWhenListed(Button btn, ItemsControl list)
+    {
+        btn.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(ItemsControl.HasItems))
+        {
+            Source = list,
+            FallbackValue = false,
+        });
+        ToolTipService.SetShowOnDisabled(btn, true);
         return btn;
     }
 
