@@ -479,8 +479,8 @@ public partial class MainWindow : Window
                 panelDeletionRecovery.Visibility = Visibility.Visible; txtPanelTitle.Text = "Deletion recovery";
                 AppendToolbarButton("Refresh", RefreshDeletionManifests_Click);
                 EnableWhenListed(AppendToolbarButton("Preview restore", DryRunDeletionManifest_Click, "AccentButton"), dgDeletionManifests);
-                EnableWhenListed(AppendToolbarButton("Restore selected", RestoreDeletionManifest_Click, "DangerButton"), dgDeletionManifests);
-                AppendToolbarButton("Restore operation", RestoreDeletionOperation_Click);
+                EnableWhenListed(AppendToolbarButton("Restore selected", RestoreDeletionManifest_Click), dgDeletionManifests);
+                AppendToolbarButton("Restore whole run", RestoreDeletionOperation_Click);
                 AppendToolbarButton("Open logs", OpenDeletionManifestFolder_Click);
                 AppendToolbarButton("Open backups", OpenDeletionBackupFolder_Click);
                 MaybeAutoLoad("DeletionRecovery", () => _vm.LoadDeletionManifestsCommand.Execute(null));
@@ -948,7 +948,7 @@ public partial class MainWindow : Window
             "Scan system drive" => $"Scan the Windows system drive ({GetSystemDriveLabel()}) for folder sizes and large files.",
             "Preview restore" => "Show which registry and file entries can come back, without restoring anything.",
             "Restore selected" => "Restore the selected deletion record where rollback data is available.",
-            "Restore operation" => "Restore everything one cleanup run removed, where rollback data is available.",
+            "Restore whole run" => "Restore everything one cleanup run removed, where rollback data is available.",
             "Run applicable rules" => "Run the community cleaner rules that match this PC, using the current safety mode.",
             "Delete duplicates" => "Delete the extra copies after the scan groups files with matching hashes.",
             "Delete selected files" => "Delete the selected large files. Preview and secure delete in the status bar apply.",

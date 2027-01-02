@@ -113,8 +113,11 @@
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="shade" Property="Opacity" Value="0.14"/>
                         </Trigger>
-                        <!-- Disabled drops the glow too, so it doesn't read as the ready primary action. -->
+                        <!-- Disabled turns neutral and drops the glow, so it never reads as the ready action.
+                             A faded red on a dark page was maroon on maroon in High Contrast. -->
                         <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource Surface0Brush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource SubtextBrush}"/>
                             <Setter Property="Opacity" Value="0.45"/>
                             <Setter Property="Effect" Value="{x:Null}"/>
                         </Trigger>
@@ -158,6 +161,8 @@
                             <Setter TargetName="shade" Property="Opacity" Value="0.16"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource Surface0Brush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource SubtextBrush}"/>
                             <Setter Property="Opacity" Value="0.45"/>
                             <Setter Property="Effect" Value="{x:Null}"/>
                         </Trigger>
@@ -514,7 +519,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource OverlayBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="Padding" Value="12,8"/>
+        <Setter Property="Padding" Value="12,8,34,8"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
         <Setter Property="FocusVisualStyle" Value="{DynamicResource DeepPurgeFocusVisual}"/>

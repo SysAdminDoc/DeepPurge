@@ -1031,7 +1031,7 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTemplateColumn Header="PROGRAM" Width="*" MinWidth="240"
                                                     CellTemplate="{StaticResource IconNameCell}" SortMemberPath="DisplayName"/>
@@ -1165,7 +1165,7 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}">
                                 <DataGridCheckBoxColumn.ElementStyle>
                                     <Style TargetType="CheckBox" BasedOn="{StaticResource GridCheckBox}">
@@ -1178,9 +1178,11 @@
                                     </Style>
                                 </DataGridCheckBoxColumn.EditingElementStyle>
                             </DataGridCheckBoxColumn>
-                            <DataGridTextColumn Binding="{Binding Name}" Header="CATEGORY" Width="220"/>
-                            <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"/>
-                            <DataGridTextColumn Binding="{Binding Files.Count}" Header="ITEMS" Width="75"/>
+                            <DataGridTextColumn Binding="{Binding Name}" Header="CATEGORY" Width="240"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
+                            <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
+                            <DataGridTextColumn Binding="{Binding Files.Count, StringFormat={}{0:N0}}" Header="ITEMS" Width="80"/>
                             <DataGridTextColumn Binding="{Binding TotalSizeDisplay}" Header="SIZE" Width="105"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -1217,10 +1219,11 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding Name}" Header="CATEGORY" Width="240"/>
-                            <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"/>
+                            <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                             <DataGridTextColumn Binding="{Binding ItemCount}" Header="ITEMS" Width="75"/>
                             <DataGridTextColumn Binding="{Binding TotalSizeDisplay}" Header="SIZE" Width="105"/>
                         </DataGrid.Columns>
@@ -1257,7 +1260,7 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding Path}" Header="FOLDER PATH" Width="*"/>
                             <DataGridTextColumn Binding="{Binding ParentFolder}" Header="PARENT" Width="240"/>
@@ -1317,7 +1320,7 @@
                                 <Grid>
                                     <DataGrid AutoGenerateColumns="False" x:Name="dgLargeFiles" AutomationProperties.Name="Large files" ItemsSource="{Binding LargeFiles}">
                                         <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                                             <DataGridTextColumn Binding="{Binding Name}" Header="FILE" Width="280"/>
                                             <DataGridTextColumn Binding="{Binding Path}" Header="PATH" Width="*"/>
@@ -1445,7 +1448,7 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding Name}" Header="ENTRY" Width="240"/>
                             <DataGridTextColumn Binding="{Binding Location}" Header="LOCATION" Width="180"/>
@@ -1493,7 +1496,7 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding DisplayName}" Header="SERVICE" Width="*" MinWidth="200"/>
                             <DataGridTextColumn Binding="{Binding Name}" Header="NAME" Width="170"/>
@@ -1540,7 +1543,7 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                             <DataGridTextColumn Binding="{Binding Name}" Header="TASK" Width="260"/>
                             <DataGridTextColumn Binding="{Binding Author}" Header="AUTHOR" Width="160"/>
@@ -1575,9 +1578,10 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
-                            <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"/>
+                            <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                             <DataGridTextColumn Binding="{Binding Type}" Header="TYPE" Width="170"/>
                             <DataGridTextColumn Binding="{Binding CreationTimeDisplay}" Header="CREATED" Width="150"/>
                             <DataGridTextColumn Binding="{Binding AgeDisplay}" Header="AGE" Width="95"/>
@@ -1690,7 +1694,7 @@
                                           x:Name="dgOrphanFirewall" ItemsSource="{Binding OrphanedFirewallRules}" AutomationProperties.Name="Orphaned firewall rules"
                                           MaxHeight="280" IsReadOnly="False">
                                     <DataGrid.Columns>
-                                        <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                                        <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                                 HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                                         <DataGridTextColumn Binding="{Binding DisplayName}" Header="RULE" Width="*" IsReadOnly="True"/>
                                         <DataGridTextColumn Binding="{Binding Program}" Header="PROGRAM" Width="280" IsReadOnly="True"/>
@@ -1711,7 +1715,7 @@
                                           x:Name="dgOrphanPath" ItemsSource="{Binding OrphanedPathEntries}" AutomationProperties.Name="Orphaned PATH entries"
                                           MaxHeight="240" IsReadOnly="False">
                                     <DataGrid.Columns>
-                                        <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                                        <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                                 HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                                         <DataGridTextColumn Binding="{Binding Directory}" Header="DIRECTORY" Width="*" IsReadOnly="True"/>
                                         <DataGridTextColumn Binding="{Binding Source}" Header="SCOPE" Width="70" IsReadOnly="True"/>
@@ -1856,14 +1860,18 @@
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Binding="{Binding PublishedName}" Header="OEM" Width="90"/>
-                            <DataGridTextColumn Binding="{Binding OriginalName}" Header="INF" Width="220"/>
-                            <DataGridTextColumn Binding="{Binding ProviderName}" Header="PROVIDER" Width="170"/>
-                            <DataGridTextColumn Binding="{Binding ClassName}" Header="CLASS" Width="140"/>
-                            <DataGridTextColumn Binding="{Binding DriverVersion}" Header="VERSION AND DATE" Width="220"/>
+                            <DataGridTextColumn Binding="{Binding OriginalName}" Header="INF" Width="180"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
+                            <DataGridTextColumn Binding="{Binding ProviderName}" Header="PROVIDER" Width="150"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
+                            <DataGridTextColumn Binding="{Binding ClassName}" Header="CLASS" Width="120"/>
+                            <DataGridTextColumn Binding="{Binding DriverVersion}" Header="VERSION AND DATE" Width="170"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                             <DataGridTextColumn Binding="{Binding SizeBytes, Converter={StaticResource BytesToSizeConverter}}" Header="SIZE" Width="90"/>
                             <DataGridTextColumn Binding="{Binding IsOldVersion, Converter={StaticResource BoolToOldBadgeConverter}}" Header="STATUS" Width="80"/>
-                            <DataGridTextColumn Binding="{Binding SafetyStatus}" Header="SAFETY" Width="110"/>
-                            <DataGridTextColumn Binding="{Binding SafetyReason}" Header="WHY" Width="260"/>
+                            <DataGridTextColumn Binding="{Binding SafetyStatus}" Header="SAFETY" Width="100"/>
+                            <DataGridTextColumn Binding="{Binding SafetyReason}" Header="WHY" Width="*" MinWidth="160"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                             <DataGridTextColumn Binding="{Binding RollbackStatus}" Header="ROLLBACK" Width="120"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -1929,7 +1937,8 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Binding="{Binding Path}" Header="SHORTCUT" Width="2*"/>
                             <DataGridTextColumn Binding="{Binding TargetPath}" Header="MISSING TARGET" Width="2*"/>
-                            <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"/>
+                            <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                             <DataGridTextColumn Binding="{Binding Note}" Header="NOTE" Width="*"
                                                 ElementStyle="{StaticResource ClippedCellText}"/>
                         </DataGrid.Columns>
@@ -2396,7 +2405,8 @@
                                 </DataGridCheckBoxColumn>
                                 <DataGridTextColumn Binding="{Binding Name}" Header="COMPONENT" Width="220"/>
                                 <DataGridTextColumn Binding="{Binding Category}" Header="CATEGORY" Width="110"/>
-                                <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"/>
+                                <DataGridTextColumn Binding="{Binding Description}" Header="DESCRIPTION" Width="*"
+                                                ElementStyle="{StaticResource ClippedCellText}"/>
                                 <DataGridTextColumn Binding="{Binding SizeBytes, Converter={StaticResource BytesToSizeConverter}}" Header="SIZE" Width="95"/>
                                 <DataGridTextColumn Binding="{Binding Path}" Header="PATH" Width="260"/>
                             </DataGrid.Columns>
@@ -2697,7 +2707,7 @@
                                 <TabItem Header="Registry leftovers">
                                     <DataGrid AutoGenerateColumns="False" x:Name="dgRegistryLeftovers" AutomationProperties.Name="Registry leftovers" ItemsSource="{Binding RegistryLeftovers}">
                                         <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                                             <DataGridTextColumn Binding="{Binding DisplayPath}" Header="REGISTRY PATH" Width="*"/>
                                             <DataGridTextColumn Binding="{Binding Details}" Header="DETAILS" Width="260"/>
@@ -2714,7 +2724,7 @@
                                             </ContextMenu>
                                         </DataGrid.ContextMenu>
                                         <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="44"
+                                            <DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}" EditingElementStyle="{StaticResource GridEditingCheckBox}" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="48"
                                                                     HeaderTemplate="{StaticResource MasterCheckboxHeader}"/>
                                             <DataGridTextColumn Binding="{Binding DisplayPath}" Header="PATH" Width="*"/>
                                             <DataGridTextColumn Binding="{Binding SizeDisplay}" Header="SIZE" Width="95"/>
