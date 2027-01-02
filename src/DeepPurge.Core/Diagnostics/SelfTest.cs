@@ -235,7 +235,7 @@ public static class SelfTest
         {
             var n = Directory.GetFiles(dir, "Startup*.xml").Length;
             return n > 0
-                ? new("WDI StartupInfo", SelfTestStatus.Ok,   $"{n} trace file(s) in {dir}")
+                ? new("WDI StartupInfo", SelfTestStatus.Ok,   $"{Plural.Of(n, "trace file")} in {dir}")
                 : new("WDI StartupInfo", SelfTestStatus.Warn, "Directory exists but no Startup*.xml",
                       Hint: "Reboot Windows once — the WDI trace is generated on next boot.");
         }

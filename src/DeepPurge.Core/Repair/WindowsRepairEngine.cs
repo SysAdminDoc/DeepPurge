@@ -188,13 +188,15 @@ public class WindowsRepairEngine
             }
         }
 
-        log.Report($"Removed {removed} of {found} cache file(s). Restarting FontCache...");
+        log.Report($"Removed {removed} of {Plural.Of(found, "cache file")}. Restarting FontCache...");
         var startFailure = await host.StartService("FontCache", ct).ConfigureAwait(false);
         if (startFailure != null)
             log.Report($"[error] FontCache didn't start again: {startFailure}");
 
         if (found > 0 && removed == 0)
-            log.Report($"[error] None of the {found} font cache file(s) could be removed, so the cache wasn't rebuilt.");
+            log.Report(found == 1
+                ? "[error] The font cache file couldn't be removed, so the cache wasn't rebuilt."
+                : $"[error] None of the {found} font cache files could be removed, so the cache wasn't rebuilt.");
         return stopFailures.Count > 0 || (found > 0 && removed == 0) || startFailure != null ? 1 : 0;
     }
 
@@ -295,7 +297,7 @@ public class WindowsRepairEngine
             catch (Exception ex) { log.Report($"skip {Path.GetFileName(victim)}: {ex.Message}"); }
         }
 
-        log.Report($"Removed {removed} cache file(s). Restarting Explorer...");
+        log.Report($"Removed {Plural.Of(removed, "cache file")}. Restarting Explorer...");
         try
         {
             // Winlogon restarts a killed shell under the signed-in user's own

@@ -227,7 +227,7 @@ public class DriverStoreScanner
                 package.IsProtected = true;
                 package.SafetyReason = present.Count == 1
                     ? $"In use by {present[0].Description}."
-                    : $"In use by {present[0].Description} and {present.Count - 1} more device(s).";
+                    : $"In use by {present[0].Description} and {Plural.Of(present.Count - 1, "more device")}.";
             }
             else if (service is not null)
             {
@@ -238,7 +238,7 @@ public class DriverStoreScanner
             else if (package.Devices.Count > 0)
             {
                 package.SafetyReason =
-                    $"Installed for {package.Devices.Count} disconnected device(s), such as {package.Devices[0].Description}.";
+                    $"Installed for {Plural.Of(package.Devices.Count, "disconnected device")}, such as {package.Devices[0].Description}.";
             }
         }
     }

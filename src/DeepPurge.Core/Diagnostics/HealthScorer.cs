@@ -116,10 +116,10 @@ public static class HealthScorer
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var outcomes = new List<HealthCategoryResult>
         {
-            await RunWithTimeoutAsync(AssessJunk, "Junk Files", ct),
+            await RunWithTimeoutAsync(AssessJunk, "Junk files", ct),
             await RunWithTimeoutAsync(AssessPrivacy, "Privacy", ct),
-            await RunWithTimeoutAsync(AssessStartup, "Startup Impact", ct),
-            RunImmediate(AssessDisk, "Disk Space", ct),
+            await RunWithTimeoutAsync(AssessStartup, "Startup", ct),
+            RunImmediate(AssessDisk, "Disk space", ct),
         };
         return CompleteReport(outcomes, stopwatch.Elapsed, ct.IsCancellationRequested);
     }
@@ -129,10 +129,10 @@ public static class HealthScorer
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var outcomes = new List<HealthCategoryResult>
         {
-            RunImmediate(AssessJunk, "Junk Files"),
+            RunImmediate(AssessJunk, "Junk files"),
             RunImmediate(AssessPrivacy, "Privacy"),
-            RunImmediate(AssessStartup, "Startup Impact"),
-            RunImmediate(AssessDisk, "Disk Space"),
+            RunImmediate(AssessStartup, "Startup"),
+            RunImmediate(AssessDisk, "Disk space"),
         };
         return CompleteReport(outcomes, stopwatch.Elapsed, isCancelled: false);
     }
@@ -279,15 +279,15 @@ public static class HealthScorer
                 _ => 10,
             };
 
-            return new HealthScore("Junk Files", score,
-                $"{totalMb:F0} MB across {junk.Sum(c => c.Files.Count)} items",
-                score < 80 ? "Run Junk Cleaner" : "Clean",
+            return new HealthScore("Junk files", score,
+                $"{SizeFormatter.Format(totalBytes)} across {Plural.Of(junk.Sum(c => c.Files.Count), "file")}",
+                score < 80 ? "Clean junk files" : "Clean",
                 CommandTarget: "JunkCleaner");
         }
         catch (Exception ex)
         {
             Log.Warn($"Health junk assessment: {ex.Message}");
-            return new HealthScore("Junk Files", 50, "Could not assess", "Run Junk Cleaner", CommandTarget: "JunkCleaner");
+            return new HealthScore("Junk files", 50, "Could not assess", "Clean junk files", CommandTarget: "JunkCleaner");
         }
     }
 
@@ -298,7 +298,6 @@ public static class HealthScorer
             var traces = Privacy.EvidenceRemover.ScanAllTraces();
             var totalItems = traces.Sum(c => c.ItemCount);
             var totalBytes = traces.Sum(c => c.TotalSize);
-            var totalMb = totalBytes / (1024.0 * 1024);
 
             var score = totalItems switch
             {
@@ -310,14 +309,14 @@ public static class HealthScorer
             };
 
             return new HealthScore("Privacy", score,
-                $"{totalItems} traces ({totalMb:F0} MB)",
-                score < 80 ? "Run Evidence Remover" : "Clean",
+                $"{Plural.Of(totalItems, "trace")} ({SizeFormatter.Format(totalBytes)})",
+                score < 80 ? "Clear usage traces" : "Clean",
                 CommandTarget: "EvidenceRemover");
         }
         catch (Exception ex)
         {
             Log.Warn($"Health privacy assessment: {ex.Message}");
-            return new HealthScore("Privacy", 50, "Could not assess", "Run Evidence Remover", CommandTarget: "EvidenceRemover");
+            return new HealthScore("Privacy", 50, "Could not assess", "Clear usage traces", CommandTarget: "EvidenceRemover");
         }
     }
 
@@ -337,15 +336,15 @@ public static class HealthScorer
                 _ => 30,
             };
 
-            return new HealthScore("Startup Impact", score,
-                $"{enabled} enabled autorun entries",
-                score < 80 ? "Review Autorun Manager" : "Optimized",
+            return new HealthScore("Startup", score,
+                $"{Plural.Of(enabled, "startup entry", "startup entries")} enabled",
+                score < 80 ? "Review startup entries" : "Optimized",
                 CommandTarget: "AutorunManager");
         }
         catch (Exception ex)
         {
             Log.Warn($"Health startup assessment: {ex.Message}");
-            return new HealthScore("Startup Impact", 50, "Could not assess", "Check Autorun Manager", CommandTarget: "AutorunManager");
+            return new HealthScore("Startup", 50, "Could not assess", "Open Autorun manager", CommandTarget: "AutorunManager");
         }
     }
 
@@ -368,7 +367,7 @@ public static class HealthScorer
             };
 
             var freeGb = driveInfo.AvailableFreeSpace / (1024.0 * 1024 * 1024);
-            return new HealthScore("Disk Space", score,
+            return new HealthScore("Disk space", score,
                 $"{freeGb:F1} GB free ({freePercent:F0}%)",
                 score < 80 ? "Free up disk space" : "Healthy",
                 CommandTarget: "DiskAnalyzer");
@@ -376,7 +375,7 @@ public static class HealthScorer
         catch (Exception ex)
         {
             Log.Warn($"Health disk assessment: {ex.Message}");
-            return new HealthScore("Disk Space", 50, "Could not assess", "Check Disk Analyzer", CommandTarget: "DiskAnalyzer");
+            return new HealthScore("Disk space", 50, "Could not assess", "Open Disk analyzer", CommandTarget: "DiskAnalyzer");
         }
     }
 }

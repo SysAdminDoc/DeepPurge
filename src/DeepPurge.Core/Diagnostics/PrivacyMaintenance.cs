@@ -131,7 +131,7 @@ public static class PrivacyMaintenance
         {
             var result = Apply(AppSettings.Current);
             if (result.FilesDeleted > 0 || result.ActivityEntriesDeleted > 0)
-                Log.Info($"Automatic retention ({trigger}): removed {result.FilesDeleted} file(s) and " +
+                Log.Info($"Automatic retention ({trigger}): removed {Plural.Of(result.FilesDeleted, "file")} and " +
                          $"{result.ActivityEntriesDeleted} activity entr{(result.ActivityEntriesDeleted == 1 ? "y" : "ies")}.");
             return result;
         }

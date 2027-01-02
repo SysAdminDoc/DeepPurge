@@ -43,7 +43,7 @@ public sealed class FontCacheRepairTests : IDisposable
             exit = await WindowsRepairEngine.RebuildFontCacheAsync(log, Host(), CancellationToken.None);
 
         Assert.Equal(1, exit);
-        Assert.Contains(log.All, line => line.StartsWith("[error] None of the 1 font cache file(s)", StringComparison.Ordinal));
+        Assert.Contains(log.All, line => line.StartsWith("[error] The font cache file couldn't be removed", StringComparison.Ordinal));
 
         Assert.Equal(0, await WindowsRepairEngine.RebuildFontCacheAsync(new Lines(), Host(), CancellationToken.None));
         Assert.False(File.Exists(cacheFile));

@@ -457,7 +457,7 @@ public static class PackageManagerScanner
         try
         {
             var entries = InterpretWingetList(table);
-            return new("winget", SelfTestStatus.Ok, $"{entries.Count} package(s) via table list; {location.ExecutionContext}", versionText, location.ExecutablePath, entries.Count, "table list parsed");
+            return new("winget", SelfTestStatus.Ok, $"{Plural.Of(entries.Count, "package")} via table list; {location.ExecutionContext}", versionText, location.ExecutablePath, entries.Count, "table list parsed");
         }
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)
         {
@@ -503,7 +503,7 @@ public static class PackageManagerScanner
                 .Count(name => !string.IsNullOrWhiteSpace(name) &&
                                !name.Equals("scoop", StringComparison.OrdinalIgnoreCase));
 
-            return new("scoop", SelfTestStatus.Ok, $"{count} app folder(s) in Scoop root", version, scoopAppsRoot, count, "root enumerated");
+            return new("scoop", SelfTestStatus.Ok, $"{Plural.Of(count, "app folder")} in Scoop root", version, scoopAppsRoot, count, "root enumerated");
         }
         catch (Exception ex)
         {
@@ -536,7 +536,7 @@ public static class PackageManagerScanner
         if (output.ExitCode == 0 && !string.IsNullOrWhiteSpace(output.Output))
         {
             var entries = ParseChocolateyLimitOutput(output.Output);
-            return new("chocolatey", SelfTestStatus.Ok, $"{entries.Count} package(s) via choco list; {location.ExecutionContext}", FirstLine(version.OutputAndError), location.ExecutablePath, entries.Count, "limit-output parsed");
+            return new("chocolatey", SelfTestStatus.Ok, $"{Plural.Of(entries.Count, "package")} via choco list; {location.ExecutionContext}", FirstLine(version.OutputAndError), location.ExecutablePath, entries.Count, "limit-output parsed");
         }
 
         return new("chocolatey", SelfTestStatus.Warn, $"Installed, but local package list failed; {location.ExecutionContext}", FirstLine(version.OutputAndError), location.ExecutablePath, 0, Shorten(output.OutputAndError),

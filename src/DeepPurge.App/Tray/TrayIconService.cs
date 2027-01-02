@@ -172,7 +172,9 @@ internal sealed class TrayIconService : IDisposable
             {
                 var message = count == 0
                     ? "No DeepPurge scheduled cleaning jobs are active."
-                    : $"{count} DeepPurge scheduled cleaning job(s) are active.";
+                    : count == 1
+                        ? "1 DeepPurge scheduled cleaning job is active."
+                        : $"{count} DeepPurge scheduled cleaning jobs are active.";
                 ShowBalloon("Scheduled cleaning", message, BalloonIcon.Info);
             }
 

@@ -38,7 +38,7 @@ public class LeftoverItem : INotifyPropertyChanged
     public string OwnershipDisplay => IsAutoRemovalEligible
         ? "Auto-removable"
         : OwnershipConflicts.Count > 0
-            ? $"Review-only: {OwnershipConflicts.Count} conflict(s)"
+            ? $"Review-only: {DeepPurge.Core.Diagnostics.Plural.Of(OwnershipConflicts.Count, "conflict")}"
             : "Review-only";
 
     public bool IsSelected

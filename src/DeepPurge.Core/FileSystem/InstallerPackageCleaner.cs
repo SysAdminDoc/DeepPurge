@@ -120,7 +120,7 @@ internal static class InstallerPackageCleaner
         {
             var differ = registry.Packages.Count(p => !api.Packages.Contains(p)) +
                          api.Packages.Count(p => !registry.Packages.Contains(p));
-            return $"The registry and Windows Installer disagree about {differ} cached package(s), so none of them are offered.";
+            return $"The registry and Windows Installer disagree about {Plural.Of(differ, "cached package")}, so {(differ == 1 ? "it isn't" : "none of them are")} offered.";
         }
         return host.BusyReason();
     }

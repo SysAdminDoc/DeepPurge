@@ -84,7 +84,7 @@ public static class NativeLibraryGuard
                 }
             }
 
-            return new(true, true, $"{paths.Count} native DLL(s) matched this build.");
+            return new(true, true, $"{DeepPurge.Core.Diagnostics.Plural.Of(paths.Count, "native DLL")} matched this build.");
         }
         catch (Exception ex)
         {

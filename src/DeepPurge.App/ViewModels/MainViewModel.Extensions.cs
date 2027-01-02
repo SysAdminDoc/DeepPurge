@@ -110,7 +110,7 @@ public partial class MainViewModel
                 foreach (var s in broken) BrokenShortcuts.Add(s);
                 var pins = broken.Count(s => s.IsTaskbarPin);
                 StatusText = $"{broken.Count} broken / {all.Count} total shortcuts" +
-                    (pins > 0 ? $" ({pins} dead taskbar pin(s), listed only)" : "");
+                    (pins > 0 ? $" ({Plural.Of(pins, "dead taskbar pin")}, listed only)" : "");
             });
         }
         catch (Exception ex) { Log.Error("ScanShortcutsAsync", ex); StatusText = $"Shortcut scan failed: {ex.Message}"; }
@@ -128,12 +128,12 @@ public partial class MainViewModel
             {
                 if (preview)
                 {
-                    StatusText = $"Preview: would move {n} broken shortcut(s) to {RecycleBinRestorer.BinDescription}. Nothing was changed.";
+                    StatusText = $"Preview: would move {Plural.Of(n, "broken shortcut")} to {RecycleBinRestorer.BinDescription}. Nothing was changed.";
                     return;
                 }
                 // Dead taskbar pins stay listed: they're never recycled.
                 foreach (var s in BrokenShortcuts.Where(s => !s.IsTaskbarPin).ToList()) BrokenShortcuts.Remove(s);
-                StatusText = $"Moved {n} broken shortcut(s) to {RecycleBinRestorer.BinDescription}.";
+                StatusText = $"Moved {Plural.Of(n, "broken shortcut")} to {RecycleBinRestorer.BinDescription}.";
             });
         }
         catch (Exception ex) { Log.Error("RecycleBrokenShortcuts", ex); StatusText = $"Shortcut delete failed: {ex.Message}"; }
@@ -164,7 +164,7 @@ public partial class MainViewModel
                 foreach (var g in groups) DuplicateGroups.Add(g);
                 DuplicateSummary = $"{groups.Count} groups, {FormatSize(groups.Sum(g => g.WastedBytes))} reclaimable" +
                                    (cloudOnly.Count > 0
-                                       ? $"; {cloudOnly.Count} cloud-only file(s) not checked, so nothing was downloaded (listed in the log)"
+                                       ? $"; {Plural.Of(cloudOnly.Count, "cloud-only file")} not checked, so nothing was downloaded (listed in the log)"
                                        : "");
                 StatusText = DuplicateSummary;
             });
@@ -204,12 +204,12 @@ public partial class MainViewModel
             }
             ActivityLog.Record(
                 "duplicates",
-                $"{(opt.DryRun ? "Would delete" : "Deleted")} {summary.ItemsDeleted} duplicate file(s)",
+                $"{(opt.DryRun ? "Would delete" : "Deleted")} {Plural.Of(summary.ItemsDeleted, "duplicate file")}",
                 bytesFreed: summary.BytesFreed,
                 itemCount: summary.ItemsDeleted,
                 dryRun: opt.DryRun);
             StatusText = (opt.DryRun ? "Would delete" : "Deleted") + " " +
-                         summary.ItemsDeleted + " duplicate file(s)" +
+                         Plural.Of(summary.ItemsDeleted, "duplicate file") +
                          (summary.ItemsSkipped > 0 ? " (" + summary.ItemsSkipped + " skipped" : "") +
                          (summary.ItemsFailed > 0 ? ", " + summary.ItemsFailed + " failed)." : summary.ItemsSkipped > 0 ? ")." : ".");
         }
@@ -357,7 +357,7 @@ public partial class MainViewModel
                 CleanerValidationSummary = reports.Count == 0
                     ? "Custom JSON cleaners: none found"
                     : $"Custom JSON cleaners: {ready} ready, {blocked} blocked" +
-                      (schemaWarnings > 0 ? $", {schemaWarnings} schema warning(s)" : "");
+                      (schemaWarnings > 0 ? $", {Plural.Of(schemaWarnings, "schema warning")}" : "");
 
                 StatusText = $"{replacedNote}{Winapp2Entries.Count} applicable / {entries.Count} winapp2 cleaners; {CleanerValidationSummary}";
             });
@@ -519,11 +519,11 @@ public partial class MainViewModel
                 SnapshotStatus = result.IsBlocked
                     ? $"{programName}: replay blocked. {result.BlockedReason}"
                     : previewFirst
-                        ? $"{programName}: {result.Removed} file(s) would be removed ({FormatSize(result.Freed)}), " +
-                          $"{result.Skipped} skipped. Check the list, then click Replay Uninstall again to remove them." +
+                        ? $"{programName}: {Plural.Of(result.Removed, "file")} would be removed ({FormatSize(result.Freed)}), " +
+                          $"{result.Skipped} skipped. Check the list, then choose Replay uninstall again to remove them." +
                           DescribeReplayPaths(result.RemovedPaths)
                         : $"{programName}: {(opt.DryRun ? "would remove" : "removed")} " +
-                          $"{result.Removed} file(s), skipped {result.Skipped}, freed {FormatSize(result.Freed)}";
+                          $"{Plural.Of(result.Removed, "file")}, skipped {result.Skipped}, freed {FormatSize(result.Freed)}";
             });
             return (true, result.IsBlocked, result.Removed, result.Skipped, result.Freed, opt.DryRun);
         }
@@ -641,7 +641,7 @@ public partial class MainViewModel
             var migrated = results.Count(result => result.Migrated);
             var failures = results.Count - migrated;
             StatusText = failures == 0
-                ? $"Migrated {migrated} legacy job(s). Any that couldn't keep their options are now disabled dry runs, so review them below."
+                ? $"Migrated {Plural.Of(migrated, "legacy job")}. Any that couldn't keep their options are now disabled dry runs, so review them below."
                 : $"Migrated {migrated}; {failures} failed. Review schedule diagnostics.";
             return failures == 0;
         }
@@ -716,7 +716,7 @@ public partial class MainViewModel
                 }
 
                 SelectedDeletionManifest = summaries[0];
-                StatusText = $"Loaded {summaries.Count} deletion manifest(s).";
+                StatusText = $"Loaded {Plural.Of(summaries.Count, "deletion manifest")}.";
             });
         }
         catch (Exception ex)
@@ -757,7 +757,7 @@ public partial class MainViewModel
                 DeletionRestoreDetails.Clear();
                 SetDeletionRestoreCounts(new RestoreResult(0, 0, 0, new()));
                 DeletionRestoreSummary = "";
-                DeletionManifestSummary = $"{entries.Count} valid deletion record(s) from {Path.GetFileName(selected.FilePath)}.";
+                DeletionManifestSummary = $"{Plural.Of(entries.Count, "valid deletion record")} from {Path.GetFileName(selected.FilePath)}.";
                 StatusText = DeletionManifestSummary;
             });
         }
@@ -801,8 +801,8 @@ public partial class MainViewModel
                 DeletionRestoreSummary = $"{(dryRun ? "Dry-run" : "Restore")} result: " +
                                          $"{result.RegistryRestored} registry, " +
                                          (dryRun
-                                             ? $"{result.FilesRecoverable} file(s) to restore from the Recycle Bin, "
-                                             : $"{result.FilesRestored} file(s) restored, {result.FilesRecoverable} still in the Recycle Bin, ") +
+                                             ? $"{Plural.Of(result.FilesRecoverable, "file")} to restore from the Recycle Bin, "
+                                             : $"{Plural.Of(result.FilesRestored, "file")} restored, {result.FilesRecoverable} still in the Recycle Bin, ") +
                                          $"{result.Unrecoverable} unrecoverable.";
                 StatusText = DeletionRestoreSummary;
             });
@@ -1226,7 +1226,7 @@ public partial class MainViewModel
             if (DryRunEnabled)
             {
                 var would = results.Count(result => result.Outcome == AdministrativeMutationOutcome.Preview);
-                StatusText = $"Preview: would delete {would} of {selected.Count} orphaned firewall rule(s). Nothing was changed.";
+                StatusText = $"Preview: would delete {would} of {Plural.Of(selected.Count, "orphaned firewall rule")}. Nothing was changed.";
                 return;
             }
             for (var i = 0; i < selected.Count && i < results.Count; i++)
@@ -1236,8 +1236,8 @@ public partial class MainViewModel
             }
             var changed = results.Count(result => result.Succeeded);
             var reviewed = results.Count(result => result.IsReviewOnly || result.Outcome == AdministrativeMutationOutcome.Failed);
-            ActivityLog.Record("orphans", $"Deleted {changed} orphaned firewall rule(s); {reviewed} not changed", itemCount: changed);
-            StatusText = $"Deleted {changed} orphaned firewall rule(s); {reviewed} not changed.";
+            ActivityLog.Record("orphans", $"Deleted {Plural.Of(changed, "orphaned firewall rule")}; {reviewed} not changed", itemCount: changed);
+            StatusText = $"Deleted {Plural.Of(changed, "orphaned firewall rule")}; {reviewed} not changed.";
         }
         catch (Exception ex) { Log.Error("DeleteOrphanedFirewallRules", ex); StatusText = $"Delete failed: {ex.Message}"; }
     }
@@ -1254,7 +1254,7 @@ public partial class MainViewModel
                 var would = results
                     .Where(result => result.Outcome == AdministrativeMutationOutcome.Preview)
                     .Sum(result => result.ItemsAffected);
-                StatusText = $"Preview: would remove {would} orphaned PATH entr(ies). Nothing was changed.";
+                StatusText = $"Preview: would remove {Plural.Of(would, "orphaned PATH entry", "orphaned PATH entries")}. Nothing was changed.";
                 return;
             }
             var changedScopes = results
@@ -1267,8 +1267,8 @@ public partial class MainViewModel
                 OrphanedPathEntries.Remove(entry);
             var changed = results.Where(result => result.Succeeded).Sum(result => result.ItemsAffected);
             var reviewed = results.Count(result => result.IsReviewOnly || result.Outcome == AdministrativeMutationOutcome.Failed);
-            ActivityLog.Record("orphans", $"Removed {changed} orphaned PATH entr(ies); {reviewed} not changed", itemCount: changed);
-            StatusText = $"Removed {changed} orphaned PATH entr(ies); {reviewed} not changed.";
+            ActivityLog.Record("orphans", $"Removed {Plural.Of(changed, "orphaned PATH entry", "orphaned PATH entries")}; {reviewed} not changed", itemCount: changed);
+            StatusText = $"Removed {Plural.Of(changed, "orphaned PATH entry", "orphaned PATH entries")}; {reviewed} not changed.";
         }
         catch (Exception ex) { Log.Error("RemoveOrphanedPathEntries", ex); StatusText = $"Remove failed: {ex.Message}"; }
     }

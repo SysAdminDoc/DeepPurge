@@ -537,8 +537,8 @@ public sealed record SettingsImportPreview(
 {
     public string ToRedactedSummary()
         => $"{SchemaDisplay}; expert mode {(ExpertMode ? "on" : "off")}; " +
-           $"{ExcludedPathCount} excluded path(s); {CookieWhitelistCount} cookie domain(s); " +
-           $"{ProgramNoteCount} program note(s); junk/evidence age {MinAgeDaysJunk}/{MinAgeDaysEvidence}d; " +
+           $"{Plural.Of(ExcludedPathCount, "excluded path")}; {Plural.Of(CookieWhitelistCount, "cookie domain")}; " +
+           $"{Plural.Of(ProgramNoteCount, "program note")}; junk/evidence age {MinAgeDaysJunk}/{MinAgeDaysEvidence}d; " +
            $"retention logs/activity/manifests {FormatRetention(RetentionDaysLogs)}/" +
            $"{FormatRetention(RetentionDaysActivity)}/{FormatRetention(RetentionDaysDeletionManifests)}; " +
            $"path scrub {(ScrubSensitivePathsInReports ? "on" : "off")}";

@@ -590,7 +590,7 @@ public class UninstallEngine
         result.Success = exeResult.IsConfirmed || exeResult.IsPreview;
         result.ErrorOutput = exeResult.IsConfirmed || exeResult.IsPreview ? string.Empty : exeResult.Reason ?? string.Empty;
         result.Output = exeResult.IsConfirmed
-            ? $"Moved {removed} file(s) named after {Path.GetFileName(exe)} to the Recycle Bin. The folder was kept."
+            ? $"Moved {DeepPurge.Core.Diagnostics.Plural.Of(removed, "file")} named after {Path.GetFileName(exe)} to the Recycle Bin. The folder was kept."
             : exeResult.Reason ?? "Portable executable removal was not completed.";
         result.Outcome = exeResult.IsPreview
             ? UninstallOutcome.Preview

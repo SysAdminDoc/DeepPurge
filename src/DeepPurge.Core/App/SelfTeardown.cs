@@ -101,7 +101,7 @@ public sealed class SelfTeardown
                         TeardownOutcome.Kept,
                         files < 0
                             ? "It couldn't be read, so it was kept in case it backs changes you can undo."
-                            : $"{files} file(s) back changes you can still undo. Add --include-rollback to remove them."));
+                            : $"{DeepPurge.Core.Diagnostics.Plural.Of(files, "file")} {(files == 1 ? "backs" : "back")} changes you can still undo. Add --include-rollback to remove them."));
                     continue;
                 }
             }
