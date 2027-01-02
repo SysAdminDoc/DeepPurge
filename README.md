@@ -40,7 +40,7 @@ The Junk Cleaner groups real files by category and size. Preview mode lets you s
 
 The Deletion Recovery workspace records what happened, how an item was removed, and which rollback path is still available. Dry-run restore checks show the result before DeepPurge applies anything.
 
-![Deletion Recovery showing an operation manifest and rollback evidence](docs/assets/screenshots/deeppurge-deletionrecovery.png)
+![Deletion Recovery with its manifest list, restore counts and restore buttons, before any cleanup has run](docs/assets/screenshots/deeppurge-deletionrecovery.png)
 
 ## Why DeepPurge
 
