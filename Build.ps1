@@ -22,7 +22,8 @@ param(
     [switch]$Test,
     [switch]$SkipTests,
     # ── Signing (optional) ──────────────────────────────────────────
-    # Pass -Sign to Authenticode-sign the two published exes. Certificate
+    # Pass -Sign to Authenticode-sign both exes and every DLL that ships
+    # unsigned; the build fails if anything is left unsigned. Certificate
     # source is auto-detected in this order:
     #   1. -CertPath <.pfx>   + -CertPassword (or $env:DEEPPURGE_CERT_PASSWORD)
     #   2. $env:DEEPPURGE_CERT_PATH + $env:DEEPPURGE_CERT_PASSWORD
@@ -919,6 +920,53 @@ function Get-NativeManifest {
     return ($entries -join "|")
 }
 
+# With -Sign, every unsigned DLL a publish produces is signed once and the
+# signed copy is kept by the hash of the unsigned original. Later publishes
+# (the final GUI and CLI folders) get those same signed bytes instead of a
+# second signature, whose new timestamp would change the hash again. A DLL
+# that already carries a signature (Microsoft's) is left as it is.
+$script:SignedNatives = @{}
+function Use-SignedNatives {
+    param([Parameter(Mandatory=$true)][string]$Dir)
+    if (-not $Sign) { return }
+    $cache = Join-Path $StageDir "signed-natives"
+    foreach ($dll in Get-ChildItem $Dir -Filter *.dll -File) {
+        $original = Get-FileSha256Hex $dll.FullName
+        if (-not $script:SignedNatives.ContainsKey($original)) {
+            if ((Get-AuthenticodeSignature -LiteralPath $dll.FullName).Status -ne 'NotSigned') { continue }
+            $slot = Join-Path $cache $original
+            New-Item -ItemType Directory -Force -Path $slot | Out-Null
+            $signed = Join-Path $slot $dll.Name
+            Copy-Item -LiteralPath $dll.FullName -Destination $signed -Force
+            try { Invoke-Signing -ExePaths @($signed) }
+            catch {
+                Write-Host "  [ERROR] Signing $($dll.Name) failed: $_" -ForegroundColor Red
+                Read-Host "  Press Enter to exit"
+                exit 1
+            }
+            $script:SignedNatives[$original] = $signed
+            Write-Host "  [OK] Signed $($dll.Name)" -ForegroundColor Green
+        }
+        Copy-Item -LiteralPath $script:SignedNatives[$original] -Destination $dll.FullName -Force
+    }
+}
+
+# With -Sign, nothing unsigned ships: every exe and DLL in the release folder
+# must carry a signature (the build's own, or the vendor's).
+function Assert-EveryPeSigned {
+    param([Parameter(Mandatory=$true)][string]$Dir)
+    if (-not $Sign) { return }
+    $unsigned = @(Get-ChildItem $Dir -File | Where-Object { $_.Extension -in '.exe', '.dll' } |
+        Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -eq 'NotSigned' } |
+        ForEach-Object Name)
+    if ($unsigned.Count -gt 0) {
+        Write-Host "  [ERROR] Unsigned files in the release: $($unsigned -join ', ')" -ForegroundColor Red
+        Read-Host "  Press Enter to exit"
+        exit 1
+    }
+    Write-Host "  [OK] Every exe and DLL in the release is signed" -ForegroundColor Green
+}
+
 # The DLLs come from NuGet packages unchanged, so a first publish gives their
 # hashes and a second one embeds them. Both outputs must list the same DLLs.
 function Publish-WithNativeManifest {
@@ -931,11 +979,15 @@ function Publish-WithNativeManifest {
     $probeDir = Join-Path $StageDir "$Name-probe"
     $finalDir = Join-Path $StageDir $Name
     Invoke-StagedPublish -Project $Project -Output $probeDir -Label $Label -Properties $Properties
+    # Signed before hashing: each exe embeds its DLLs' hashes and refuses to
+    # start when the bytes differ, so a DLL can't be signed after the fact.
+    Use-SignedNatives $probeDir
     $natives = Get-NativeManifest $probeDir
     Remove-Item $probeDir -Recurse -Force
     $withManifest = @($Properties)
     if ($natives) { $withManifest += "-p:DeepPurgeNativeManifest=$natives" }
     Invoke-StagedPublish -Project $Project -Output $finalDir -Label $Label -Properties $withManifest
+    Use-SignedNatives $finalDir
     if ((Get-NativeManifest $finalDir) -ne $natives) {
         Write-Host "  [ERROR] $Label native DLLs changed between the two publishes." -ForegroundColor Red
         Read-Host "  Press Enter to exit"
@@ -1023,8 +1075,11 @@ function Invoke-OptionalSigning {
         Invoke-Signing -ExePaths @($Path)
         Write-Host "  [OK] Signed $(Split-Path $Path -Leaf)" -ForegroundColor Green
     } catch {
+        # Fatal: the next step hashes these bytes into the GUI, and a
+        # release asked to be signed must not ship half signed.
         Write-Host "  [ERROR] Signing failed: $_" -ForegroundColor Red
-        Write-Host "  Continuing with unsigned artifacts. SmartScreen will warn users." -ForegroundColor Yellow
+        Read-Host "  Press Enter to exit"
+        exit 1
     }
 }
 
@@ -1063,6 +1118,7 @@ foreach ($stage in @($cliStage, $guiStage)) {
     }
 }
 Remove-Item $StageDir -Recurse -Force
+Assert-EveryPeSigned $BuildDir
 
 try { $noticesPath = Write-ThirdPartyNotices }
 catch {

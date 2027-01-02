@@ -200,7 +200,7 @@ Useful release checks:
 ./Build.ps1 -ValidateReleaseOnly -ReleaseChecksumsPath build\SHA256SUMS.txt
 ```
 
-`Build.ps1 -Sign` uses an Authenticode certificate supplied by path, environment variable, or Current User certificate-store thumbprint. Unsigned local builds are allowed, but Windows SmartScreen may warn when they are shared.
+`Build.ps1 -Sign` uses an Authenticode certificate supplied by path, environment variable, or Current User certificate-store thumbprint. It signs both exes and every DLL that ships unsigned (before the exes record their hashes), and the build stops if anything in the release is still unsigned. Unsigned local builds are allowed, but Windows SmartScreen may warn when they are shared.
 
 The screenshot tool builds the real production WPF window and runs it on a private Windows desktop:
 
