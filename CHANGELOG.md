@@ -20,7 +20,8 @@ All notable changes to DeepPurge will be documented in this file.
 - Forced uninstall, Install monitor, Orphaned artifacts, Deletion recovery, Registry backups, Health and System slimming no longer repeat the panel title or the toolbar's buttons inside the panel. Orphaned artifacts gets its Scan button in the toolbar like every other panel.
 - Settings and About are laid out as cards, with a short label over each setting and help text under it. On About, the button that removes DeepPurge is the red one and the others are plain.
 - The Autorun list has a Status column that reads Enabled or Disabled where a checkbox used to be, and Enable or disable is in the toolbar next to Delete entry. History's Run column says Preview or Applied.
-- Status lines, toasts and the repair log count things properly ("1 file", "3 files") instead of writing "file(s)".
+- Status lines, toasts and the repair log count things properly ("1 file", "3 files") instead of writing "file(s)". Registry hunter says "1 hit" instead of "1 hits".
+- Panel descriptions, empty messages, tooltips and the Settings help text are rewritten in plain words. Scheduled cleaning's presets read "Junk files and usage traces" instead of "Safe cleanup: junk + evidence", and its help line now says monthly jobs run on the 1st.
 - Health shows junk and trace sizes in KB, MB or GB instead of a raw megabyte count, with plainer labels. The Target column, which only showed internal names, is gone.
 - Checkboxes inside lists match the rest of the app in every theme. A selected row gets an accent outline over a lighter tint, so the selection is easy to find in the light and High Contrast themes too.
 - Text boxes, drop-downs and the date picker have an edge you can see against the page in every theme, and it brightens on hover.

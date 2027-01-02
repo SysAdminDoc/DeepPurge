@@ -466,7 +466,7 @@ public static class JunkFilesCleaner
         {
             Name = "Font Cache",
             Description = "Windows font rendering cache",
-            ReportOnlyHint = "Report only. The Windows Font Cache service keeps these files; use Rebuild Font Cache in Windows Repair.",
+            ReportOnlyHint = "Report only. The Windows Font Cache service keeps these files; use Rebuild font cache in Repair Windows.",
         };
         AddDirIfExists(cat, Path.Combine(WinDir, "ServiceProfiles", "LocalService", "AppData", "Local", "FontCache"));
         return cat;

@@ -362,7 +362,7 @@
                         <DockPanel>
                             <!-- Theme Toggle (Sun/Moon) -->
                             <Button x:Name="btnThemeToggle" DockPanel.Dock="Right" Click="ThemeToggle_Click"
-                                    VerticalAlignment="Center" Cursor="Hand" ToolTip="Toggle Light/Dark"
+                                    VerticalAlignment="Center" Cursor="Hand" ToolTip="Switch between light and dark"
                                     AutomationProperties.Name="Toggle light or dark theme"
                                     AutomationProperties.HelpText="Switch between the light Arctic theme and the default dark theme."
                                     Width="32" Height="32">
@@ -789,7 +789,7 @@
                         <StackPanel>
                             <TextBlock Text="Installed programs" FontSize="25" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextBrush}"/>
-                            <TextBlock Text="Review software, source trust, and recovery impact before removal."
+                            <TextBlock Text="Everything installed on this PC. Check who signed a program and what it leaves behind before you remove it."
                                        Style="{StaticResource PanelSubtitle}"/>
                         </StackPanel>
                         <Border Grid.Column="1" Background="{DynamicResource MantleBrush}"
@@ -867,7 +867,7 @@
                                     Style="{DynamicResource GhostButton}" Margin="0,0,6,8"
                                     ToolTip="Open the selected program in Forced uninstall."
                                     Visibility="{Binding ShowOnlyBroken, Converter={StaticResource BoolToVis}}"/>
-                            <Button x:Name="btnScanLeftovers" Content="Scan leftovers" Click="ScanLeftovers_Click"
+                            <Button x:Name="btnScanLeftovers" Content="Scan for leftovers" Click="ScanLeftovers_Click"
                                     Margin="0,0,6,8"/>
                             <Button x:Name="btnUninstall" Content="Uninstall" Click="Uninstall_Click"
                                     Style="{DynamicResource AccentButton}" Margin="0,0,6,8"
@@ -1015,7 +1015,7 @@
                                 <MenuItem Header="Uninstall" Tag="&#xE74D;" Click="Uninstall_Click"
                                           IsEnabled="{Binding PlacementTarget.SelectedItem.CanUninstall, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                 <MenuItem Header="Uninstall checked programs" Tag="&#xE74D;" Click="BulkUninstall_Click"/>
-                                <MenuItem Header="Scan leftovers" Tag="&#xE721;" Click="ScanLeftovers_Click"/>
+                                <MenuItem Header="Scan for leftovers" Tag="&#xE721;" Click="ScanLeftovers_Click"/>
                                 <MenuItem Header="Open in Forced uninstall" Tag="&#xE7BA;" Click="OpenInForced_Click"/>
                                 <MenuItem Header="Upgrade via winget" Tag="&#xE777;" Click="Ctx_WingetUpgrade_Click"/>
                                 <Separator Style="{StaticResource MenuSep}"/>
@@ -1843,7 +1843,7 @@
                     <DataGrid x:Name="dgDrivers" Visibility="Collapsed" AutoGenerateColumns="False"
                               ItemsSource="{Binding DriverPackages}"
                               AutomationProperties.Name="Driver Store packages"
-                              AutomationProperties.HelpText="Third-party driver packages. A selected package is exported and hashed before removal; protected packages remain pinned and verified backups can be rolled back.">
+                              AutomationProperties.HelpText="Third-party driver packages. DeepPurge exports and hashes a package before removing it. Protected packages stay pinned, and a verified backup can be rolled back.">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyDriversToClipboardCommand}"/>
@@ -1940,7 +1940,7 @@
                         <StackPanel>
                             <TextBlock Text="&#xE73E;" Style="{StaticResource EmptyStateIcon}"/>
                             <TextBlock Text="No broken shortcuts found" Style="{StaticResource EmptyStateTitle}"/>
-                            <TextBlock Text="Desktop and Start Menu shortcuts currently point to existing targets."
+                            <TextBlock Text="Every shortcut on the desktop and in the Start menu points to a file that exists."
                                        Style="{StaticResource EmptyStateBody}"/>
                         </StackPanel>
                     </Border>
@@ -1951,7 +1951,7 @@
                     <DataGrid x:Name="dgDuplicates" Visibility="Collapsed" AutoGenerateColumns="False"
                               ItemsSource="{Binding DuplicateGroups}"
                               AutomationProperties.Name="Duplicate file groups"
-                              AutomationProperties.HelpText="Files with identical content grouped by hash. Select one retained keeper in each group before deleting copies.">
+                              AutomationProperties.HelpText="Files with identical content grouped by hash. One copy in each group is kept and the rest are deleted.">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyDuplicatesToClipboardCommand}"/>
@@ -1966,7 +1966,7 @@
                                     <DataTemplate>
                                         <ComboBox ItemsSource="{Binding KeeperOptions}"
                                                   SelectedItem="{Binding KeeperPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                  ToolTip="Select the copy to retain."
+                                                  ToolTip="Pick the copy to keep."
                                                   AutomationProperties.Name="Retained duplicate copy"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -1989,7 +1989,7 @@
                         <StackPanel>
                             <TextBlock Text="&#xE8C8;" Style="{StaticResource EmptyStateIcon}"/>
                             <TextBlock Text="Scan your profile to find duplicates" Style="{StaticResource EmptyStateTitle}"/>
-                            <TextBlock Text="DeepPurge compares file size, fast hash, and full hash before grouping safe duplicate candidates."
+                            <TextBlock Text="Files are matched by size, then a quick hash, then a full hash, so only true copies end up in a group."
                                        Style="{StaticResource EmptyStateBody}"/>
                         </StackPanel>
                     </Border>
@@ -2048,7 +2048,7 @@
                             <StackPanel>
                                 <TextBlock Text="&#xE8A5;" Style="{StaticResource EmptyStateIcon}"/>
                                 <TextBlock Text="No applicable community cleaners loaded" Style="{StaticResource EmptyStateTitle}"/>
-                                <TextBlock Text="Load or refresh winapp2.ini. Cleaners are shown only when their detection rules match this PC."
+                                <TextBlock Text="Choose Refresh rules to load winapp2.ini. A rule shows up only when it matches something on this PC."
                                            Style="{StaticResource EmptyStateBody}"/>
                             </StackPanel>
                         </Border>
@@ -2059,7 +2059,7 @@
                     <!-- ═══════════════════════════════════════════════════════ -->
                     <Grid x:Name="panelRepair" Visibility="Collapsed"
                           AutomationProperties.Name="Windows Repair tools"
-                          AutomationProperties.HelpText="System integrity and cache rebuild tools. sfc, DISM, chkdsk, font cache, and icon cache.">
+                          AutomationProperties.HelpText="Windows repair tools, including SFC, DISM, chkdsk and the font and icon cache rebuilds.">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -2079,8 +2079,8 @@
                             <Button Content="DISM RestoreHealth"        Command="{Binding RunDismRestoreCommand}"    Margin="0,0,8,6" Padding="14,8"/>
                             <Button Content="DISM ComponentCleanup"     Command="{Binding RunDismCleanupCommand}"    Margin="0,0,8,6" Padding="14,8"/>
                             <Button Content="chkdsk C: /scan"           Command="{Binding RunChkDskCommand}"         Margin="0,0,8,6" Padding="14,8"/>
-                            <Button Content="Rebuild Font Cache"        Command="{Binding RebuildFontCacheCommand}"  Margin="0,0,8,6" Padding="14,8"/>
-                            <Button Content="Rebuild Icon Cache"        Command="{Binding RebuildIconCacheCommand}"  Margin="0,0,8,6" Padding="14,8"/>
+                            <Button Content="Rebuild font cache"        Command="{Binding RebuildFontCacheCommand}"  Margin="0,0,8,6" Padding="14,8"/>
+                            <Button Content="Rebuild icon cache"        Command="{Binding RebuildIconCacheCommand}"  Margin="0,0,8,6" Padding="14,8"/>
                         </WrapPanel>
                         <Border Grid.Row="2" Margin="24,0,24,16" Padding="14" Background="{DynamicResource MantleBrush}" CornerRadius="8">
                             <Grid>
@@ -2096,8 +2096,8 @@
                                         Visibility="{Binding RepairOutput, Converter={StaticResource EmptyCollectionVisConverter}}"
                                         AutomationProperties.Name="No repair command output yet">
                                     <StackPanel>
-                                        <TextBlock Text="Choose a repair command to stream output here" Style="{StaticResource EmptyStateTitle}"/>
-                                        <TextBlock Text="The output panel stays inside DeepPurge so long-running system tools do not open separate consoles."
+                                        <TextBlock Text="Pick a repair command to see its output here" Style="{StaticResource EmptyStateTitle}"/>
+                                        <TextBlock Text="Output shows up here as it runs, so no console window opens."
                                                    Style="{StaticResource EmptyStateBody}"/>
                                     </StackPanel>
                                 </Border>
@@ -2110,7 +2110,7 @@
                     <!-- ═══════════════════════════════════════════════════════ -->
                     <Grid x:Name="panelSchedule" Visibility="Collapsed"
                           AutomationProperties.Name="Scheduled Cleaning panel"
-                          AutomationProperties.HelpText="Scheduled cleaning jobs running via Task Scheduler with constrained DeepPurge presets.">
+                          AutomationProperties.HelpText="Cleanup jobs that Task Scheduler runs with a DeepPurge preset.">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -2123,7 +2123,7 @@
                                 and expose their principal, action, and protection status below.
                             </TextBlock>
                         </Border>
-                        <GroupBox Grid.Row="1" Header="Create constrained job" Margin="24,0,24,16">
+                        <GroupBox Grid.Row="1" Header="New scheduled cleanup" Margin="24,0,24,16">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="1.25*"/>
@@ -2142,7 +2142,7 @@
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Job name" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
-                                    <TextBox x:Name="txtScheduleName" Text="Weekly DeepPurge Cleanup"
+                                    <TextBox x:Name="txtScheduleName" Text="Weekly DeepPurge cleanup"
                                              AutomationProperties.Name="Scheduled job name"/>
                                 </StackPanel>
 
@@ -2151,10 +2151,10 @@
                                                Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
                                     <ComboBox x:Name="cmbSchedulePreset" SelectedIndex="0"
                                               AutomationProperties.Name="Scheduled cleaning preset">
-                                        <ComboBoxItem Content="Safe cleanup: junk + evidence" Tag="clean junk evidence"/>
-                                        <ComboBoxItem Content="Dry-run preview: junk + evidence" Tag="clean junk evidence --dry-run"/>
-                                        <ComboBoxItem Content="Junk only" Tag="clean junk"/>
-                                        <ComboBoxItem Content="Evidence only" Tag="clean evidence"/>
+                                        <ComboBoxItem Content="Junk files and usage traces" Tag="clean junk evidence"/>
+                                        <ComboBoxItem Content="Preview only: junk files and usage traces" Tag="clean junk evidence --dry-run"/>
+                                        <ComboBoxItem Content="Junk files only" Tag="clean junk"/>
+                                        <ComboBoxItem Content="Usage traces only" Tag="clean evidence"/>
                                     </ComboBox>
                                 </StackPanel>
 
@@ -2177,7 +2177,7 @@
                                 </StackPanel>
 
                                 <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="7" Margin="0,14,0,0">
-                                    <TextBlock Text="Weekly day" FontWeight="SemiBold"
+                                    <TextBlock Text="Day of the week" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
                                     <ComboBox x:Name="cmbScheduleDay" SelectedIndex="0" MaxWidth="260" HorizontalAlignment="Left"
                                               AutomationProperties.Name="Scheduled weekly day">
@@ -2189,7 +2189,7 @@
                                         <ComboBoxItem Content="Saturday" Tag="Saturday"/>
                                         <ComboBoxItem Content="Sunday" Tag="Sunday"/>
                                     </ComboBox>
-                                    <TextBlock Text="Monthly jobs use the selected time on the default Task Scheduler monthly cadence; daily jobs ignore the weekly day."
+                                    <TextBlock Text="Monthly jobs run on the 1st of each month at this time. Daily jobs ignore the day of the week."
                                                Style="{StaticResource EmptyStateBody}" TextAlignment="Left" HorizontalAlignment="Left"
                                                Margin="0,8,0,0"/>
                                 </StackPanel>
@@ -2238,7 +2238,7 @@
                                 <StackPanel>
                                     <TextBlock Text="&#xE823;" Style="{StaticResource EmptyStateIcon}"/>
                                     <TextBlock Text="No scheduled cleaning jobs are active" Style="{StaticResource EmptyStateTitle}"/>
-                                    <TextBlock Text="Create a constrained job here, then refresh to confirm Task Scheduler registration."
+                                    <TextBlock Text="Create a job above, then choose Refresh to check that Task Scheduler has it."
                                                Style="{StaticResource EmptyStateBody}"/>
                                 </StackPanel>
                             </Border>
@@ -2295,7 +2295,7 @@
                     <!-- ═══════════════════════════════════════════════════════ -->
                     <Grid x:Name="panelHealth" Visibility="Collapsed"
                           AutomationProperties.Name="Health Dashboard panel"
-                          AutomationProperties.HelpText="Score junk, privacy, startup, and disk hygiene with partial-scan diagnostics.">
+                          AutomationProperties.HelpText="Scores junk files, usage traces, startup entries and free space.">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -2347,8 +2347,8 @@
                             </Border.Visibility>
                             <StackPanel>
                                 <TextBlock Text="&#xE9D9;" Style="{StaticResource EmptyStateIcon}"/>
-                                <TextBlock Text="Run a health check to score this system" Style="{StaticResource EmptyStateTitle}"/>
-                                <TextBlock Text="DeepPurge checks junk, privacy traces, startup impact, and free disk space. Partial results include the source diagnostics that need attention."
+                                <TextBlock Text="Run a health check to score this PC" Style="{StaticResource EmptyStateTitle}"/>
+                                <TextBlock Text="The check scores junk files, usage traces, startup entries and free space. A part that can't run says why."
                                            Style="{StaticResource EmptyStateBody}"/>
                             </StackPanel>
                         </Border>
@@ -2359,7 +2359,7 @@
                     <!-- ═══════════════════════════════════════════════════════ -->
                     <Grid x:Name="panelSlimming" Visibility="Collapsed"
                           AutomationProperties.Name="System Slimming panel"
-                          AutomationProperties.HelpText="Review removable Windows components before an expert-mode guarded deletion.">
+                          AutomationProperties.HelpText="Windows components you can remove once Expert mode is on.">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -2407,7 +2407,7 @@
                             <StackPanel>
                                 <TextBlock Text="&#xE7F4;" Style="{StaticResource EmptyStateIcon}"/>
                                 <TextBlock Text="Scan for removable Windows components" Style="{StaticResource EmptyStateTitle}"/>
-                                <TextBlock Text="Click Scan components to list Windows folders that can be trimmed. Only folders that exist and hold files are listed, and links and protected paths are refused before anything is deleted."
+                                <TextBlock Text="Choose Scan components to list Windows folders that can be trimmed. Only folders that exist and hold files are listed, and links and protected paths are refused before anything is deleted."
                                            Style="{StaticResource EmptyStateBody}"/>
                             </StackPanel>
                         </Border>
@@ -2419,7 +2419,7 @@
                     <DataGrid x:Name="dgHistory" Visibility="Collapsed" AutoGenerateColumns="False"
                               ItemsSource="{Binding HistoryEntries}"
                               AutomationProperties.Name="Activity history"
-                              AutomationProperties.HelpText="Prior uninstall, cleanup, and repair activity.">
+                              AutomationProperties.HelpText="Past uninstalls, cleanups and repairs.">
                         <DataGrid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Copy all to clipboard" Tag="&#xE8C8;" Command="{Binding CopyHistoryToClipboardCommand}"/>
@@ -2445,7 +2445,7 @@
                         <StackPanel>
                             <TextBlock Text="&#xE81C;" Style="{StaticResource EmptyStateIcon}"/>
                             <TextBlock Text="No activity recorded yet" Style="{StaticResource EmptyStateTitle}"/>
-                            <TextBlock Text="Uninstall, cleanup, restore, and repair actions will appear here with timestamps and dry-run status."
+                            <TextBlock Text="Uninstalls, cleanups, restores and repairs show up here with the time and whether they were a preview."
                                        Style="{StaticResource EmptyStateBody}"/>
                         </StackPanel>
                     </Border>
@@ -2454,7 +2454,7 @@
                     <ScrollViewer x:Name="panelSettings" Visibility="Collapsed" Padding="36,28"
                                   VerticalScrollBarVisibility="Auto"
                                   AutomationProperties.Name="Settings and Privacy panel"
-                                  AutomationProperties.HelpText="Saved DeepPurge settings for exclusions, cookie preservation, age filters, and safety defaults.">
+                                  AutomationProperties.HelpText="Saved DeepPurge settings for exclusions, cookies to keep, age limits and safety defaults.">
                         <StackPanel MaxWidth="900" HorizontalAlignment="Left">
 
                             <GroupBox Header="Safety defaults" Margin="0,0,0,18">
@@ -2478,7 +2478,7 @@
                                 </StackPanel>
                             </GroupBox>
 
-                            <GroupBox Header="Age guardrails" Margin="0,0,0,18">
+                            <GroupBox Header="Age limits" Margin="0,0,0,18">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -2489,14 +2489,14 @@
                                         <TextBlock Text="Junk minimum age (days)" Style="{StaticResource FieldLabel}"/>
                                         <TextBox Text="{Binding SettingsMinAgeJunkText, UpdateSourceTrigger=PropertyChanged}"
                                                  AutomationProperties.Name="Junk minimum age in days"/>
-                                        <TextBlock Text="0 cleans eligible junk immediately. Higher values preserve newer cache files."
+                                        <TextBlock Text="At 0, junk of any age is cleaned. A higher number keeps files newer than that many days."
                                                    Style="{StaticResource HelperText}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="Evidence minimum age (days)" Style="{StaticResource FieldLabel}"/>
                                         <TextBox Text="{Binding SettingsMinAgeEvidenceText, UpdateSourceTrigger=PropertyChanged}"
                                                  AutomationProperties.Name="Evidence minimum age in days"/>
-                                        <TextBlock Text="Use this to keep very recent browser and privacy traces during cleanup."
+                                        <TextBlock Text="Keeps traces newer than this many days, so recent browsing history can stay."
                                                    Style="{StaticResource HelperText}"/>
                                     </StackPanel>
                                 </Grid>
@@ -2504,7 +2504,7 @@
 
                             <GroupBox Header="Logs and recovery data" Margin="0,0,0,18">
                                 <StackPanel>
-                                    <TextBlock Text="Retention values use days. Set a value to 0 to keep that data until you prune it manually."
+                                    <TextBlock Text="In days. At 0, that data stays until you prune it yourself."
                                                Foreground="{DynamicResource SubtextBrush}" TextWrapping="Wrap" FontSize="12.5"
                                                Margin="0,0,0,12"/>
                                     <Grid Margin="0,0,0,12">
@@ -2533,15 +2533,15 @@
                                     </Grid>
                                     <CheckBox IsChecked="{Binding SettingsScrubSensitivePaths}" HorizontalAlignment="Left"
                                               AutomationProperties.Name="Scrub local paths in reports">
-                                        <TextBlock Text="Scrub local paths in history and manifest previews. Rollback manifests stay intact for recovery."
+                                        <TextBlock Text="Hide local paths in history and manifest previews. Rollback data keeps the real paths so restores still work."
                                                    TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                     </CheckBox>
                                 </StackPanel>
                             </GroupBox>
 
-                            <GroupBox Header="Cookie preservation" Margin="0,0,0,18">
+                            <GroupBox Header="Cookies to keep" Margin="0,0,0,18">
                                 <StackPanel>
-                                    <TextBlock Text="One domain per line or comma-separated. When any domain is listed, browser cookie databases are preserved during Evidence cleaning."
+                                    <TextBlock Text="One domain per line, or separate them with commas. While any domain is listed, Evidence remover leaves browser cookie databases alone."
                                                Foreground="{DynamicResource SubtextBrush}" TextWrapping="Wrap" FontSize="12.5"
                                                Margin="0,0,0,10"/>
                                     <TextBox Text="{Binding SettingsCookieWhitelistText, UpdateSourceTrigger=PropertyChanged}"
@@ -2641,7 +2641,7 @@
                                 <Border Style="{StaticResource InfoCard}">
                                     <StackPanel>
                                         <TextBlock Text="Remove from this PC" Style="{StaticResource CardTitle}"/>
-                                        <TextBlock Text="Deleting DeepPurge's folder leaves its scheduled jobs, the Explorer menu entry and its ProgramData stores behind. This removes them. Backups for changes you can still undo stay; run deeppurgecli teardown --include-rollback to remove those too. Your settings and logs aren't touched."
+                                        <TextBlock Text="Deleting DeepPurge's folder leaves its scheduled jobs, the Explorer menu entry and its ProgramData stores behind. This removes them. Backups for changes you can still undo stay. To remove those too, run deeppurgecli teardown --include-rollback. Your settings and logs aren't touched."
                                                    FontSize="12" Foreground="{DynamicResource SubtextBrush}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                                         <TextBlock x:Name="txtTeardownStatus" FontSize="12"
                                                    Foreground="{DynamicResource Subtext0Brush}" Margin="0,0,0,12" TextWrapping="Wrap"/>
@@ -2723,9 +2723,9 @@
                             <Border Grid.Row="2" Padding="20,12" Background="{DynamicResource MantleBrush}">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <Button Content="Select Safe" Click="SelectAllSafe_Click" Margin="0,0,6,0"/>
-                                        <Button Content="Deselect All" Click="DeselectAll_Click" Margin="0,0,12,0"/>
-                                        <Button Content="Delete Selected" Click="DeleteLeftovers_Click"
+                                        <Button Content="Select safe" Click="SelectAllSafe_Click" Margin="0,0,6,0"/>
+                                        <Button Content="Clear all" Click="DeselectAll_Click" Margin="0,0,12,0"/>
+                                        <Button Content="Delete selected" Click="DeleteLeftovers_Click"
                                                 Style="{DynamicResource DangerButton}"/>
                                     </StackPanel>
                                     <TextBlock x:Name="txtLeftoverStats" Text="{Binding LeftoverStats}" VerticalAlignment="Center"

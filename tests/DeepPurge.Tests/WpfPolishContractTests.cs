@@ -54,7 +54,7 @@ public class WpfPolishContractTests
 
         Assert.Contains("x:Name=\"txtScheduleName\"", xaml);
         Assert.Contains("x:Name=\"cmbSchedulePreset\"", xaml);
-        Assert.Contains("Create constrained job", xaml);
+        Assert.Contains("New scheduled cleanup", xaml);
         Assert.Contains("AppendToolbarButton(\"Create job\"", codeBehind);
         Assert.Contains("AppendToolbarButton(\"Remove job\"", codeBehind);
         Assert.Contains("TryParseScheduleTime", codeBehind);

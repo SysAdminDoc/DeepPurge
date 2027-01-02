@@ -1240,7 +1240,7 @@ public partial class MainWindow : Window
 
     private async void DeleteLeftovers_Click(object sender, RoutedEventArgs e)
     {
-        if (_vm.CurrentScanResult == null) { WarnStatus("Scan leftovers before deleting."); return; }
+        if (_vm.CurrentScanResult == null) { WarnStatus("Scan for leftovers before deleting."); return; }
 
         var regItems = _vm.RegistryLeftovers.Where(i => i.IsSelected).ToList();
         var fileItems = _vm.FileLeftovers.Where(i => i.IsSelected).ToList();
