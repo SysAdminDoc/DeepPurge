@@ -2496,6 +2496,19 @@
                                         <TextBlock Text="Secure delete overwrites files before deleting them, so they can't come back from the Recycle Bin."
                                                    TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                     </CheckBox>
+                                    <!-- Says why the box above is off, in full-strength text, while Expert mode is off. -->
+                                    <TextBlock Text="Turn on Expert mode above to use secure delete." Margin="25,2,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource HelperText}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ExpertMode}" Value="False">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </StackPanel>
                             </GroupBox>
 
