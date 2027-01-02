@@ -9,6 +9,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using DeepPurge.App;
 using DeepPurge.App.ViewModels;
+using DeepPurge.Core.App;
+using DeepPurge.Core.Diagnostics;
 using DeepPurge.App.Views;
 
 namespace DeepPurge.Capture;
@@ -132,6 +134,9 @@ internal static class Program
             Source = new Uri("pack://application:,,,/DeepPurge;component/Themes/BaseStyles.xaml"),
         });
 
+        if (options.Panels.Contains("DeletionRecovery", StringComparer.OrdinalIgnoreCase))
+            SeedSampleDeletionManifest();
+
         var exitCode = 0;
         var window = new MainWindow
         {
@@ -164,6 +169,26 @@ internal static class Program
 
         app.Run(window);
         return exitCode;
+    }
+
+    // Test data for the Deletion recovery capture: one small cleanup run, written by the
+    // same recorder a real cleanup uses, under a made-up Sample profile. Written only into
+    // a portable Data folder beside this exe, and only while it holds no manifest yet, so a
+    // real user's recovery history is never touched or mixed with samples.
+    private static void SeedSampleDeletionManifest()
+    {
+        var exeFolder = Path.GetFullPath(AppContext.BaseDirectory);
+        if (!DataPaths.IsPortable ||
+            !Path.GetFullPath(DataPaths.Root).StartsWith(exeFolder, StringComparison.OrdinalIgnoreCase) ||
+            DeletionManifest.ListManifests().Count > 0)
+            return;
+
+        const string local = @"C:\Users\Sample\AppData\Local";
+        DeletionManifest.Record($@"{local}\Temp\setup-4821\installer.log", "file", 48_213, "delete", "Recycled", recoverable: true);
+        DeletionManifest.Record($@"{local}\Temp\vs_bootstrapper\cache.bin", "file", 12_582_912, "delete", "Recycled", recoverable: true);
+        DeletionManifest.Record($@"{local}\CrashDumps\SampleApp.exe.1184.dmp", "file", 218_103_808, "delete", "Recycled", recoverable: true);
+        DeletionManifest.Record($@"{local}\SampleApp\Cache", "directory", 0, "empty-folder-clean", "Recycled", recoverable: true);
+        DeletionManifest.Record($@"{local}\Microsoft\Windows\INetCache\IE\container.dat", "file", 32_768, "delete", "PermanentlyDeleted");
     }
 
     private static async Task CapturePanelsAsync(MainWindow window, CaptureOptions options)
