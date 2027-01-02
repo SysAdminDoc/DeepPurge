@@ -56,6 +56,8 @@ internal static class Program
             Environment.SetEnvironmentVariable("DEEPPURGE_CAPTURE_MODE", "1", EnvironmentVariableTarget.Process);
             var commandLine = new StringBuilder(
                 $"\"{workerPath}\" --worker --output-dir \"{options.OutputDirectory}\" --panels \"{string.Join(',', options.Panels)}\"");
+            if (options.Themes.Count > 0)
+                commandLine.Append($" --themes \"{string.Join(',', options.Themes)}\"");
             var startupInfo = new StartupInfo
             {
                 Size = Marshal.SizeOf<StartupInfo>(),
@@ -79,11 +81,15 @@ internal static class Program
 
             try
             {
-                var wait = WaitForSingleObject(processInfo.Process, 360_000);
+                // The scan takes about a minute and each capture a few seconds,
+                // so the limit grows with the number of captures asked for.
+                var captures = options.Panels.Count * Math.Max(1, options.Themes.Count);
+                var limitSeconds = 360 + captures * 8;
+                var wait = WaitForSingleObject(processInfo.Process, (uint)limitSeconds * 1000);
                 if (wait == WaitTimeout)
                 {
                     TerminateProcess(processInfo.Process, 124);
-                    Console.Error.WriteLine("Capture timed out after 360 seconds.");
+                    Console.Error.WriteLine($"Capture timed out after {limitSeconds} seconds.");
                     return 124;
                 }
 
@@ -167,46 +173,70 @@ internal static class Program
         await WaitUntilAsync(() => !viewModel.IsInitialScanRunning, TimeSpan.FromSeconds(75));
         await Task.Delay(900);
 
-        foreach (var panel in options.Panels)
+        // No --themes: one pass in the theme already loaded, with the file names
+        // the README uses. With --themes: every panel in every named palette.
+        IReadOnlyList<string?> themes = options.Themes.Count == 0 ? [null] : options.Themes.ToArray();
+        var junkScanned = false;
+        foreach (var theme in themes)
         {
-            if (!string.Equals(panel, "Programs", StringComparison.OrdinalIgnoreCase))
+            if (theme is not null)
             {
-                var navigation = FindDescendants<RadioButton>(window)
-                    .FirstOrDefault(button => string.Equals(button.Tag as string, panel, StringComparison.OrdinalIgnoreCase));
-                if (navigation is null)
-                    throw new InvalidOperationException($"Navigation panel '{panel}' was not found.");
-                navigation.IsChecked = true;
+                Application.Current.Resources.MergedDictionaries[0] = new ResourceDictionary
+                {
+                    Source = new Uri($"pack://application:,,,/DeepPurge;component/Themes/Colors/{theme}.xaml"),
+                };
             }
 
-            if (string.Equals(panel, "Junk", StringComparison.OrdinalIgnoreCase))
-                await viewModel.ScanJunkAsync();
-
-            if (string.Equals(panel, "Health", StringComparison.OrdinalIgnoreCase))
+            foreach (var panel in options.Panels)
             {
-                await WaitUntilAsync(
-                    () => !viewModel.IsBusy && viewModel.HealthCategories.Count > 0,
-                    TimeSpan.FromSeconds(210));
+                await ShowPanelAsync(window, viewModel, panel, !junkScanned);
+                if (string.Equals(panel, "Junk", StringComparison.OrdinalIgnoreCase))
+                    junkScanned = true;
+                await CaptureCurrentAsync(window, options, panel, theme);
             }
-            else
-            {
-                await WaitUntilAsync(() => !viewModel.IsBusy, TimeSpan.FromSeconds(20));
-            }
-
-            window.InvalidateMeasure();
-            window.InvalidateArrange();
-            window.InvalidateVisual();
-            foreach (var element in FindDescendants<UIElement>(window))
-                element.InvalidateVisual();
-            window.UpdateLayout();
-            await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
-            await Task.Delay(2_000);
-
-            var outputPath = Path.Combine(
-                options.OutputDirectory,
-                $"deeppurge-{panel.ToLowerInvariant()}.png");
-            SaveWindow(window, outputPath);
-            Console.WriteLine($"Captured {panel} on private desktop '{GetCurrentDesktopName()}': {outputPath}");
         }
+    }
+
+    private static async Task ShowPanelAsync(MainWindow window, MainViewModel viewModel, string panel, bool scanJunk)
+    {
+        var navigation = FindDescendants<RadioButton>(window)
+            .FirstOrDefault(button => string.Equals(button.Tag as string, panel, StringComparison.OrdinalIgnoreCase));
+        if (navigation is null)
+            throw new InvalidOperationException($"Navigation panel '{panel}' was not found.");
+        navigation.IsChecked = true;
+
+        if (scanJunk && string.Equals(panel, "Junk", StringComparison.OrdinalIgnoreCase))
+            await viewModel.ScanJunkAsync();
+
+        if (string.Equals(panel, "Health", StringComparison.OrdinalIgnoreCase))
+        {
+            await WaitUntilAsync(
+                () => !viewModel.IsBusy && viewModel.HealthCategories.Count > 0,
+                TimeSpan.FromSeconds(210));
+        }
+        else
+        {
+            await WaitUntilAsync(() => !viewModel.IsBusy, TimeSpan.FromSeconds(20));
+        }
+    }
+
+    private static async Task CaptureCurrentAsync(MainWindow window, CaptureOptions options, string panel, string? theme)
+    {
+        window.InvalidateMeasure();
+        window.InvalidateArrange();
+        window.InvalidateVisual();
+        foreach (var element in FindDescendants<UIElement>(window))
+            element.InvalidateVisual();
+        window.UpdateLayout();
+        await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+        await Task.Delay(theme is null ? 2_000 : 900);
+
+        var name = theme is null
+            ? $"deeppurge-{panel.ToLowerInvariant()}.png"
+            : $"{theme.ToLowerInvariant()}-{panel.ToLowerInvariant()}.png";
+        var outputPath = Path.Combine(options.OutputDirectory, name);
+        SaveWindow(window, outputPath);
+        Console.WriteLine($"Captured {panel} on private desktop '{GetCurrentDesktopName()}': {outputPath}");
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
@@ -367,13 +397,15 @@ internal static class Program
             SetProcessDpiAware();
     }
 
-    private sealed record CaptureOptions(bool Worker, string OutputDirectory, IReadOnlyList<string> Panels)
+    private sealed record CaptureOptions(
+        bool Worker, string OutputDirectory, IReadOnlyList<string> Panels, IReadOnlyList<string> Themes)
     {
         public static CaptureOptions Parse(string[] args)
         {
             var worker = args.Contains("--worker", StringComparer.OrdinalIgnoreCase);
             var output = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "docs", "assets", "screenshots"));
             IReadOnlyList<string> panels = ["Programs", "Junk", "DeletionRecovery"];
+            IReadOnlyList<string> themes = [];
 
             for (var index = 0; index < args.Length; index++)
             {
@@ -382,11 +414,17 @@ internal static class Program
                 else if (args[index].Equals("--panels", StringComparison.OrdinalIgnoreCase) && index + 1 < args.Length)
                     panels = args[++index]
                         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                else if (args[index].Equals("--themes", StringComparison.OrdinalIgnoreCase) && index + 1 < args.Length)
+                    themes = args[++index]
+                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             }
 
             if (panels.Count == 0)
                 throw new ArgumentException("At least one panel must be requested.");
-            return new CaptureOptions(worker, output, panels);
+            // Theme names are palette file names under Themes/Colors (DeepPurgeSlate, Arctic, ...).
+            if (themes.Any(theme => theme.Any(c => !char.IsAsciiLetterOrDigit(c))))
+                throw new ArgumentException("Theme names are palette file names without the extension.");
+            return new CaptureOptions(worker, output, panels, themes);
         }
     }
 
