@@ -73,6 +73,9 @@ All notable changes to DeepPurge will be documented in this file.
 - Deletion recovery no longer says it's empty twice, and Community cleaners hides its Rules file and last update lines until there's something to show.
 - Plain buttons in the light theme had an edge you could barely see against the toolbar. They stand out now the way they do in the dark themes.
 - Settings says why Secure delete is greyed out (it needs Expert mode) in a line under the checkbox, not only in a tooltip.
+- Community cleaners showed a bare number such as 3029 as each rule's category. It shows the group name now (Google Chrome, Utilities, Games), including the named groups the rules file uses.
+- Driver store cut off package names, classes and the PROTECTED label in narrow windows. Those columns keep their width now, and long class names end in an ellipsis.
+- Row checkboxes in wide lists such as Installed programs were clipped at the edge. Checkbox columns no longer shrink, and Deletion recovery drops the empty space above its list while there's nothing to summarize.
 
 ### Tests
 
