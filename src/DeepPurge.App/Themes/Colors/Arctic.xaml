@@ -7,18 +7,20 @@
     <Color x:Key="Surface0Color">#EDF0F4</Color>
     <Color x:Key="Surface1Color">#DFE3EA</Color>
     <Color x:Key="Surface2Color">#CDD3DC</Color>
-    <Color x:Key="OverlayColor">#9AA5B4</Color>
+    <Color x:Key="OverlayColor">#8794A6</Color>
     <Color x:Key="TextColor">#1A2332</Color>
     <Color x:Key="SubtextColor">#40506A</Color>
-    <Color x:Key="Subtext0Color">#6E7F96</Color>
-    <Color x:Key="AccentColor">#3B82F6</Color>
-    <Color x:Key="AccentHoverColor">#2563EB</Color>
-    <Color x:Key="GreenColor">#22C55E</Color>
-    <Color x:Key="RedColor">#EF4444</Color>
-    <Color x:Key="YellowColor">#EAB308</Color>
-    <Color x:Key="PeachColor">#F97316</Color>
-    <Color x:Key="TealColor">#14B8A6</Color>
-    <Color x:Key="MauveColor">#A855F7</Color>
+    <Color x:Key="Subtext0Color">#525F73</Color>
+    <Color x:Key="AccentColor">#2060EB</Color>
+    <Color x:Key="AccentHoverColor">#1D4ED8</Color>
+    <Color x:Key="GreenColor">#147C3B</Color>
+    <Color x:Key="RedColor">#C42B2B</Color>
+    <Color x:Key="YellowColor">#9A5E07</Color>
+    <Color x:Key="PeachColor">#B4390A</Color>
+    <Color x:Key="TealColor">#0F766E</Color>
+    <Color x:Key="MauveColor">#9333EA</Color>
+    <Color x:Key="ActionForegroundColor">#FFFFFF</Color>
+    <Color x:Key="DangerForegroundColor">#FFFFFF</Color>
     <SolidColorBrush x:Key="CrustBrush" Color="{StaticResource CrustColor}"/>
     <SolidColorBrush x:Key="MantleBrush" Color="{StaticResource MantleColor}"/>
     <SolidColorBrush x:Key="BaseBrush" Color="{StaticResource BaseColor}"/>
@@ -37,4 +39,6 @@
     <SolidColorBrush x:Key="PeachBrush" Color="{StaticResource PeachColor}"/>
     <SolidColorBrush x:Key="TealBrush" Color="{StaticResource TealColor}"/>
     <SolidColorBrush x:Key="MauveBrush" Color="{StaticResource MauveColor}"/>
+    <SolidColorBrush x:Key="ActionForegroundBrush" Color="{StaticResource ActionForegroundColor}"/>
+    <SolidColorBrush x:Key="DangerForegroundBrush" Color="{StaticResource DangerForegroundColor}"/>
 </ResourceDictionary>

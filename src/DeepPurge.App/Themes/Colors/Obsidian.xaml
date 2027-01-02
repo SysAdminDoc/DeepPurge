@@ -7,10 +7,10 @@
     <Color x:Key="Surface0Color">#1E1E2A</Color>
     <Color x:Key="Surface1Color">#2A2A3A</Color>
     <Color x:Key="Surface2Color">#36364A</Color>
-    <Color x:Key="OverlayColor">#52527A</Color>
+    <Color x:Key="OverlayColor">#616190</Color>
     <Color x:Key="TextColor">#E8E6F0</Color>
     <Color x:Key="SubtextColor">#B0ADBE</Color>
-    <Color x:Key="Subtext0Color">#7A7890</Color>
+    <Color x:Key="Subtext0Color">#9896AE</Color>
     <Color x:Key="AccentColor">#B388FF</Color>
     <Color x:Key="AccentHoverColor">#CE9FFF</Color>
     <Color x:Key="GreenColor">#69F0AE</Color>
@@ -19,6 +19,8 @@
     <Color x:Key="PeachColor">#FFAB91</Color>
     <Color x:Key="TealColor">#64FFDA</Color>
     <Color x:Key="MauveColor">#EA80FC</Color>
+    <Color x:Key="ActionForegroundColor">#07111A</Color>
+    <Color x:Key="DangerForegroundColor">#07111A</Color>
     <SolidColorBrush x:Key="CrustBrush" Color="{StaticResource CrustColor}"/>
     <SolidColorBrush x:Key="MantleBrush" Color="{StaticResource MantleColor}"/>
     <SolidColorBrush x:Key="BaseBrush" Color="{StaticResource BaseColor}"/>
@@ -37,4 +39,6 @@
     <SolidColorBrush x:Key="PeachBrush" Color="{StaticResource PeachColor}"/>
     <SolidColorBrush x:Key="TealBrush" Color="{StaticResource TealColor}"/>
     <SolidColorBrush x:Key="MauveBrush" Color="{StaticResource MauveColor}"/>
+    <SolidColorBrush x:Key="ActionForegroundBrush" Color="{StaticResource ActionForegroundColor}"/>
+    <SolidColorBrush x:Key="DangerForegroundBrush" Color="{StaticResource DangerForegroundColor}"/>
 </ResourceDictionary>

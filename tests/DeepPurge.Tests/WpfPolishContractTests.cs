@@ -331,13 +331,15 @@ public class WpfPolishContractTests
         var baseStyles = LoadXml(Path.Combine(root, "src", "DeepPurge.App", "Themes", "BaseStyles.xaml"));
         var colorsDirectory = Path.Combine(root, "src", "DeepPurge.App", "Themes", "Colors");
 
-        var actionInk = ParseRgb(ResourceValue(baseStyles, "ActionForegroundBrush"));
-        var dangerInk = ParseRgb(ResourceValue(baseStyles, "DangerForegroundBrush"));
+        Assert.Contains(baseStyles.Descendants(), e =>
+            AttributeValue(e, "Value") == "{DynamicResource ActionForegroundBrush}");
         var failures = new List<string>();
 
         foreach (var themePath in Directory.EnumerateFiles(colorsDirectory, "*.xaml"))
         {
             var theme = LoadXml(themePath);
+            var actionInk = ParseRgb(ResourceValue(theme, "ActionForegroundColor"));
+            var dangerInk = ParseRgb(ResourceValue(theme, "DangerForegroundColor"));
             var accentRatio = ContrastRatio(actionInk, ParseRgb(ResourceValue(theme, "AccentColor")));
             var dangerRatio = ContrastRatio(dangerInk, ParseRgb(ResourceValue(theme, "RedColor")));
 
