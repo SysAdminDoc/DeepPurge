@@ -157,7 +157,12 @@ public sealed class RegistryBackupStoreTests : IDisposable
         Assert.Equal(allBytes, binary.Data);
         var text = ReadRaw(restored!, "Unterminated");
         Assert.Equal(RegSz, text.Kind);
-        Assert.Equal(unterminated, text.Data);
+        // The backup holds the exact hex(1) bytes, but reg.exe null-terminates a REG_SZ
+        // on import (restore uses reg.exe too). Every string reader stops at that null,
+        // so the characters must match and the only extra allowed is one UTF-16 null.
+        var expectedTerminated = unterminated.Concat(new byte[] { 0, 0 }).ToArray();
+        Assert.True(text.Data.SequenceEqual(unterminated) || text.Data.SequenceEqual(expectedTerminated),
+            $"restored {text.Data.Length} bytes, expected the {unterminated.Length} written plus at most a terminator");
     }
 
     private const int RegSz = 1;
