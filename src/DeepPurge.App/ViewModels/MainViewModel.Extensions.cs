@@ -368,7 +368,7 @@ public partial class MainViewModel
                     : $"Custom cleaners: {ready:N0} ready, {blocked:N0} blocked" +
                       (schemaWarnings > 0 ? $", {Plural.Of(schemaWarnings, "schema warning")}" : "");
 
-                StatusText = $"{replacedNote}{Plural.Of(Winapp2Entries.Count, "winapp2 rule")} of {entries.Count:N0} apply to this PC. {CleanerValidationSummary}.";
+                StatusText = $"{replacedNote}This PC matches {Winapp2Entries.Count:N0} of {Plural.Of(entries.Count, "winapp2 rule")}. {CleanerValidationSummary}.";
             });
         }
         catch (TaskCanceledException)
