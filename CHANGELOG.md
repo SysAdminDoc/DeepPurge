@@ -71,6 +71,8 @@ All notable changes to DeepPurge will be documented in this file.
 - The day picker for a weekly scheduled cleanup showed no arrow, so it looked like a button. Every drop-down keeps room for its arrow now.
 - Driver, startup impact, shortcut, duplicate, orphan and winapp2 scans show the working icon in the status bar, and Broken shortcuts no longer says nothing was found while its scan is still running.
 - Deletion recovery no longer says it's empty twice, and Community cleaners hides its Rules file and last update lines until there's something to show.
+- Plain buttons in the light theme had an edge you could barely see against the toolbar. They stand out now the way they do in the dark themes.
+- Settings says why Secure delete is greyed out (it needs Expert mode) in a line under the checkbox, not only in a tooltip.
 
 ### Tests
 
